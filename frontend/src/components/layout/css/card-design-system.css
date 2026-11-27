@@ -136,6 +136,23 @@
   font-family: inherit;
 }
 
+/* Keep the application's KPI and summary cards aligned to the
+   88px Infrastructure Management summary-card baseline. */
+:is(
+  .infra-summary-card,
+  .report-kpi-card,
+  .reports-revenue-card,
+  .facility-kpi-card,
+  .parking-summary-card,
+  .incident-stat-card,
+  .parking-staff-summary-card,
+  .history-summary-card
+) {
+  height: 88px !important;
+  min-height: 88px !important;
+  box-sizing: border-box !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dash-page-content :is(
     .lux-kpi-card,

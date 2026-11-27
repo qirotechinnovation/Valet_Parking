@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  LogOut,
   User,
 } from "lucide-react";
 
@@ -21,10 +22,21 @@ const readStoredUser = () => {
  * Shared Luxury Topbar:
  * - Notification bell with badge & Admin profile pill
  */
+/** Map raw DB role to a human-readable label */
+const ROLE_LABELS = {
+  super_admin: "Super Admin",
+  manager: "Manager",
+  parking_admin: "Parking Admin",
+  valet: "Valet",
+  valet_attendant: "Valet",
+  customer: "Customer",
+};
+
 const DashboardTopbar = ({
   config,
   user: userOverride,
-  onProfile,
+  onLogout,
+  onNavigate,
   onToggleSidebar,
   sidebarExpanded,
   isMobile,
@@ -32,7 +44,11 @@ const DashboardTopbar = ({
   const stored = useMemo(() => readStoredUser(), []);
   const user = userOverride || stored;
   const topbarRef = useRef(null);
+  const profileMenuRef = useRef(null);
+  const profileButtonRef = useRef(null);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   const SidebarToggleIcon = sidebarExpanded ? ChevronLeft : ChevronRight;
   const sidebarToggleLabel = isMobile
     ? sidebarExpanded
@@ -43,32 +59,69 @@ const DashboardTopbar = ({
       : "Expand sidebar";
 
   useEffect(() => {
-    const scrollContainer = topbarRef.current?.closest(".dash-main") || window;
+    const main = topbarRef.current?.closest(".dash-main");
+    const isMainScrollContainer = () => {
+      if (!main) return false;
+      const overflowY = window.getComputedStyle(main).overflowY;
+      return /auto|scroll|overlay/.test(overflowY) && main.scrollHeight > main.clientHeight + 1;
+    };
     const updateScrollState = () => {
-      const scrollTop = scrollContainer === window
-        ? window.scrollY
-        : scrollContainer.scrollTop;
-      setIsScrolled(scrollTop > 8);
+      const scrollTop = isMainScrollContainer() ? main.scrollTop : window.scrollY;
+      setIsScrolled(scrollTop > 10);
     };
 
     updateScrollState();
-    scrollContainer.addEventListener("scroll", updateScrollState, { passive: true });
-    return () => scrollContainer.removeEventListener("scroll", updateScrollState);
+    window.addEventListener("scroll", updateScrollState, { passive: true });
+    main?.addEventListener("scroll", updateScrollState, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", updateScrollState);
+      main?.removeEventListener("scroll", updateScrollState);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return undefined;
+    const handlePointerDown = (event) => {
+      if (!profileMenuRef.current?.contains(event.target)) setProfileMenuOpen(false);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setProfileMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("touchstart", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("touchstart", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [profileMenuOpen]);
+
+  const confirmLogout = () => {
+    setLogoutDialogOpen(false);
+    setProfileMenuOpen(false);
+    onLogout?.();
+  };
 
   const name =
     user?.name ||
+    user?.full_name ||
     user?.user_metadata?.name ||
+    user?.user_metadata?.full_name ||
+    user?.email?.split("@")[0] ||
     config?.defaultName ||
-    "Admin";
+    "User";
+
+  const roleLabel =
+    ROLE_LABELS[user?.role] ||
+    (config?.roleLabel ? config.roleLabel : "");
 
   return (
     <header
       ref={topbarRef}
       className={`dash-topbar lux-topbar${isScrolled ? " is-scrolled" : ""}`}
     >
-      {/* LEFT: SIDEBAR TOGGLE */}
-      <div className="lux-topbar-left" style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+      <div className="lux-topbar-left">
         <button
           type="button"
           className="lux-topbar-menu-btn"
@@ -78,30 +131,114 @@ const DashboardTopbar = ({
         >
           <SidebarToggleIcon size={20} />
         </button>
-
       </div>
 
-      {/* RIGHT: NOTIFICATIONS & ADMIN PROFILE CHIP */}
       <div className="dash-topbar-actions lux-topbar-right">
-        {/* Notification bell with badge */}
         <div className="lux-notif-wrap">
           <NotificationCenter />
         </div>
 
-        {/* Profile Chip (Admin ▾) */}
-        <button
-          type="button"
-          className="lux-profile-chip"
-          onClick={onProfile}
-          title="Account settings"
-        >
-          <div className="lux-avatar-circle">
-            <User size={15} />
+        <div className="lux-profile-menu-wrap" ref={profileMenuRef}>
+          <button
+            ref={profileButtonRef}
+            type="button"
+            className={`lux-profile-chip${profileMenuOpen ? " is-open" : ""}`}
+            onClick={() => setProfileMenuOpen((open) => !open)}
+            title="Account menu"
+            aria-haspopup="menu"
+            aria-expanded={profileMenuOpen}
+          >
+            <span className="lux-avatar-circle">
+              <User size={15} />
+            </span>
+            <span className="lux-profile-name-wrap">
+              <span className="lux-profile-name">{name}</span>
+              {roleLabel && (
+                <span className="lux-profile-role">{roleLabel}</span>
+              )}
+            </span>
+            <ChevronDown size={14} className="lux-profile-arrow" />
+          </button>
+
+          <div
+            className={`lux-profile-dropdown${profileMenuOpen ? " is-open" : ""}`}
+            role="menu"
+            aria-hidden={!profileMenuOpen}
+          >
+            {onNavigate && (
+              <button
+                type="button"
+                className="lux-profile-logout-item"
+                role="menuitem"
+                tabIndex={profileMenuOpen ? 0 : -1}
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  onNavigate("profile");
+                }}
+              >
+                <User size={16} />
+                <span>My Profile</span>
+              </button>
+            )}
+            {onNavigate && (
+              <div className="lux-dropdown-divider" aria-hidden="true" />
+            )}
+            <button
+              type="button"
+              className="lux-profile-logout-item"
+              role="menuitem"
+              tabIndex={profileMenuOpen ? 0 : -1}
+              onClick={() => {
+                setProfileMenuOpen(false);
+                setLogoutDialogOpen(true);
+              }}
+            >
+              <LogOut size={16} />
+              <span>Logout</span>
+            </button>
           </div>
-          <span className="lux-profile-name">{name}</span>
-          <ChevronDown size={14} className="lux-profile-arrow" />
-        </button>
+        </div>
       </div>
+
+      {logoutDialogOpen && (
+        <div
+          className="lux-logout-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setLogoutDialogOpen(false);
+              profileButtonRef.current?.focus();
+            }
+          }}
+        >
+          <section
+            className="lux-logout-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="lux-logout-title"
+            aria-describedby="lux-logout-description"
+          >
+            <div className="lux-logout-icon"><LogOut size={20} /></div>
+            <h2 id="lux-logout-title">Confirm logout</h2>
+            <p id="lux-logout-description">Are you sure you want to logout?</p>
+            <div className="lux-logout-actions">
+              <button
+                type="button"
+                className="lux-logout-cancel"
+                onClick={() => {
+                  setLogoutDialogOpen(false);
+                  profileButtonRef.current?.focus();
+                }}
+              >
+                Cancel
+              </button>
+              <button type="button" className="lux-logout-confirm" onClick={confirmLogout}>
+                <LogOut size={15} />
+                Logout
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </header>
   );
 };

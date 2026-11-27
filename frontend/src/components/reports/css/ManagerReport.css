@@ -1,0 +1,120 @@
+.reports-page .manager-report-date-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(180px, 1fr)) auto;
+  align-items: end;
+  gap: 14px;
+  padding: 16px 20px 10px;
+  background: #fff;
+}
+.reports-page .manager-report-date-filters label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.reports-page .manager-report-date-filters label span { color: #786b80; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.reports-page .manager-report-date-filters input {
+  width: 100%;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid #e5ddce;
+  border-radius: 10px;
+  background: #f7f3ea;
+  color: #32164d;
+  font: inherit;
+}
+.reports-page .manager-report-download {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid #e5ddce;
+  border-radius: 10px;
+  background: #f7f3ea;
+  color: #32164d;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.reports-page .manager-report-download:hover:not(:disabled) {
+  border-color: #c5a15a;
+  background: #f1eee5;
+}
+.reports-page .manager-report-download:disabled { opacity: .55; cursor: not-allowed; }
+.reports-page .manager-report-generate,
+.reports-page .manager-report-row-pdf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid #32164d;
+  border-radius: 10px;
+  background: #32164d;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.reports-page .manager-report-generate:disabled { opacity: .65; cursor: wait; }
+.reports-page .manager-report-row-pdf { min-height: 32px; padding: 0 10px; border-radius: 8px; }
+.reports-page .manager-report-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  padding: 10px 20px 16px;
+  background: #fff;
+}
+.reports-page .manager-report-manager-view .manager-report-summary-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.reports-page .manager-report-summary-card {
+  display: flex;
+  min-width: 0;
+  min-height: 76px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid #eadfd2;
+  border-radius: 12px;
+  background: #fff;
+}
+.reports-page .manager-report-summary-card span { color: #786b80; font-size: 11px; font-weight: 600; }
+.reports-page .manager-report-summary-card strong { color: #32164d; font-size: 18px; font-weight: 700; }
+.reports-page .manager-report-message { margin: 0 20px 12px; color: #9b2c2c; font-size: 12px; }
+.reports-page .manager-report-table-wrap { overflow-x: auto; }
+.reports-page .manager-report-table-wrap table { min-width: 1220px; }
+.reports-page .manager-report-table-wrap th { background: #f1eee5 !important; color: #32164d !important; white-space: nowrap; }
+@media (max-width: 1000px) {
+  .reports-page .manager-report-summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .reports-page .manager-report-date-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reports-page .manager-report-generate { grid-column: 1 / -1; justify-self: start; }
+  .reports-page .manager-report-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .reports-page .manager-report-date-filters,
+  .reports-page .manager-report-summary-grid { grid-template-columns: 1fr; }
+  .reports-page .manager-report-generate { width: 100%; }
+}
+
+@media (max-width: 1000px) {
+  .reports-page .manager-report-manager-view .manager-report-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .reports-page .manager-report-manager-view .manager-report-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .reports-page .manager-report-manager-view .manager-report-summary-grid {
+    grid-template-columns: 1fr;
+  }
+}

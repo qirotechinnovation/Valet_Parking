@@ -1,4 +1,4 @@
-﻿/* ============================================================
+/* ============================================================
    SHARED DASHBOARD LAYOUT  (single source of truth)
    Used by: super admin, parking admin, reception, valet, customer.
    Edit this file to restyle the sidebar / topbar / shell everywhere.
@@ -10,7 +10,7 @@
   display: flex;
 
   background:
-    var(--bg-app, #faf5f6);
+    var(--bg-app, #faf7f0);
 
   color:
     var(--text-main, #280f15);
@@ -43,29 +43,25 @@
   background:
     linear-gradient(
       90deg,
-      #f8f9fa 0%,
-      rgba(248, 249, 250, 0.96) 14%,
-      rgba(248, 249, 250, 0.72) 34%,
-      rgba(248, 249, 250, 0.25) 62%,
+      #faf7f0 0%,
+      rgba(250, 247, 240, 0.96) 14%,
+      rgba(250, 247, 240, 0.72) 34%,
+      rgba(250, 247, 240, 0.25) 62%,
       transparent 90%
     ),
     linear-gradient(
       180deg,
-      #f8f9fa 0%,
-      rgba(248, 249, 250, 0.72) 14%,
+      #faf7f0 0%,
+      rgba(250, 247, 240, 0.72) 14%,
       transparent 36%,
       transparent 68%,
-      rgba(248, 249, 250, 0.86) 88%,
-      #f8f9fa 100%
+      rgba(250, 247, 240, 0.86) 88%,
+      #faf7f0 100%
     );
 }
 
 .dash-main--dashboard {
   position: relative;
-}
-
-.dash-main--dashboard > .dash-topbar.lux-topbar {
-  margin-bottom: -52px !important;
 }
 
 .dash-main--dashboard .dash-notification-btn {
@@ -78,7 +74,7 @@
   max-width: none;
   margin: 0;
   padding: 0;
-  background: #f8f9fa;
+  background: #faf7f0;
 }
 
 .dash-main--valet.dash-main--dashboard > .dash-page-content {
@@ -90,7 +86,7 @@
   max-width: none;
   margin: 0;
   padding: 0 34px 52px;
-  background: #f8f9fa;
+  background: #faf7f0;
 }
 
 .dash-main--dashboard .customer-dashboard-hero {
@@ -101,12 +97,12 @@
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  background: #f8f9fa;
+  background: #faf7f0;
 }
 
 .dash-main--valet.dash-main--dashboard .valet-page {
   padding: 0 34px 32px !important;
-  background: #f8f9fa;
+  background: #faf7f0;
 }
 
 .dash-main--valet.dash-main--dashboard .vd-hero-shell {
@@ -115,7 +111,7 @@
   gap: 22px;
   width: calc(100% + 68px);
   margin: 0 -34px;
-  background: #f8f9fa;
+  background: #faf7f0;
 }
 
 @media (max-width: 1100px) {
@@ -242,7 +238,7 @@
 
   border-radius: 12px;
 
-  background: #f3e8f9;
+  background: #f3ebdd;
 
   overflow: hidden;
 }
@@ -871,7 +867,7 @@
 
   border-radius: 9px;
 
-  background: #f3e8f9;
+  background: #f7f3ec;
 
   color: #42235e;
 
@@ -1036,13 +1032,24 @@
 
 .dash-brand-title-gold {
   font-family: 'Playfair Display', Georgia, serif !important;
-  font-size: 14px !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.18em !important;
+  font-size: 24px !important;
+  font-weight: 600 !important;
+  letter-spacing: 4px !important;
   color: #bc9b6a !important;
   margin: 0 !important;
   line-height: 1.1 !important;
+  text-transform: uppercase;
+  white-space: nowrap;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;
+}
+
+.dash-brand-pune-wordmark {
+  display: block;
+  width: 48px;
+  height: 11px;
+  flex: 0 0 auto;
+  background: url("/conrad-logo-gold.png") center bottom / 130px 38px no-repeat;
+  filter: brightness(1.18);
 }
 
 .dash-brand-gold-line {
@@ -1161,12 +1168,15 @@
 .dash-topbar.lux-topbar {
   position: sticky !important;
   top: 0 !important;
-  z-index: 80 !important;
-  height: 52px !important;
+  z-index: 1000 !important;
+  flex: 0 0 56px !important;
+  height: 56px !important;
+  min-height: 56px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
   padding: 0 16px !important;
+  box-sizing: border-box !important;
   background: #ffffff !important;
   border-bottom: 1px solid rgba(139, 18, 48, 0.08) !important;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02) !important;
@@ -1175,7 +1185,7 @@
 .lux-topbar-left {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 0;
 }
 
 .lux-topbar-menu-btn {
@@ -1240,7 +1250,8 @@
 .lux-topbar-right {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 14px;
+  margin-left: auto;
 }
 
 .lux-notif-wrap {
@@ -1281,8 +1292,192 @@
   color: #1c1917;
 }
 
+/* Name + role stacked inside the chip */
+.lux-profile-name-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+.lux-profile-name-wrap .lux-profile-name {
+  line-height: 1.2;
+}
+.lux-profile-role {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #9c8bab;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+
+/* Thin divider between dropdown items */
+.lux-dropdown-divider {
+  height: 1px;
+  margin: 5px 8px;
+  background: #ede7f8;
+  border: none;
+}
+
 .lux-profile-arrow {
   color: #78716c;
+}
+
+/* Profile actions dropdown */
+.lux-topbar.lux-topbar {
+  overflow: visible !important;
+}
+.lux-profile-menu-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  overflow: visible;
+}
+.lux-profile-chip.is-open,
+.lux-profile-chip:focus-visible {
+  outline: none;
+  background: #f7f3ea;
+}
+.lux-profile-chip.is-open .lux-profile-arrow { transform: rotate(180deg); }
+.lux-profile-arrow { transition: transform .18s ease, color .18s ease; }
+.lux-profile-dropdown {
+  position: absolute;
+  z-index: 220;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 210px;
+  padding: 7px;
+  border: 1px solid #e5ddce;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 14px 34px rgba(35, 18, 48, .18);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-6px) scale(.98);
+  transform-origin: top right;
+  transition: opacity .16s ease, transform .16s ease, visibility 0s linear .16s;
+}
+.lux-profile-dropdown.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition-delay: 0s;
+}
+.lux-profile-logout-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #42235e;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.lux-profile-logout-item svg { color: #b08d58; }
+.lux-profile-logout-item:hover,
+.lux-profile-logout-item:focus-visible {
+  outline: none;
+  background: #f7f3ea;
+  color: #32164d;
+}
+
+/* Logout confirmation */
+.lux-logout-overlay {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(28, 15, 38, .42);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  animation: lux-logout-fade-in .16s ease both;
+}
+.lux-logout-dialog {
+  width: min(100%, 420px);
+  box-sizing: border-box;
+  padding: 26px;
+  border: 1px solid #e5ddce;
+  border-top: 4px solid #c5a15a;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(22, 10, 32, .25);
+  animation: lux-logout-dialog-in .2s cubic-bezier(.2,.75,.3,1) both;
+}
+.lux-logout-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  margin-bottom: 15px;
+  border: 1px solid #eadfcf;
+  border-radius: 14px;
+  background: #f7f3ea;
+  color: #42235e;
+}
+.lux-logout-dialog h2 {
+  margin: 0;
+  color: #32164d;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 22px;
+  font-weight: 700;
+}
+.lux-logout-dialog p {
+  margin: 9px 0 22px;
+  color: #766b7f;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lux-logout-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.lux-logout-actions button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, transform .15s ease;
+}
+.lux-logout-cancel {
+  border-color: #e5ddce !important;
+  background: #fff !important;
+  color: #5f5369 !important;
+}
+.lux-logout-cancel:hover { background: #f7f3ea !important; }
+.lux-logout-confirm {
+  background: #42235e !important;
+  color: #fff !important;
+  box-shadow: 0 5px 13px rgba(66, 35, 94, .18);
+}
+.lux-logout-confirm:hover { background: #32164d !important; transform: translateY(-1px); }
+
+@keyframes lux-logout-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lux-logout-dialog-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+@media (max-width: 600px) {
+  .lux-profile-dropdown { right: -2px; width: 190px; }
+  .lux-logout-dialog { padding: 22px; }
 }
 
 .dash-main {
@@ -1384,4 +1579,144 @@
     background: rgba(15, 10, 12, 0.48);
     cursor: pointer;
   }
+}
+
+/* Keep menu scrolling accessible on short viewports without visible scrollbars. */
+.dash-sidebar {
+  overflow-y: hidden !important;
+  overflow-x: hidden !important;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.dash-sidebar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+}
+
+.dash-sidebar-content {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.dash-sidebar-content::-webkit-scrollbar {
+  display: none;
+  width: 0;
+}
+
+/* Compact, even sidebar rhythm while preserving the existing navigation and branding. */
+.dash-sidebar {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100dvh;
+  padding: 18px 16px 14px;
+  box-sizing: border-box;
+}
+.dash-sidebar .dash-brand {
+  flex: 0 0 auto;
+  min-height: 50px;
+  padding: 0 9px 12px;
+  margin-bottom: 12px;
+}
+.dash-sidebar-content {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.dash-sidebar-content > .dash-sidebar-section { flex: 0 0 auto; gap: 3px; }
+.dash-sidebar-content .dash-menu-list { gap: 3px; }
+.dash-sidebar .dash-menu-item {
+  min-height: 42px;
+  gap: 11px;
+  padding: 8px 12px;
+}
+.dash-sidebar .dash-item-icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+}
+.dash-sidebar .dash-item-text { line-height: 1.25; }
+.dash-sidebar .dash-account-section {
+  margin-top: 4px;
+  padding-top: 4px;
+}
+.dash-sidebar-footer {
+  flex: 0 0 auto;
+  gap: 0;
+  margin-top: auto;
+  padding-top: 8px !important;
+}
+.dash-sidebar-exclusive-badge {
+  padding: 6px 0 2px;
+  margin: 0;
+}
+.dash-sidebar-exclusive-badge .dash-badge-gold-line { margin: 4px auto; }
+.dash-sidebar.is-collapsed .dash-sidebar-footer {
+  min-height: 0;
+  padding-top: 0 !important;
+  border-top: 0 !important;
+}
+
+@media (max-height: 700px) {
+  .dash-sidebar { padding-top: 12px; padding-bottom: 10px; }
+  .dash-sidebar .dash-brand { min-height: 44px; padding-bottom: 9px; margin-bottom: 8px; }
+  .dash-sidebar .dash-menu-item { min-height: 38px; padding-top: 7px; padding-bottom: 7px; }
+  .dash-sidebar-content .dash-menu-list { gap: 2px; }
+  .dash-sidebar-exclusive-badge { padding-top: 3px; }
+  .dash-sidebar-exclusive-badge .dash-badge-gold-line { margin: 3px auto; }
+}
+
+/* Improve sidebar navigation readability without changing its layout. */
+.dash-sidebar .dash-menu-item,
+.dash-sidebar .dash-logout-btn {
+  font-size: 16px !important;
+  font-weight: 500 !important;
+  line-height: 1.2;
+}
+
+.dash-sidebar .dash-menu-item.active {
+  font-weight: 600 !important;
+}
+
+.dash-sidebar .dash-item-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px !important;
+  line-height: 1.2;
+}
+
+/* Refine the luxury footer branding only. */
+.dash-sidebar .dash-sidebar-exclusive-badge {
+  align-items: center;
+  text-align: center;
+}
+
+.dash-sidebar .dash-sidebar-exclusive-badge .dash-badge-gold-line {
+  width: 50px;
+  height: 2px;
+  margin: 5px auto;
+  background: #bc9b6a;
+}
+
+.dash-sidebar .dash-sidebar-exclusive-badge .dash-badge-text-line1 {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.dash-sidebar .dash-sidebar-exclusive-badge .dash-badge-text-line2 {
+  font-size: 9.5px;
+  line-height: 1.35;
+}
+
+.dash-sidebar:not(.is-collapsed) .dash-sidebar-footer {
+  padding-top: 14px !important;
 }

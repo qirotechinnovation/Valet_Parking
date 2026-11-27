@@ -1,9 +1,11 @@
-﻿import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
     AlertCircle,
     Bell,
     CalendarClock,
     CheckCircle2,
+    ChevronDown,
     ChevronRight,
     CircleDot,
     Clock3,
@@ -11,8 +13,6 @@ import {
     Plus,
     RefreshCw,
     Search,
-    ShieldAlert,
-    Building2,
     X,
 } from "lucide-react";
 import {
@@ -26,7 +26,6 @@ import {
     updateIncidentStatus,
 } from "../../api/parkingApi";
 import { getBuildings } from "../../api/areaApi";
-import BranchSelector from "../common/BranchSelector";
 import "./css/IncidentManagement.css";
 
 const INCIDENT_TYPES = [
@@ -46,10 +45,154 @@ const STATUSES = [
 
 const STATUS_ORDER = ["open", "in_review", "resolved", "closed"];
 
-const IncidentManagement = ({ canReport, canUpdateStatus }) => {
+const IncidentFilterDropdown = ({ label, value, onChange, options, required = false, portalMenu = false }) => {
+    const [isOpen, setIsOpen] = useState(false);
+    const dropdownRef = useRef(null);
+    const menuRef = useRef(null);
+    const [menuPosition, setMenuPosition] = useState(null);
+    const menuId = useId();
+    const selectedOption = options.find((option) => option.value === value) || options[0];
+
+    const updateMenuPosition = useCallback(() => {
+        const trigger = dropdownRef.current?.querySelector(".incident-select-trigger");
+        if (!trigger) return;
+        const rect = trigger.getBoundingClientRect();
+        const preferredHeight = Math.min(280, Math.max(40, options.length * 40));
+        const spaceAbove = rect.top - 8;
+        const spaceBelow = window.innerHeight - rect.bottom - 8;
+        const opensAbove = spaceBelow < preferredHeight && spaceAbove > spaceBelow;
+        setMenuPosition({
+            left: rect.left,
+            top: opensAbove ? rect.top - 6 : rect.bottom + 6,
+            width: rect.width,
+            maxHeight: Math.max(96, Math.min(280, opensAbove ? spaceAbove : spaceBelow)),
+            opensAbove,
+        });
+    }, [options.length]);
+
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        const handlePointerDown = (event) => {
+            if (!dropdownRef.current?.contains(event.target) && !menuRef.current?.contains(event.target)) setIsOpen(false);
+        };
+        const handleKeyDown = (event) => {
+            if (event.key === "Escape") setIsOpen(false);
+            if (event.key === "Tab") setIsOpen(false);
+        };
+        document.addEventListener("pointerdown", handlePointerDown);
+        document.addEventListener("keydown", handleKeyDown);
+        return () => {
+            document.removeEventListener("pointerdown", handlePointerDown);
+            document.removeEventListener("keydown", handleKeyDown);
+        };
+    }, [isOpen]);
+
+    useLayoutEffect(() => {
+        if (!isOpen || !portalMenu) return undefined;
+        updateMenuPosition();
+        window.addEventListener("resize", updateMenuPosition);
+        window.addEventListener("scroll", updateMenuPosition, true);
+        return () => {
+            window.removeEventListener("resize", updateMenuPosition);
+            window.removeEventListener("scroll", updateMenuPosition, true);
+        };
+    }, [isOpen, portalMenu, updateMenuPosition]);
+
+    const menu = isOpen && (!portalMenu || menuPosition) ? (
+        <div
+            ref={menuRef}
+            className={`incident-select-menu${portalMenu ? " incident-select-menu--portal" : ""}${menuPosition?.opensAbove ? " incident-select-menu--above" : ""}`}
+            id={menuId}
+            role="listbox"
+            aria-label={label}
+            style={portalMenu ? {
+                left: `${menuPosition.left}px`,
+                top: `${menuPosition.top}px`,
+                width: `${menuPosition.width}px`,
+                maxHeight: `${menuPosition.maxHeight}px`,
+            } : undefined}
+        >
+            {options.map((option) => {
+                const selected = option.value === value;
+                return (
+                    <button
+                        key={option.value}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        aria-disabled={option.disabled || undefined}
+                        className={`incident-select-option ${selected ? "selected" : ""}`}
+                        disabled={option.disabled}
+                        onClick={() => {
+                            if (option.disabled) return;
+                            onChange(option.value);
+                            setIsOpen(false);
+                        }}
+                    >
+                        <span>{option.label}</span>
+                        {selected && <span className="incident-option-check" aria-hidden="true">✓</span>}
+                    </button>
+                );
+            })}
+        </div>
+    ) : null;
+
+    return (
+        <div className={`incident-select-wrap ${isOpen ? "is-open" : ""}`} ref={dropdownRef}>
+            <button
+                type="button"
+                className="incident-select-trigger"
+                aria-label={label}
+                aria-haspopup="listbox"
+                aria-expanded={isOpen}
+                aria-controls={menuId}
+                aria-required={required || undefined}
+                onClick={() => {
+                    if (isOpen) {
+                        setIsOpen(false);
+                        return;
+                    }
+                    if (portalMenu) updateMenuPosition();
+                    setIsOpen(true);
+                }}
+            >
+                <span>{selectedOption?.label}</span>
+                <ChevronDown size={16} aria-hidden="true" />
+            </button>
+            {!portalMenu && menu}
+            {portalMenu && menu && createPortal(menu, document.body)}
+        </div>
+    );
+};
+const IncidentManagement = ({
+    canReport,
+    canUpdateStatus,
+    hotels: controlledHotels,
+    selectedHotel: controlledHotel,
+    onHotelChange: controlledOnHotelChange,
+}) => {
     const [incidents, setIncidents] = useState([]);
-    const [hotels, setHotels] = useState([]);
-    const [selectedHotel, setSelectedHotel] = useState("all");
+    const [internalHotels, setInternalHotels] = useState([]);
+    const [internalSelectedHotel, setInternalSelectedHotel] = useState("all");
+    const isManagerUser = useMemo(() => {
+        try {
+            const u = JSON.parse(localStorage.getItem("user") || "{}");
+            return u.role === "manager" || u.role === "parking_admin";
+        } catch {
+            return false;
+        }
+    }, []);
+    const isControlledBranch =
+        !isManagerUser &&
+        controlledHotel !== undefined &&
+        typeof controlledOnHotelChange === "function";
+    const selectedHotel = isControlledBranch ? controlledHotel : internalSelectedHotel;
+    const setSelectedHotel = isControlledBranch ? controlledOnHotelChange : setInternalSelectedHotel;
+    const hotels = !isManagerUser && Array.isArray(controlledHotels) && controlledHotels.length > 0
+        ? controlledHotels
+        : internalHotels;
+    const incidentsAbortRef = useRef(null);
+    const incidentsRequestId = useRef(0);
     const [sessions, setSessions] = useState([]);
     const [notifications, setNotifications] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -71,30 +214,53 @@ const IncidentManagement = ({ canReport, canUpdateStatus }) => {
     });
 
     useEffect(() => {
+        if (!isManagerUser && Array.isArray(controlledHotels) && controlledHotels.length > 0) {
+            setInternalHotels(controlledHotels);
+            return undefined;
+        }
+
         try {
             const u = JSON.parse(localStorage.getItem("user") || "{}");
             if ((u.role === "manager" || u.role === "parking_admin") && u.assigned_hotel_id) {
-                setSelectedHotel(u.assigned_hotel_id);
+                setInternalSelectedHotel(u.assigned_hotel_id);
             }
-        } catch {}
+        } catch {
+            // ignore storage errors
+        }
 
+        let active = true;
         getBuildings()
             .then((res) => {
+                if (!active) return;
                 if (res?.buildings) {
                     try {
                         const u = JSON.parse(localStorage.getItem("user") || "{}");
                         if ((u.role === "manager" || u.role === "parking_admin") && u.assigned_hotel_id) {
                             const myH = res.buildings.find((b) => b.id === u.assigned_hotel_id);
-                            if (myH) setSelectedHotel(myH.id);
+                            if (myH) setInternalSelectedHotel(myH.id);
                         }
-                    } catch {}
-                    setHotels(res.buildings);
+                    } catch {
+                        // ignore storage errors
+                    }
+                    setInternalHotels(res.buildings);
                 }
             })
-            .catch((err) => console.error("Error loading buildings for incidents:", err));
-    }, []);
+            .catch((err) => {
+                if (err?.name !== "AbortError") {
+                    console.error("Error loading buildings for incidents:", err);
+                }
+            });
+        return () => {
+            active = false;
+        };
+    }, [isManagerUser, controlledHotels]);
 
     const fetchIncidents = useCallback(async () => {
+        incidentsAbortRef.current?.abort();
+        const controller = new AbortController();
+        incidentsAbortRef.current = controller;
+        const requestId = ++incidentsRequestId.current;
+
         try {
             setLoading(true);
             setError("");
@@ -113,7 +279,9 @@ const IncidentManagement = ({ canReport, canUpdateStatus }) => {
                 params.incident_type = typeFilter;
             }
 
-            const response = await getIncidents(params);
+            const response = await getIncidents(params, { signal: controller.signal });
+
+            if (controller.signal.aborted || requestId !== incidentsRequestId.current) return;
 
             if (!response?.success) {
                 throw new Error(
@@ -128,6 +296,7 @@ const IncidentManagement = ({ canReport, canUpdateStatus }) => {
                     : []
             );
         } catch (err) {
+            if (err?.name === "AbortError" || requestId !== incidentsRequestId.current) return;
             console.error("Fetch incidents error:", err);
 
             setError(
@@ -135,7 +304,9 @@ const IncidentManagement = ({ canReport, canUpdateStatus }) => {
                 "Failed to fetch incidents."
             );
         } finally {
-            setLoading(false);
+            if (!controller.signal.aborted && requestId === incidentsRequestId.current) {
+                setLoading(false);
+            }
         }
     }, [statusFilter, typeFilter, selectedHotel]);
 
@@ -202,6 +373,9 @@ const IncidentManagement = ({ canReport, canUpdateStatus }) => {
 
     useEffect(() => {
         fetchIncidents();
+        return () => {
+            incidentsAbortRef.current?.abort();
+        };
     }, [fetchIncidents]);
 
     useEffect(() => {
@@ -351,9 +525,11 @@ const IncidentManagement = ({ canReport, canUpdateStatus }) => {
     return (
         <section className="incident-page">
             <div className="incident-header">
-                <div>
-                    <div className="incident-eyebrow"><ShieldAlert size={14} /> PARKING OPERATIONS</div>
-                    <h1>Incident Management</h1>
+                <div className="incident-title-section">
+                    <span className="incident-title-accent" aria-hidden="true" />
+                    <div className="incident-title-copy">
+                        <h1 className="admin-page-title">Incident Management</h1>
+                    </div>
                 </div>
                 <div className="incident-header-actions">
                     <button className="incident-secondary-btn" onClick={fetchIncidents} disabled={loading}>
@@ -379,59 +555,35 @@ const IncidentManagement = ({ canReport, canUpdateStatus }) => {
             {success && <div className="incident-alert success"><CheckCircle2 size={17} /><span>{success}</span></div>}
 
             <div className="incident-stat-grid">
-                <div className="incident-stat-card"><div className="stat-icon total"><FileWarning /></div><span>Total Incidents</span><strong>{counts.total}</strong></div>
-                <div className="incident-stat-card"><div className="stat-icon open"><AlertCircle /></div><span>Open</span><strong>{counts.open}</strong></div>
-                <div className="incident-stat-card"><div className="stat-icon review"><Clock3 /></div><span>In Review</span><strong>{counts.inReview}</strong></div>
-                <div className="incident-stat-card"><div className="stat-icon resolved"><CheckCircle2 /></div><span>Resolved</span><strong>{counts.resolved}</strong></div>
-                <div className="incident-stat-card"><div className="stat-icon closed"><CircleDot /></div><span>Closed</span><strong>{counts.closed}</strong></div>
+                <div className="incident-stat-card"><div className="incident-stat-icon"><FileWarning size={26} strokeWidth={2} /></div><div className="incident-stat-copy"><strong>{counts.total}</strong><span>Total Incidents</span></div></div>
+                <div className="incident-stat-card"><div className="incident-stat-icon"><AlertCircle size={26} strokeWidth={2} /></div><div className="incident-stat-copy"><strong>{counts.open}</strong><span>Open</span></div></div>
+                <div className="incident-stat-card"><div className="incident-stat-icon"><Clock3 size={26} strokeWidth={2} /></div><div className="incident-stat-copy"><strong>{counts.inReview}</strong><span>In Review</span></div></div>
+                <div className="incident-stat-card"><div className="incident-stat-icon"><CheckCircle2 size={26} strokeWidth={2} /></div><div className="incident-stat-copy"><strong>{counts.resolved}</strong><span>Resolved</span></div></div>
+                <div className="incident-stat-card"><div className="incident-stat-icon"><CircleDot size={26} strokeWidth={2} /></div><div className="incident-stat-copy"><strong>{counts.closed}</strong><span>Closed</span></div></div>
             </div>
 
-            <div className="incident-toolbar" style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: "12px" }}>
+            <div className="incident-toolbar">
                 {hotels.length > 0 && (
-                    <div style={{ width: "100%", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                        <span style={{ fontSize: "12px", fontWeight: "700", color: "#42235e", whiteSpace: "nowrap" }}>Hotel Branch:</span>
-                        <button
-                            type="button"
-                            onClick={() => setSelectedHotel("all")}
-                            style={{
-                                display: "inline-flex", alignItems: "center", gap: "6px",
-                                padding: "6px 14px", borderRadius: "9999px", border: "1.5px solid",
-                                borderColor: selectedHotel === "all" ? "#bc9b6a" : "#ebdcf3",
-                                background: selectedHotel === "all" ? "linear-gradient(135deg,#42235e,#5b2f82)" : "#fff",
-                                color: selectedHotel === "all" ? "#fff" : "#4b5563",
-                                fontSize: "12px", fontWeight: "600", cursor: "pointer", whiteSpace: "nowrap"
-                            }}
-                        >
-                            All Branches
-                            <span style={{ background: selectedHotel === "all" ? "#bc9b6a" : "#f5edf9", color: selectedHotel === "all" ? "#3b0714" : "#42235e", fontSize: "10px", fontWeight: "700", padding: "1px 6px", borderRadius: "10px" }}>
-                                {hotels.length}
-                            </span>
-                        </button>
-                        {hotels.map((h) => (
-                            <button
-                                key={h.id}
-                                type="button"
-                                onClick={() => setSelectedHotel(h.id)}
-                                style={{
-                                    display: "inline-flex", alignItems: "center", gap: "6px",
-                                    padding: "6px 14px", borderRadius: "9999px", border: "1.5px solid",
-                                    borderColor: selectedHotel === h.id ? "#bc9b6a" : "#ebdcf3",
-                                    background: selectedHotel === h.id ? "linear-gradient(135deg,#42235e,#5b2f82)" : "#fff",
-                                    color: selectedHotel === h.id ? "#fff" : "#4b5563",
-                                    fontSize: "12px", fontWeight: "600", cursor: "pointer", whiteSpace: "nowrap"
-                                }}
-                            >
-                                <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: selectedHotel === h.id ? "#bc9b6a" : "#cbd5e1", flexShrink: 0 }} />
-                                {h.building_name}
-                                {h.location && <span style={{ fontSize: "10px", opacity: 0.75 }}>{h.location}</span>}
+                    <div className="incident-branch-filter">
+                        <div className="incident-branch-options">
+                            <span className="incident-branch-label">Hotel Branch:</span>
+                            <button type="button" className={`incident-branch-pill ${selectedHotel === "all" ? "active" : ""}`} onClick={() => setSelectedHotel("all")}>
+                                All Branches<span className="incident-branch-count">{hotels.length}</span>
                             </button>
-                        ))}
+                            {hotels.map((hotel) => (
+                                <button key={hotel.id} type="button" className={`incident-branch-pill ${selectedHotel === hotel.id ? "active" : ""}`} onClick={() => setSelectedHotel(hotel.id)}>
+                                    <span className={`incident-branch-dot ${selectedHotel === hotel.id ? "active" : ""}`} />
+                                    {hotel.building_name}
+                                    {hotel.location && <span className="incident-branch-location">{hotel.location}</span>}
+                                </button>
+                            ))}
+                        </div>
                     </div>
                 )}
-                <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap", width: "100%" }}>
-                    <div className="incident-search" style={{ flex: 1, minWidth: "240px" }}><Search size={17} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search incidents, tickets, vehicles or reporters..." /></div>
-                    <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ minWidth: "140px" }}><option value="all">All statuses</option>{STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select>
-                    <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} style={{ minWidth: "140px" }}><option value="all">All types</option>{INCIDENT_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select>
+                <div className="incident-filter-controls">
+                    <div className="incident-search"><Search size={17} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search incidents, tickets, vehicles or reporters..." /></div>
+                    <IncidentFilterDropdown label="Filter by status" value={statusFilter} onChange={setStatusFilter} options={[{ value: "all", label: "All statuses" }, ...STATUSES]} />
+                    <IncidentFilterDropdown label="Filter by type" value={typeFilter} onChange={setTypeFilter} options={[{ value: "all", label: "All types" }, ...INCIDENT_TYPES]} />
                 </div>
             </div>
 
@@ -459,7 +611,7 @@ const IncidentManagement = ({ canReport, canUpdateStatus }) => {
                                             <td><span className={`incident-status status-${incident.status}`}>{formatStatus(incident.status)}</span></td>
                                             <td>{formatDate(incident.created_at)}</td>
                                             <td>{formatDate(incident.resolved_at)}</td>
-                                            <td><div className="row-actions"><button onClick={() => openDetails(incident)}>View</button>{incident.parking_session_id && <button onClick={() => openSessionHistory(incident)}>Session</button>}{canUpdateStatus && nextStatus && <button disabled={actionLoading === `status-${incident.id}`} onClick={() => changeStatus(incident, nextStatus)}>{actionLoading === `status-${incident.id}` ? "..." : formatStatus(nextStatus)}</button>}</div></td>
+                                            <td><div className="row-actions"><button onClick={() => openDetails(incident)}>View</button>{canUpdateStatus && nextStatus && <button disabled={actionLoading === `status-${incident.id}`} onClick={() => changeStatus(incident, nextStatus)}>{actionLoading === `status-${incident.id}` ? "..." : formatStatus(nextStatus)}</button>}</div></td>
                                         </tr>
                                     );
                                 })}
@@ -474,8 +626,29 @@ const IncidentManagement = ({ canReport, canUpdateStatus }) => {
                     <div className="incident-modal report-modal">
                         <div className="modal-head"><div><span className="modal-kicker">NEW REPORT</span><h2>Report Incident</h2><p>The backend records the logged-in employee as the reporter.</p></div><button onClick={() => setShowReport(false)}><X /></button></div>
                         <form onSubmit={handleCreate}>
-                            <label>Parking Session <span>Optional</span><select value={form.parking_session_id} onChange={(e) => setForm({ ...form, parking_session_id: e.target.value })}><option value="">No linked session</option>{sessionsLoading ? <option disabled>Loading sessions...</option> : sessions.map((session) => <option key={session.id} value={session.id}>{sessionLabel(session)}</option>)}</select></label>
-                            <label>Incident Type<select required value={form.incident_type} onChange={(e) => setForm({ ...form, incident_type: e.target.value })}><option value="">Select incident type</option>{INCIDENT_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
+                            <label>Parking Session<IncidentFilterDropdown
+                                label="Parking Session"
+                                portalMenu
+                                value={form.parking_session_id}
+                                onChange={(value) => setForm({ ...form, parking_session_id: value })}
+                                options={[
+                                    { value: "", label: "No linked session" },
+                                    ...(sessionsLoading
+                                        ? [{ value: "__loading", label: "Loading sessions...", disabled: true }]
+                                        : sessions.map((session) => ({ value: String(session.id), label: sessionLabel(session) }))),
+                                ]}
+                            /></label>
+                            <label>Incident Type<IncidentFilterDropdown
+                                label="Incident Type"
+                                required
+                                portalMenu
+                                value={form.incident_type}
+                                onChange={(value) => setForm({ ...form, incident_type: value })}
+                                options={[
+                                    { value: "", label: "Select incident type" },
+                                    ...INCIDENT_TYPES,
+                                ]}
+                            /></label>
                             <label>Description<textarea required rows="5" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Describe what happened, where applicable, and any relevant details..." /></label>
                             <div className="modal-footer"><button type="button" className="incident-secondary-btn" onClick={() => setShowReport(false)}>Cancel</button><button type="submit" className="incident-primary-btn" disabled={actionLoading === "create"}>{actionLoading === "create" ? "Reporting..." : "Report Incident"}</button></div>
                         </form>

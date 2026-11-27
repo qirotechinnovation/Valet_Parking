@@ -1,4 +1,4 @@
-﻿/* ================================================================
+/* ================================================================
    LUXURY DASHBOARD VIEW (MATCHING IMAGE 2 EXACTLY)
    ================================================================ */
 
@@ -28,7 +28,7 @@
   margin-right: calc(var(--lux-content-gutter) * -1);
   min-height: 246px;
   box-sizing: border-box;
-  background: #f8f9fa;
+  background: var(--admin-page-background, #f8f9fa);
   border: 0;
   border-radius: 0;
   box-shadow: none;
@@ -76,22 +76,68 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: 58%;
+  width: 64%;
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
 }
 
 .lux-welcome-img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center right;
+  object-position: right top;
 }
 
 .lux-welcome-overlay {
   position: absolute;
   inset: 0;
+}
+
+.lux-branch-selector {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 12px;
+}
+
+.lux-branch-all-button {
+  flex: 0 0 auto;
+}
+
+.lux-branch-list {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+  white-space: nowrap;
+  flex-wrap: nowrap;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.lux-branch-list::-webkit-scrollbar {
+  display: none;
+}
+
+.lux-branch-list > button {
+  flex: 0 0 auto;
+}
+
+.lux-branch-list.is-dragging {
+  cursor: grabbing;
+  scroll-behavior: auto;
 }
 
 /* ================================================================
@@ -486,65 +532,132 @@
   display: grid;
   grid-template-columns: 1.8fr 1.15fr;
   gap: 14px;
+  align-items: start;
 }
 
 /* Left: Recent Activity Table */
 .lux-activity-card {
   display: flex;
   flex-direction: column;
-}
-
-.lux-table-wrapper {
-  width: 100%;
-  max-height: 360px;
-  overflow: auto;
-  overscroll-behavior: contain;
+  min-width: 0;
 }
 
 .lux-activity-table {
+  --lux-activity-columns: 18% 24% 14% 24% 20%;
+  --lux-activity-scrollbar-width: 10px;
   width: 100%;
-  border-collapse: collapse;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #e5ddce;
+  border-radius: 12px;
   font-family: 'Plus Jakarta Sans', sans-serif;
 }
 
-.lux-activity-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  text-align: left;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #8c827a;
-  background: #f3e8d9;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 8px 12px 14px 4px;
-  border-bottom: 1px solid #f2e9e6;
+.lux-activity-table-header {
+  position: relative;
+  z-index: 10;
+  isolation: isolate;
+  background: #F8F9FA;
 }
 
-.lux-activity-table td {
-  padding: 12px 12px 12px 4px;
+.dash-layout--admin .dash-page-content .lux-activity-table-header {
+  background: #F8F9FA !important;
+  background-image: none !important;
+}
+
+.lux-activity-grid-row {
+  display: grid;
+  grid-template-columns: var(--lux-activity-columns);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.lux-activity-header-row {
+  padding-right: var(--lux-activity-scrollbar-width);
+  border-bottom: 1px solid #e5ddce;
+}
+
+.lux-activity-header-row [role="columnheader"] {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #42235e;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0 12px;
+  height: 48px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.lux-activity-table-body {
+  max-height: 360px;
+  box-sizing: border-box;
+  border-top: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #c4a66e #F8F9FA;
+}
+
+.lux-activity-table-body::-webkit-scrollbar {
+  width: var(--lux-activity-scrollbar-width);
+}
+
+.lux-activity-table-body::-webkit-scrollbar-track {
+  background: #F8F9FA;
+}
+
+.lux-activity-table-body::-webkit-scrollbar-thumb {
+  border: 3px solid #F8F9FA;
+  border-radius: 999px;
+  background: #c4a66e;
+}
+
+.lux-activity-data-row,
+.lux-activity-empty-row {
+  background: #fff;
+}
+
+.lux-activity-data-row > [role="cell"] {
+  padding: 12px 10px;
   font-size: 13px;
-  border-bottom: 1px solid #f9f5f3;
-  color: #44403c;
+  border-bottom: 1px solid #f0ebe5;
+  color: #42235e;
+  line-height: 1.45;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.lux-activity-empty {
+  grid-column: 1 / -1;
+  padding: 28px 12px;
+  color: #8a757b;
+  font-size: 0.9rem;
+  text-align: center;
 }
 
 .lux-td-time {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   color: #78716c;
   white-space: nowrap;
 }
 
 .lux-car-mini-icon {
   color: #42235e;
+  margin-right: 8px;
+  vertical-align: -2px;
 }
 
 .lux-td-plate strong {
   color: #1c1917;
   font-weight: 700;
   letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
 }
 
 .lux-td-type {
@@ -553,6 +666,7 @@
 
 .lux-td-action {
   color: #78716c;
+  overflow-wrap: anywhere;
 }
 
 .lux-status-pill {
@@ -561,6 +675,27 @@
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Match the row card height of Staff Breakdown and keep the branch footer anchored at the bottom. */
+.lux-efficiency-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-self: stretch;
+  min-width: 0;
+  padding: 18px;
+}
+
+.lux-efficiency-branch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #eee8df;
 }
 
 .lux-status-pill.status-parked {
@@ -630,6 +765,14 @@
     --lux-content-gutter: 16px;
   }
 
+  .lux-activity-table {
+    --lux-activity-columns: 24% 25% 11% 20% 24%;
+  }
+
+  .lux-efficiency-card {
+    padding: 16px;
+  }
+
   .lux-stats-grid {
     grid-template-columns: 1fr;
   }
@@ -652,6 +795,10 @@
     width: 100%;
     height: 100%;
     opacity: 0.48;
+  }
+
+  .lux-welcome-img {
+    object-position: center top;
   }
 
   .lux-stats-grid {
@@ -906,7 +1053,340 @@
     width: min(100%, 44px);
   }
 }
+
+.lux-staff-donut-card .lux-donut-content-row {
+  min-height: 170px;
+  gap: 14px;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+}
+
+.lux-staff-donut-card .lux-donut-svg-wrap {
+  max-width: 152px;
+}
+
+.lux-staff-donut-card .lux-donut-count {
+  font-size: 22px;
+}
+
+.lux-staff-donut-card .lux-donut-total {
+  font-size: 10px;
+}
+
+.lux-staff-donut-card .lux-legend-item {
+  font-size: 13px;
+  gap: 7px;
+}
+
+.lux-staff-donut-legend {
+  gap: 12px;
+}
+
+.lux-staff-legend-item {
+  cursor: default;
+}
+
+.lux-staff-legend-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.lux-staff-legend-value strong {
+  color: #42235e;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.lux-staff-legend-value small {
+  color: #8c827a;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+@media (max-width: 680px) {
+  .lux-staff-donut-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
 @media (max-width: 900px) {
   .lux-staff-incident-row { grid-template-columns: 1fr; }
+}
+
+/* Four-week open and resolved incident line chart */
+.lux-incident-trend-card {
+  min-width: 0;
+  min-height: 286px;
+  background: #fff;
+  border-color: #eee8e0;
+  border-radius: 18px;
+  box-shadow: 0 5px 18px rgba(66,35,94,.06);
+}
+.lux-incident-trend-card .lux-card-topbar { margin-bottom: 12px; }
+.lux-incident-trend-card .lux-card-header-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  padding: 9px;
+  box-sizing: border-box;
+  border: 1px solid #eee2cc;
+  border-radius: 12px;
+  background: #fffaf0;
+  color: #b08d58;
+}
+.lux-incident-trend-card .lux-chart-meta {
+  padding: 4px 10px;
+  border-color: #eee8e0;
+  background: #f8f6f2;
+  color: #82758a;
+  letter-spacing: .06em;
+}
+.lux-incident-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 4px;
+}
+.lux-incident-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 27px;
+  padding: 3px 10px;
+  border: 1px solid #eee8e0;
+  border-radius: 999px;
+  background: #fff;
+  color: #4f4954;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lux-incident-legend-item strong { color: #30283a; font-size: 11px; font-weight: 800; }
+.lux-incident-legend-dot {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  border: 1px solid rgba(48,40,58,.12);
+  border-radius: 50%;
+}
+.lux-incident-chart-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 190px;
+  margin: 0 -6px -2px;
+}
+.lux-incident-line-chart {
+  display: block;
+  width: 100%;
+  height: 206px;
+  overflow: visible;
+}
+.lux-incident-grid-line {
+  stroke: #eeeae6;
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+.lux-incident-axis-line { stroke: #ddd7d0; stroke-width: 1; }
+.lux-incident-y-label,
+.lux-incident-x-label {
+  fill: #766f79;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+}
+.lux-incident-x-label { fill: #514a59; font-size: 12px; font-weight: 700; }
+.lux-incident-series-line {
+  fill: none;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.lux-incident-series-point {
+  cursor: pointer;
+  stroke: #fff;
+  stroke-width: 2.5;
+  transition: r .15s ease, filter .15s ease;
+}
+.lux-incident-series-point:hover,
+.lux-incident-series-point:focus-visible {
+  r: 7;
+  filter: drop-shadow(0 2px 4px rgba(33,27,39,.22));
+  outline: none;
+}
+.lux-incident-tooltip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  min-width: 128px;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 11px;
+  border: 1px solid #e9e2d9;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 22px rgba(48,40,58,.14);
+  color: #30283a;
+  font-size: 11px;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 9px));
+}
+.lux-incident-tooltip strong { font-size: 11px; font-weight: 800; }
+.lux-incident-tooltip span { display: flex; align-items: center; gap: 6px; color: #625b67; white-space: nowrap; }
+.lux-incident-tooltip i {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: var(--incident-tooltip-color);
+}
+
+@media (max-width: 680px) {
+  .lux-incident-trend-card { min-height: 270px; padding: 18px 16px; }
+  .lux-incident-trend-card .lux-card-title-group { gap: 8px; }
+  .lux-incident-trend-card .lux-card-title-group h3 { font-size: 14px; }
+  .lux-incident-trend-card .lux-card-header-icon { width: 34px; height: 34px; padding: 8px; }
+  .lux-incident-chart-stage { min-height: 176px; margin-right: -3px; margin-left: -3px; }
+  .lux-incident-line-chart { height: 190px; }
+  .lux-incident-y-label,
+  .lux-incident-x-label { font-size: 11px; }
+}
+
+/* Targeted placement only: preserve the existing cards and their styling. */
+.lux-dashboard {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: stretch;
+}
+.lux-analytics-row,
+.lux-bottom-row,
+.lux-staff-incident-row {
+  display: contents;
+}
+.lux-welcome-banner,
+.lux-stats-grid,
+.lux-activity-card {
+  grid-column: 1 / -1;
+}
+.lux-chart-card {
+  grid-column: 1 / span 7;
+  grid-row: 3;
+  min-width: 0;
+}
+.lux-donut-card {
+  grid-column: 8 / span 5;
+  grid-row: 3;
+  min-width: 0;
+}
+.lux-staff-incident-row > .lux-card:not(.lux-staff-donut-card):not(.lux-incident-trend-card) {
+  grid-column: 1 / span 6;
+  grid-row: 4;
+  min-width: 0;
+}
+.lux-staff-donut-card {
+  grid-column: 7 / span 6;
+  grid-row: 4;
+  min-width: 0;
+}
+.lux-incident-trend-card {
+  grid-column: 1 / span 6;
+  grid-row: 5;
+  min-width: 0;
+}
+.lux-efficiency-card {
+  grid-column: 7 / span 6;
+  grid-row: 5;
+  min-width: 0;
+}
+.lux-activity-card { grid-row: 6; min-width: 0; }
+
+/* Single-branch admin view omits Hotel-Wise Comparison and keeps Staff Breakdown, Live Parking Efficiency, and Incidents in one row. */
+.lux-dashboard:has(.lux-staff-incident-row--single-branch) .lux-staff-donut-card {
+  grid-column: 1 / span 4;
+  grid-row: 4;
+}
+.lux-dashboard:has(.lux-staff-incident-row--single-branch) .lux-efficiency-card {
+  grid-column: 5 / span 4;
+  grid-row: 4;
+}
+.lux-dashboard:has(.lux-staff-incident-row--single-branch) .lux-incident-trend-card {
+  grid-column: 9 / span 4;
+  grid-row: 4;
+}
+.lux-dashboard:has(.lux-staff-incident-row--single-branch) .lux-activity-card { grid-row: 5; }
+
+/* Manager view omits Hotel-Wise Comparison and Staff Breakdown. */
+.lux-dashboard:has(.lux-staff-incident-row--manager) .lux-incident-trend-card {
+  grid-column: 1 / span 6;
+  grid-row: 4;
+}
+.lux-dashboard:has(.lux-staff-incident-row--manager) .lux-efficiency-card {
+  grid-column: 7 / span 6;
+  grid-row: 4;
+}
+.lux-dashboard:has(.lux-staff-incident-row--manager) .lux-activity-card { grid-row: 5; }
+
+@media (max-width: 1100px) {
+  .lux-chart-card,
+  .lux-donut-card,
+  .lux-staff-incident-row > .lux-card:not(.lux-staff-donut-card):not(.lux-incident-trend-card) {
+    grid-column: 1 / -1;
+  }
+  .lux-chart-card { grid-row: 3; }
+  .lux-donut-card { grid-row: 4; }
+  .lux-staff-incident-row > .lux-card:not(.lux-staff-donut-card):not(.lux-incident-trend-card) { grid-row: 5; }
+  .lux-staff-donut-card,
+  .lux-efficiency-card {
+    grid-column: span 6;
+    grid-row: 6;
+  }
+  .lux-incident-trend-card {
+    grid-column: 1 / -1;
+    grid-row: 7;
+  }
+  .lux-activity-card { grid-row: 8; }
+  .lux-dashboard:has(.lux-staff-incident-row--single-branch) .lux-staff-donut-card,
+  .lux-dashboard:has(.lux-staff-incident-row--single-branch) .lux-efficiency-card { grid-row: 5; }
+  .lux-dashboard:has(.lux-staff-incident-row--single-branch) .lux-incident-trend-card {
+    grid-column: 1 / -1;
+    grid-row: 6;
+  }
+  .lux-dashboard:has(.lux-staff-incident-row--single-branch) .lux-activity-card { grid-row: 7; }
+  .lux-dashboard:has(.lux-staff-incident-row--manager) .lux-incident-trend-card,
+  .lux-dashboard:has(.lux-staff-incident-row--manager) .lux-efficiency-card {
+    grid-column: span 6;
+    grid-row: 5;
+  }
+  .lux-dashboard:has(.lux-staff-incident-row--manager) .lux-activity-card { grid-row: 6; }
+}
+
+@media (max-width: 680px) {
+  .lux-chart-card,
+  .lux-donut-card,
+  .lux-staff-incident-row > .lux-card:not(.lux-staff-donut-card):not(.lux-incident-trend-card),
+  .lux-staff-donut-card,
+  .lux-incident-trend-card,
+  .lux-efficiency-card,
+  .lux-activity-card { grid-column: 1 / -1; }
+  .lux-chart-card { grid-row: 3; }
+  .lux-donut-card { grid-row: 4; }
+  .lux-staff-incident-row > .lux-card:not(.lux-staff-donut-card):not(.lux-incident-trend-card) { grid-row: 5; }
+  .lux-staff-donut-card { grid-row: 6; }
+  .lux-efficiency-card { grid-row: 7; }
+  .lux-incident-trend-card { grid-row: 8; }
+  .lux-activity-card { grid-row: 9; }
+  .lux-dashboard:has(.lux-staff-incident-row--single-branch) .lux-staff-donut-card { grid-row: 5; }
+  .lux-dashboard:has(.lux-staff-incident-row--single-branch) .lux-efficiency-card { grid-row: 6; }
+  .lux-dashboard:has(.lux-staff-incident-row--single-branch) .lux-incident-trend-card { grid-row: 7; }
+  .lux-dashboard:has(.lux-staff-incident-row--single-branch) .lux-activity-card { grid-row: 8; }
+  .lux-dashboard:has(.lux-staff-incident-row--manager) .lux-incident-trend-card { grid-row: 5; }
+  .lux-dashboard:has(.lux-staff-incident-row--manager) .lux-efficiency-card { grid-row: 6; }
+  .lux-dashboard:has(.lux-staff-incident-row--manager) .lux-activity-card { grid-row: 7; }
 }
 

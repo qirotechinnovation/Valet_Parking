@@ -160,7 +160,7 @@ function CustomerPayments() {
 
         <button
           type="button"
-          className="customer-payments-refresh"
+          className="customer-payments-refresh customer-module-refresh"
           onClick={fetchPayments}
           disabled={loading}
         >

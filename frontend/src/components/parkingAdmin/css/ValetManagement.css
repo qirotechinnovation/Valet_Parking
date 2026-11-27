@@ -1,4 +1,4 @@
-﻿/* ============================================================
+/* ============================================================
    VALET — VALET MANAGEMENT
    STRUCTURED DASHBOARD LAYOUT
    ============================================================ */
@@ -490,7 +490,7 @@
 
 .parking-staff-table {
   width: 100%;
-  min-width: 1080px;
+  min-width: 1160px;
 
   table-layout: fixed;
 
@@ -498,41 +498,49 @@
 }
 
 
-/* column widths */
+/* column widths & text alignments */
 
 .parking-staff-table th:nth-child(1),
 .parking-staff-table td:nth-child(1) {
   width: 18%;
+  text-align: left;
 }
 
 .parking-staff-table th:nth-child(2),
 .parking-staff-table td:nth-child(2) {
-  width: 13%;
+  width: 10%;
+  text-align: center;
 }
 
 .parking-staff-table th:nth-child(3),
 .parking-staff-table td:nth-child(3) {
-  width: 18%;
+  width: 17%;
+  text-align: left;
 }
 
 .parking-staff-table th:nth-child(4),
 .parking-staff-table td:nth-child(4) {
-  width: 13%;
+  width: 11%;
+  text-align: center;
 }
 
 .parking-staff-table th:nth-child(5),
 .parking-staff-table td:nth-child(5) {
-  width: 17%;
+  width: 14%;
+  text-align: left;
 }
 
 .parking-staff-table th:nth-child(6),
 .parking-staff-table td:nth-child(6) {
-  width: 9%;
+  width: 11%;
+  text-align: center;
 }
 
 .parking-staff-table th:nth-child(7),
 .parking-staff-table td:nth-child(7) {
-  width: 12%;
+  width: 19%;
+  text-align: center;
+  overflow: visible;
 }
 
 
@@ -543,20 +551,19 @@
 }
 
 .parking-staff-table th {
-  height: 43px;
+  height: 44px;
 
-  padding: 0 16px;
+  padding: 0 14px;
 
   box-sizing: border-box;
 
-  text-align: left;
   vertical-align: middle;
 
   border-bottom: 1px solid #eee7e8;
 
   color: #917e83;
 
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 800;
 
   letter-spacing: 0.75px;
@@ -570,7 +577,7 @@
 .parking-staff-table td {
   height: 64px;
 
-  padding: 9px 16px;
+  padding: 9px 14px;
 
   box-sizing: border-box;
 
@@ -581,8 +588,6 @@
   font-size: 11px;
 
   vertical-align: middle;
-
-  overflow: hidden;
 }
 
 .parking-staff-table tbody tr {
@@ -834,14 +839,37 @@
    ACTIONS
    ============================================================ */
 
+.parking-staff-actions,
 .parking-staff-table td:last-child>div {
-  display: flex !important;
-
+  display: inline-flex !important;
   align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  white-space: nowrap !important;
+  width: 100%;
+}
 
-  gap: 6px !important;
-
+.staff-accept-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: #15803d;
+  color: #ffffff;
+  border: 1px solid #166534;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.staff-accept-btn:hover {
+  background: #166534;
+  box-shadow: 0 2px 6px rgba(22, 101, 52, 0.25);
 }
 
 .view-staff-btn {
@@ -864,6 +892,10 @@
   cursor: pointer;
 
   white-space: nowrap;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 
   transition:
     background 0.15s ease,
@@ -1444,4 +1476,951 @@
     transition-duration: 0.01ms !important;
   }
 
+}
+
+/* Manager Staff Management: use the Admin dashboard's premium visual system. */
+.dash-layout--admin .parking-staff-page {
+  --admin-card-background: #fffdfb;
+  --admin-control-background: #f8f9fa;
+  --admin-border-color: #e5e1d7;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 6px 24px;
+  color: #171324;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-header {
+  min-height: 60px;
+  margin: 0 0 20px;
+  align-items: center !important;
+  gap: 18px;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-heading {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 15px;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-title-accent {
+  width: 6px;
+  height: 62px;
+  flex: 0 0 6px;
+  border-radius: 99px;
+  background: #bc9b6a;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-eyebrow {
+  margin-bottom: 5px;
+  color: #927955;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-header h1 {
+  color: #341a4a;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: clamp(28px, 2.2vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  line-height: 1.15;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-header-actions {
+  gap: 10px;
+}
+
+.dash-layout--admin .parking-staff-page .manager-add-staff-button,
+.dash-layout--admin .parking-staff-page .parking-staff-header .create-staff-btn {
+  min-height: 42px;
+  border: 1px solid #42235e !important;
+  border-radius: 10px !important;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.dash-layout--admin .parking-staff-page .manager-add-staff-button {
+  padding: 0 16px;
+  background: #42235e;
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(45, 20, 66, 0.14);
+}
+
+.dash-layout--admin .parking-staff-page .manager-add-staff-button:hover:not(:disabled) {
+  background: #341a4a;
+  box-shadow: 0 7px 16px rgba(45, 20, 66, 0.18);
+  transform: translateY(-1px);
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-header .create-staff-btn {
+  min-width: 104px;
+  height: 42px !important;
+  margin: 0;
+  padding: 0 14px !important;
+  border-color: #e5e1d7 !important;
+  background: #fffdfb !important;
+  color: #42235e !important;
+  box-shadow: 0 3px 10px rgba(45, 20, 66, 0.05);
+  font-size: 13px;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-header .create-staff-btn:hover:not(:disabled) {
+  border-color: #bc9b6a !important;
+  background: #f8f9fa !important;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-header .create-staff-btn {
+  min-height: 42px;
+  height: auto !important;
+  padding: 9px 17px !important;
+  border: 1px solid #b08d58 !important;
+  border-radius: 24px !important;
+  background: #b08d58 !important;
+  color: #fff !important;
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: 0 5px 14px rgba(176, 141, 88, 0.25);
+  transition: transform 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-header .create-staff-btn:hover:not(:disabled) {
+  border-color: #a98756 !important;
+  background: #a98756 !important;
+  transform: translateY(-1px);
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-header .create-staff-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-summary {
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-summary-card {
+  min-height: 96px;
+  height: auto;
+  padding: 16px 18px;
+  gap: 14px;
+  border: 1px solid #eadfd7;
+  border-left: 4px solid #bc9b6a;
+  border-radius: 14px;
+  background: #fffdfb;
+  box-shadow: 0 4px 16px rgba(45, 10, 18, 0.05), 0 2px 6px rgba(0, 0, 0, 0.02);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-summary-card:hover {
+  border-color: #bc9b6a;
+  box-shadow: 0 8px 22px rgba(66, 35, 94, 0.12);
+  transform: translateY(-2px);
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-summary-card::after {
+  background: rgba(188, 155, 106, 0.08);
+}
+
+.dash-layout--admin .parking-staff-page .staff-summary-icon,
+.dash-layout--admin .parking-staff-page .parking-staff-summary-card:nth-child(n) .staff-summary-icon {
+  width: 42px;
+  height: 42px;
+  flex-basis: 42px;
+  border: 1.5px solid #bc9b6a;
+  border-radius: 50%;
+  background: #341a4a;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(45, 20, 66, 0.18);
+}
+
+.dash-layout--admin .parking-staff-page .staff-summary-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-summary-card span {
+  color: #6b647b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-summary-card strong {
+  color: #341a4a;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 25px;
+  font-weight: 700;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-card {
+  border: 1px solid #e5e1d7;
+  border-radius: 16px;
+  background: #fffdfb;
+  box-shadow: 0 6px 20px rgba(45, 20, 66, 0.06);
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-toolbar {
+  min-height: 76px;
+  padding: 16px 18px;
+  gap: 14px;
+  border-bottom: 1px solid #e5e1d7;
+  background: #fffdfb;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-search {
+  height: 42px;
+  padding: 0 13px;
+  gap: 9px;
+  border: 1px solid #e5e1d7;
+  border-radius: 10px;
+  background: #f8f9fa;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-search:focus-within {
+  border-color: #bc9b6a;
+  background: #f8f9fa;
+  box-shadow: 0 0 0 3px rgba(188, 155, 106, 0.16);
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-search span {
+  color: #42235e;
+  font-size: 20px;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-search input {
+  color: #341a4a;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-search input::placeholder {
+  color: #8d8795;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-filters select {
+  width: 170px;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid #e5e1d7;
+  border-radius: 10px;
+  background: #f8f9fa;
+  color: #42235e;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-filters select:focus {
+  border-color: #bc9b6a;
+  background: #f8f9fa;
+  box-shadow: 0 0 0 3px rgba(188, 155, 106, 0.16);
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-table {
+  min-width: 1080px;
+  color: #171324;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-table thead {
+  background: #f1eee5;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-table th {
+  height: 46px;
+  border-bottom: 1px solid #e5e1d7;
+  color: #341a4a;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.55px;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-table td {
+  height: 68px;
+  border-bottom-color: #eeeae2;
+  color: #382c45;
+  font-size: 12px;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-table tbody tr:hover {
+  background: #f8f9fa;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-avatar {
+  border: 1px solid rgba(188, 155, 106, 0.55);
+  border-radius: 50%;
+  background: #f1eee5;
+  color: #42235e;
+  font-size: 11px;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-member strong {
+  color: #341a4a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-member span,
+.dash-layout--admin .parking-staff-page .parking-staff-phone {
+  color: #6b647b;
+  font-size: 11px;
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-role {
+  border-color: #e5e1d7;
+  border-radius: 20px;
+  background: #f1eee5;
+  color: #42235e;
+  font-size: 11px;
+}
+
+.dash-layout--admin .parking-staff-page .staff-assignment {
+  background: #f1eee5;
+  color: #42235e;
+  font-size: 11px;
+}
+
+.dash-layout--admin .parking-staff-page .view-staff-btn {
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid #42235e;
+  border-radius: 9px;
+  background: #42235e;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 650;
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.dash-layout--admin .parking-staff-page .view-staff-btn:hover {
+  background: #341a4a;
+  box-shadow: 0 4px 10px rgba(45, 20, 66, 0.16);
+}
+
+.dash-layout--admin .parking-staff-page .staff-accept-btn {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #166534;
+  border-radius: 9px;
+  background: #15803d;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.dash-layout--admin .parking-staff-page .staff-accept-btn:hover {
+  background: #166534;
+  box-shadow: 0 4px 10px rgba(22, 101, 52, 0.25);
+}
+
+.dash-layout--admin .parking-staff-page .parking-staff-footer {
+  border-top-color: #e5e1d7;
+  color: #6b647b;
+}
+
+@media (max-width: 900px) {
+  .dash-layout--admin .parking-staff-page {
+    padding-right: 22px;
+    padding-left: 22px;
+  }
+}
+
+@media (max-width: 650px) {
+  .dash-layout--admin .parking-staff-page {
+    padding-right: 15px;
+    padding-left: 15px;
+  }
+
+  .dash-layout--admin .parking-staff-page .parking-staff-header-actions {
+    flex-wrap: wrap;
+  }
+
+  .dash-layout--admin .parking-staff-page .parking-staff-header-actions > button {
+    flex: 1 1 140px;
+  }
+}
+
+/* Add Staff modal, restyled to match the Admin staff form. */
+.manager-add-staff-overlay {
+  background: rgba(28, 15, 42, 0.58);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+
+.manager-add-staff-overlay .parking-staff-details-modal {
+  width: min(680px, 100%);
+  max-height: calc(100dvh - 32px);
+  border: 1px solid rgba(188, 155, 106, 0.45);
+  border-radius: 18px;
+  background: #fffdfb;
+  box-shadow: 0 22px 54px rgba(45, 20, 66, 0.2);
+}
+
+.manager-add-staff-overlay .parking-staff-modal-header {
+  align-items: flex-start;
+  gap: 16px;
+  padding: 22px 26px 18px;
+  border-bottom: 1px solid #e5e1d7;
+  background: #f8f9fa;
+}
+
+.manager-add-staff-overlay .parking-staff-modal-header p {
+  margin: 0 0 5px;
+  color: #bc9b6a;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.15em;
+}
+
+.manager-add-staff-overlay .parking-staff-modal-header h2 {
+  color: #42235e;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.manager-add-staff-overlay .parking-staff-modal-header span {
+  margin-top: 6px;
+  color: #746b7d;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.manager-add-staff-overlay .parking-staff-modal-header button {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+  border: 1px solid #e5e1d7;
+  border-radius: 10px;
+  background: #fffdfb;
+  color: #42235e;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.manager-add-staff-overlay .parking-staff-modal-header button:hover:not(:disabled) {
+  border-color: #bc9b6a;
+  background: #f1eee5;
+}
+
+.manager-add-staff-overlay .parking-staff-modal-header button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(66, 35, 94, 0.14);
+}
+
+.manager-add-staff-overlay .manager-add-staff-form {
+  padding: 20px 26px 24px !important;
+}
+
+.manager-add-staff-overlay .manager-add-staff-fields {
+  gap: 17px 18px;
+}
+
+.manager-add-staff-overlay .manager-add-staff-fields label {
+  gap: 7px;
+  color: #42235e !important;
+  font-size: 12px !important;
+  font-weight: 650 !important;
+  line-height: 1.35;
+}
+
+.manager-add-staff-overlay .manager-add-staff-fields input {
+  min-height: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid #e5e1d7;
+  border-radius: 10px;
+  background: #f8f9fa;
+  color: #341a4a;
+  font: inherit;
+  font-size: 13px;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.manager-add-staff-overlay .manager-add-staff-fields input:focus {
+  border-color: #42235e;
+  outline: none;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(66, 35, 94, 0.11);
+}
+
+.manager-add-staff-overlay .manager-add-staff-error {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid #f1c9c5;
+  border-radius: 10px;
+  background: #fff5f4;
+}
+
+.manager-add-staff-overlay .parking-staff-modal-footer {
+  margin-top: 20px;
+  padding: 16px 0 0;
+  gap: 10px;
+  border-top: 1px solid #e5e1d7;
+  background: transparent;
+}
+
+.manager-add-staff-overlay .parking-staff-modal-footer button {
+  min-height: 40px;
+  height: auto;
+  padding: 9px 16px;
+  border: 1px solid #e5e1d7;
+  border-radius: 10px;
+  background: #f8f9fa;
+  color: #42235e;
+  font-size: 13px;
+  font-weight: 650;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.manager-add-staff-overlay .parking-staff-modal-footer button:hover:not(:disabled) {
+  border-color: #bc9b6a;
+  background: #f1eee5;
+}
+
+.manager-add-staff-overlay .parking-staff-modal-footer .assign-valet-btn {
+  border-color: #42235e;
+  background: #42235e;
+  color: #fff;
+  box-shadow: 0 5px 12px rgba(45, 20, 66, 0.16);
+}
+
+.manager-add-staff-overlay .parking-staff-modal-footer .assign-valet-btn:hover:not(:disabled) {
+  border-color: #341a4a;
+  background: #341a4a;
+  transform: translateY(-1px);
+}
+
+@media (max-width: 600px) {
+  .manager-add-staff-overlay {
+    padding: 12px;
+  }
+
+  .manager-add-staff-overlay .parking-staff-modal-header {
+    padding: 18px 18px 15px;
+  }
+
+  .manager-add-staff-overlay .manager-add-staff-form {
+    padding: 18px !important;
+  }
+}
+
+/* Staff Details modal, aligned with the updated Admin-style form. */
+.manager-staff-details-overlay {
+  background: rgba(28, 15, 42, 0.58);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+
+.manager-staff-details-overlay .parking-staff-details-modal {
+  width: min(680px, 100%);
+  max-height: calc(100dvh - 32px);
+  border: 1px solid rgba(188, 155, 106, 0.45);
+  border-radius: 18px;
+  background: #fffdfb;
+  box-shadow: 0 22px 54px rgba(45, 20, 66, 0.2);
+}
+
+.manager-staff-details-overlay .parking-staff-modal-header {
+  padding: 22px 26px 18px;
+  border-bottom: 1px solid #e5e1d7;
+  background: #f8f9fa;
+}
+
+.manager-staff-details-overlay .parking-staff-modal-header p {
+  margin-bottom: 5px;
+  color: #bc9b6a;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.15em;
+}
+
+.manager-staff-details-overlay .parking-staff-modal-header h2 {
+  color: #42235e;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.manager-staff-details-overlay .parking-staff-modal-header span {
+  margin-top: 6px;
+  color: #746b7d;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.manager-staff-details-overlay .parking-staff-modal-header button {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+  border: 1px solid #e5e1d7;
+  border-radius: 10px;
+  background: #fffdfb;
+  color: #42235e;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.manager-staff-details-overlay .parking-staff-modal-header button:hover {
+  border-color: #bc9b6a;
+  background: #f1eee5;
+}
+
+.manager-staff-details-overlay .parking-staff-profile {
+  margin: 22px 26px 18px;
+  padding: 18px;
+  border: 1px solid #e5e1d7;
+  border-left: 3px solid #bc9b6a;
+  border-radius: 12px;
+  background: #f8f9fa;
+}
+
+.manager-staff-details-overlay .parking-staff-large-avatar {
+  border: 1.5px solid #bc9b6a;
+  border-radius: 50%;
+  background: #341a4a;
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(45, 20, 66, 0.16);
+}
+
+.manager-staff-details-overlay .parking-staff-profile h3 {
+  color: #341a4a;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.manager-staff-details-overlay .parking-staff-profile p {
+  color: #746b7d;
+  font-size: 13px;
+}
+
+.manager-staff-details-overlay .parking-staff-details-grid {
+  gap: 12px;
+  padding: 0 26px 22px;
+}
+
+.manager-staff-details-overlay .parking-staff-details-grid > div {
+  min-width: 0;
+  padding: 14px 15px;
+  border: 1px solid #e5e1d7;
+  border-radius: 11px;
+  background: #fff;
+}
+
+.manager-staff-details-overlay .parking-staff-details-grid span {
+  color: #82758a;
+  font-size: 11px;
+  font-weight: 550;
+}
+
+.manager-staff-details-overlay .parking-staff-details-grid strong {
+  color: #341a4a;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.manager-staff-details-overlay .parking-staff-modal-footer {
+  margin-top: 0;
+  padding: 14px 26px 18px;
+  border-top: 1px solid #e5e1d7;
+  border-radius: 0 0 18px 18px;
+  background: #fffdfb;
+}
+
+.manager-staff-details-overlay .parking-staff-modal-footer button {
+  min-height: 40px;
+  height: auto;
+  padding: 9px 16px;
+  border: 1px solid #e5e1d7;
+  border-radius: 10px;
+  background: #f8f9fa;
+  color: #42235e;
+  font-size: 13px;
+  font-weight: 650;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.manager-staff-details-overlay .parking-staff-modal-footer button:hover {
+  border-color: #bc9b6a;
+  background: #f1eee5;
+}
+
+@media (max-width: 600px) {
+  .manager-staff-details-overlay {
+    padding: 12px;
+  }
+
+  .manager-staff-details-overlay .parking-staff-modal-header {
+    padding: 18px 18px 15px;
+  }
+
+  .manager-staff-details-overlay .parking-staff-profile {
+    margin: 18px 18px 14px;
+    padding: 14px;
+  }
+
+  .manager-staff-details-overlay .parking-staff-details-grid {
+    padding: 0 18px 18px;
+  }
+
+  .manager-staff-details-overlay .parking-staff-modal-footer {
+    padding: 12px 18px 16px;
+  }
+}
+
+/* ============================================================
+   STAFF ASSIGNMENT DROPDOWNS & EDIT MODAL
+   ============================================================ */
+
+.manager-add-staff-modal-wide {
+  width: min(720px, 100%) !important;
+}
+
+.manager-assign-section {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed #e5e1d7;
+}
+
+.manager-assign-section-title {
+  color: #42235e;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+
+/* Custom Dropdown Trigger */
+.manager-select {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.manager-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid #e5e1d7;
+  border-radius: 10px;
+  background: #f8f9fa;
+  color: #341a4a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.manager-select-trigger:hover:not(:disabled) {
+  border-color: #bc9b6a;
+  background: #ffffff;
+}
+
+.manager-select-trigger:focus-visible,
+.manager-select-trigger.is-open {
+  border-color: #42235e;
+  outline: none;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(66, 35, 94, 0.11);
+}
+
+.manager-select-trigger:disabled {
+  background: #fbf9fa;
+  color: #a79cae;
+  cursor: not-allowed;
+  border-color: #ece7ea;
+}
+
+.manager-select-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manager-select-placeholder {
+  color: #94868b;
+  font-weight: 450;
+}
+
+.manager-select-chevron {
+  flex: 0 0 auto;
+  color: #42235e;
+  transition: transform 150ms ease;
+}
+
+.manager-select-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+/* Floating Portal Dropdown Menu */
+.manager-dropdown-menu {
+  position: fixed;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #e5e1d7;
+  border-radius: 13px;
+  background: #ffffff;
+  box-shadow: 0 14px 36px rgba(45, 20, 66, 0.2);
+  transform-origin: top center;
+  animation: manager-dropdown-open 140ms ease-out both;
+}
+
+.manager-dropdown-menu--above {
+  translate: 0 -100%;
+  transform-origin: bottom center;
+}
+
+.manager-dropdown-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: #42235e;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.manager-dropdown-option:hover:not(.is-disabled):not([aria-selected="true"]) {
+  background: #f7f2e8;
+  color: #341a4a;
+}
+
+.manager-dropdown-option[aria-selected="true"] {
+  background: #42235e;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.manager-dropdown-option.is-disabled {
+  background: #faf8f9;
+  color: #b0a4a8;
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+/* Badges */
+.manager-select-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.manager-select-badge--assigned {
+  background-color: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fca5a5;
+}
+
+.manager-select-badge--available {
+  background-color: #ecfdf5;
+  color: #16a34a;
+  border: 1px solid #86efac;
+}
+
+.manager-select-badge--current {
+  background-color: #fdf8ef;
+  color: #bc9b6a;
+  border: 1px solid #e5d2ae;
+}
+
+@keyframes manager-dropdown-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.manager-assign-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #8b777c;
+}
+
+.manager-assign-hint-warn {
+  color: #b42318;
+  font-weight: 600;
+}
+
+.edit-staff-btn {
+  height: 29px;
+  padding: 0 10px;
+  border: 1px solid #d4c5ca;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #42235e;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.edit-staff-btn:hover {
+  background: #f5edf0;
+  border-color: #42235e;
+  color: #42235e;
+}
+
+.dash-layout--admin .parking-staff-page .edit-staff-btn {
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid #bc9b6a;
+  border-radius: 9px;
+  background: #fffdfb;
+  color: #42235e;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.dash-layout--admin .parking-staff-page .edit-staff-btn:hover {
+  background: #f8f4ec;
+  border-color: #42235e;
+  box-shadow: 0 2px 8px rgba(188, 155, 106, 0.2);
 }

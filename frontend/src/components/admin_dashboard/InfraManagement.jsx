@@ -1,4 +1,5 @@
-﻿import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useId, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   Building2,
   Users,
@@ -8,16 +9,18 @@ import {
   Layers,
   MapPin,
   Car,
+  CarFront,
   Search,
   Check,
   AlertCircle,
   RefreshCw,
   X,
+  Info,
   Shield,
   Briefcase,
   Sliders,
   ChevronDown,
-  UserCheck,
+  Eye,
 } from "lucide-react";
 import {
   getBuildings,
@@ -36,7 +39,252 @@ import {
   updateStaffStatus,
 } from "../../api/staffApi";
 import BranchSelector from "../common/BranchSelector";
+import BranchDetails from "./BranchDetails";
 import "./InfraManagement.css";
+
+function InfraSelect({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  className = "",
+  disabled = false,
+  required = false,
+}) {
+  const id = useId();
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [menuPosition, setMenuPosition] = useState(null);
+  const normalizedValue = String(value ?? "");
+  const selectedIndex = options.findIndex(
+    (option) => String(option.value ?? "") === normalizedValue
+  );
+  const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : null;
+
+  const closeMenu = useCallback(() => {
+    setIsOpen(false);
+    setMenuPosition(null);
+  }, []);
+
+  const updateMenuPosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+
+    const rect = trigger.getBoundingClientRect();
+    const preferredHeight = Math.min(280, Math.max(40, options.length * 40));
+    const spaceAbove = rect.top - 8;
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const opensAbove = spaceBelow < preferredHeight && spaceAbove > spaceBelow;
+
+    setMenuPosition({
+      left: rect.left,
+      top: opensAbove ? rect.top - 6 : rect.bottom + 6,
+      width: rect.width,
+      maxHeight: Math.max(
+        96,
+        Math.min(280, opensAbove ? spaceAbove : spaceBelow)
+      ),
+      opensAbove,
+    });
+  }, [options.length]);
+
+  useLayoutEffect(() => {
+    if (!isOpen) return undefined;
+    updateMenuPosition();
+    window.addEventListener("resize", updateMenuPosition);
+    window.addEventListener("scroll", updateMenuPosition, true);
+    return () => {
+      window.removeEventListener("resize", updateMenuPosition);
+      window.removeEventListener("scroll", updateMenuPosition, true);
+    };
+  }, [isOpen, updateMenuPosition]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleOutsidePointer = (event) => {
+      if (
+        !triggerRef.current?.contains(event.target) &&
+        !menuRef.current?.contains(event.target)
+      ) {
+        closeMenu();
+      }
+    };
+    document.addEventListener("pointerdown", handleOutsidePointer);
+    return () => document.removeEventListener("pointerdown", handleOutsidePointer);
+  }, [isOpen, closeMenu]);
+
+  const getNextEnabledIndex = (currentIndex, direction) => {
+    for (let offset = 1; offset <= options.length; offset += 1) {
+      const index = (currentIndex + direction * offset + options.length) % options.length;
+      if (!options[index]?.disabled) return index;
+    }
+    return currentIndex;
+  };
+
+  const openMenu = () => {
+    if (disabled) return;
+    const firstEnabled = options.findIndex((option) => !option.disabled);
+    setActiveIndex(selectedIndex >= 0 ? selectedIndex : Math.max(firstEnabled, 0));
+    setIsOpen(true);
+  };
+
+  const chooseOption = (option) => {
+    if (option.disabled) return;
+    onChange(String(option.value ?? ""));
+    closeMenu();
+    triggerRef.current?.focus();
+  };
+
+  const handleKeyDown = (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      if (!isOpen) {
+        openMenu();
+      } else {
+        setActiveIndex((index) => getNextEnabledIndex(index, direction));
+      }
+      return;
+    }
+
+    if (event.key === "Home" || event.key === "End") {
+      if (!isOpen) return;
+      event.preventDefault();
+      const indices = options
+        .map((option, index) => (!option.disabled ? index : -1))
+        .filter((index) => index >= 0);
+      if (indices.length) {
+        setActiveIndex(event.key === "Home" ? indices[0] : indices[indices.length - 1]);
+      }
+      return;
+    }
+
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (isOpen) {
+        const option = options[activeIndex];
+        if (option) chooseOption(option);
+      } else {
+        openMenu();
+      }
+      return;
+    }
+
+    if (event.key === "Escape" && isOpen) {
+      event.preventDefault();
+      closeMenu();
+    } else if (event.key === "Tab" && isOpen) {
+      closeMenu();
+    }
+  };
+
+  const menu = isOpen && menuPosition ? createPortal(
+    <div
+      ref={menuRef}
+      id={`${id}-listbox`}
+      className={`infra-dropdown-menu${menuPosition.opensAbove ? " infra-dropdown-menu--above" : ""}`}
+      role="listbox"
+      aria-label={ariaLabel}
+      aria-required={required || undefined}
+      style={{
+        left: `${menuPosition.left}px`,
+        top: `${menuPosition.top}px`,
+        width: `${menuPosition.width}px`,
+        maxHeight: `${menuPosition.maxHeight}px`,
+      }}
+    >
+      {options.map((option, index) => {
+        const optionValue = String(option.value ?? "");
+        const isSelected = optionValue === normalizedValue;
+        return (
+          <div
+            key={`${optionValue}-${option.label}`}
+            id={`${id}-option-${index}`}
+            className={`infra-dropdown-option${option.disabled ? " is-disabled" : ""}`}
+            role="option"
+            aria-selected={isSelected}
+            aria-disabled={Boolean(option.disabled)}
+            data-active={activeIndex === index}
+            onMouseEnter={() => !option.disabled && setActiveIndex(index)}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => chooseOption(option)}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", gap: "8px" }}>
+              <span>{option.label}</span>
+              {option.badge && (
+                <span
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    padding: "2px 8px",
+                    borderRadius: "9999px",
+                    backgroundColor: option.badge === "assigned" ? "#fef2f2" : "#ecfdf5",
+                    color: option.badge === "assigned" ? "#dc2626" : "#16a34a",
+                    border: `1px solid ${option.badge === "assigned" ? "#fca5a5" : "#86efac"}`,
+                    whiteSpace: "nowrap",
+                    flexShrink: 0,
+                  }}
+                >
+                  {option.badgeText || (option.badge === "assigned" ? "Assigned" : "Available")}
+                </span>
+              )}
+            </div>
+            {isSelected && <Check size={15} aria-hidden="true" style={{ marginLeft: "8px", flexShrink: 0 }} />}
+          </div>
+        );
+      })}
+    </div>,
+    document.body
+  ) : null;
+
+  return (
+    <div className={`infra-select ${className}`}>
+      <button
+        ref={triggerRef}
+        type="button"
+        role="combobox"
+        className="infra-select-trigger"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-controls={`${id}-listbox`}
+        aria-activedescendant={isOpen ? `${id}-option-${activeIndex}` : undefined}
+        disabled={disabled}
+        onClick={() => (isOpen ? closeMenu() : openMenu())}
+        onKeyDown={handleKeyDown}
+      >
+        <span className="infra-select-value" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", paddingRight: "4px" }}>
+          <span>{selectedOption?.label || options[0]?.label || ""}</span>
+          {selectedOption?.badge && (
+            <span
+              style={{
+                fontSize: "10.5px",
+                fontWeight: 700,
+                padding: "1px 7px",
+                borderRadius: "9999px",
+                backgroundColor: selectedOption.badge === "assigned" ? "#fef2f2" : "#ecfdf5",
+                color: selectedOption.badge === "assigned" ? "#dc2626" : "#16a34a",
+                border: `1px solid ${selectedOption.badge === "assigned" ? "#fca5a5" : "#86efac"}`,
+                marginLeft: "8px",
+                flexShrink: 0,
+              }}
+            >
+              {selectedOption.badgeText || (selectedOption.badge === "assigned" ? "Assigned" : "Available")}
+            </span>
+          )}
+        </span>
+        <ChevronDown
+          size={15}
+          className={`infra-select-chevron${isOpen ? " is-open" : ""}`}
+          aria-hidden="true"
+        />
+      </button>
+      {menu}
+    </div>
+  );
+}
 
 export default function InfraManagement() {
   const [activeTab, setActiveTab] = useState("hotels"); // "hotels" | "staff"
@@ -47,6 +295,10 @@ export default function InfraManagement() {
   // Hotels state
   const [hotels, setHotels] = useState([]);
   const [hotelSearch, setHotelSearch] = useState("");
+  const [hotelLocationFilter, setHotelLocationFilter] = useState("all");
+  const [hotelStatusFilter, setHotelStatusFilter] = useState("all");
+  const [hotelPage, setHotelPage] = useState(1);
+  const [viewingBranch, setViewingBranch] = useState(null);
 
   // Staff state
   const [staffList, setStaffList] = useState([]);
@@ -63,7 +315,9 @@ export default function InfraManagement() {
     location: "",
     address: "",
     manager_id: "",
+    image_url: "",
   });
+  const [hotelImagePreview, setHotelImagePreview] = useState(null);
 
   // Configure Infra Modal
   const [showConfigModal, setShowConfigModal] = useState(false);
@@ -124,9 +378,49 @@ export default function InfraManagement() {
     loadData();
   }, [loadData]);
 
+  const isFloorAssignedToOtherValet = useCallback(
+    (floor) => {
+      if (!floor || !staffForm.hotel_id) return false;
+
+      // 1. Check if backend flagged this floor as assigned to an active valet
+      if (floor.is_assigned) {
+        // If editing a valet, their currently assigned floor remains available to themselves
+        if (editingStaff) {
+          const valetInfo = floor.assigned_valet;
+          if (
+            valetInfo &&
+            (valetInfo.user_id === editingStaff.id ||
+              valetInfo.email === editingStaff.email ||
+              valetInfo.id === editingStaff.employee_id)
+          ) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      // 2. Cross-reference with in-memory staffList
+      const activeValet = staffList.find((s) => {
+        if (s.role !== "valet" || s.is_active === false) return false;
+        if (s.hotel_id !== staffForm.hotel_id) return false;
+        if (editingStaff && (s.id === editingStaff.id || s.email === editingStaff.email)) {
+          return false;
+        }
+        return (
+          (s.floor_id && s.floor_id === floor.id) ||
+          (s.floor_name && s.floor_name.toLowerCase() === (floor.floor_name || "").toLowerCase())
+        );
+      });
+
+      return Boolean(activeValet);
+    },
+    [staffForm.hotel_id, staffList, editingStaff]
+  );
+
   useEffect(() => {
     let active = true;
-    if (!showAddStaffModal || staffForm.role !== "valet" || !staffForm.hotel_id) {
+    const isModalOpen = showAddStaffModal || showEditStaffModal;
+    if (!isModalOpen || staffForm.role !== "valet" || !staffForm.hotel_id) {
       setStaffFloors([]);
       setStaffFloorsLoading(false);
       setStaffFloorsError("");
@@ -147,11 +441,15 @@ export default function InfraManagement() {
         const floors = res.floors;
         setStaffFloors(floors);
         setStaffForm((current) => {
-          const currentFloorExists = floors.some((floor) => floor.id === current.floor_id);
-          const preferredFloor = floors.find((floor) => Number(floor.floor_number) >= 0) || floors[0];
+          const currentFloor = floors.find((f) => f.id === current.floor_id);
+          const currentFloorAvailable = currentFloor && !isFloorAssignedToOtherValet(currentFloor);
+          if (currentFloorAvailable) {
+            return current;
+          }
+          const firstAvailable = floors.find((f) => !isFloorAssignedToOtherValet(f));
           return {
             ...current,
-            floor_id: currentFloorExists ? current.floor_id : preferredFloor?.id || "",
+            floor_id: firstAvailable ? firstAvailable.id : (floors[0]?.id || ""),
           };
         });
       })
@@ -169,7 +467,7 @@ export default function InfraManagement() {
     return () => {
       active = false;
     };
-  }, [showAddStaffModal, staffForm.role, staffForm.hotel_id]);
+  }, [showAddStaffModal, showEditStaffModal, staffForm.role, staffForm.hotel_id, isFloorAssignedToOtherValet]);
 
   const showNotification = (msg, isErr = false) => {
     if (isErr) {
@@ -197,7 +495,8 @@ export default function InfraManagement() {
       if (res?.success) {
         showNotification("Hotel branch added successfully.");
         setShowAddHotelModal(false);
-        setHotelForm({ hotel_name: "", location: "", address: "", manager_id: "" });
+        setHotelForm({ hotel_name: "", location: "", address: "", manager_id: "", image_url: "" });
+        setHotelImagePreview(null);
         await loadData();
       } else {
         throw new Error(res?.message || "Failed to create hotel.");
@@ -220,6 +519,7 @@ export default function InfraManagement() {
         location: hotelForm.location,
         status: editingHotel.status || "active",
         manager_id: hotelForm.manager_id,
+        image_url: hotelForm.image_url ?? editingHotel.image_url ?? "",
       });
       if (res?.success) {
         showNotification("Hotel branch updated successfully.");
@@ -345,6 +645,10 @@ export default function InfraManagement() {
       showNotification("Name, email, and password are required.", true);
       return;
     }
+    if (!staffForm.hotel_id) {
+      showNotification("Select a hotel branch for this staff member.", true);
+      return;
+    }
     if (staffForm.role === "valet" && staffFloorsError) {
       showNotification(staffFloorsError, true);
       return;
@@ -353,9 +657,16 @@ export default function InfraManagement() {
       showNotification("Wait for the selected branch floors to finish loading.", true);
       return;
     }
-    if (staffForm.role === "valet" && staffFloors.length > 0 && !staffForm.floor_id) {
-      showNotification("Select a floor for this valet.", true);
-      return;
+    if (staffForm.role === "valet" && staffFloors.length > 0) {
+      if (!staffForm.floor_id) {
+        showNotification("Select a floor for this valet.", true);
+        return;
+      }
+      const selectedFloor = staffFloors.find((f) => f.id === staffForm.floor_id);
+      if (selectedFloor && isFloorAssignedToOtherValet(selectedFloor)) {
+        showNotification(`The floor "${selectedFloor.floor_name || "selected"}" is already assigned to another active Valet. Please choose an available floor.`, true);
+        return;
+      }
     }
     try {
       setActionLoading(true);
@@ -387,6 +698,13 @@ export default function InfraManagement() {
   const handleUpdateStaff = async (e) => {
     e.preventDefault();
     if (!editingStaff) return;
+    if (staffForm.role === "valet" && staffForm.floor_id) {
+      const selectedFloor = staffFloors.find((f) => f.id === staffForm.floor_id);
+      if (selectedFloor && isFloorAssignedToOtherValet(selectedFloor)) {
+        showNotification(`The floor "${selectedFloor.floor_name || "selected"}" is already assigned to another active Valet. Please choose an available floor.`, true);
+        return;
+      }
+    }
     try {
       setActionLoading(true);
       const res = await updateStaff(editingStaff.id, {
@@ -395,6 +713,7 @@ export default function InfraManagement() {
         phone: staffForm.phone,
         role: staffForm.role,
         hotel_id: staffForm.hotel_id,
+        floor_id: staffForm.floor_id,
       });
       if (res?.success) {
         showNotification("Staff details and assignment updated.");
@@ -440,16 +759,57 @@ export default function InfraManagement() {
   };
 
   // Filtered lists
+  const hotelLocations = useMemo(
+    () => [...new Set(hotels.map((hotel) => hotel.location?.trim()).filter(Boolean))].sort(),
+    [hotels]
+  );
+
   const filteredHotels = useMemo(() => {
-    if (!hotelSearch.trim()) return hotels;
-    const s = hotelSearch.toLowerCase();
-    return hotels.filter(
-      (h) =>
-        h.building_name?.toLowerCase().includes(s) ||
-        h.location?.toLowerCase().includes(s) ||
-        h.address?.toLowerCase().includes(s)
+    const query = hotelSearch.trim().toLowerCase();
+    return hotels.filter((hotel) => {
+      const location = hotel.location?.trim() || "";
+      const status = String(hotel.status || "active").toLowerCase();
+      const matchesSearch =
+        !query ||
+        hotel.building_name?.toLowerCase().includes(query) ||
+        location.toLowerCase().includes(query) ||
+        hotel.display_address?.toLowerCase().includes(query) ||
+        hotel.address?.toLowerCase().includes(query) ||
+        hotel.manager?.name?.toLowerCase().includes(query) ||
+        hotel.manager?.email?.toLowerCase().includes(query);
+      const matchesLocation =
+        hotelLocationFilter === "all" || location === hotelLocationFilter;
+      const matchesStatus =
+        hotelStatusFilter === "all" || status === hotelStatusFilter;
+      return matchesSearch && matchesLocation && matchesStatus;
+    });
+  }, [hotels, hotelSearch, hotelLocationFilter, hotelStatusFilter]);
+
+  const hotelPageSize = 10;
+  const hotelPageCount = Math.max(1, Math.ceil(filteredHotels.length / hotelPageSize));
+  const paginatedHotels = filteredHotels.slice(
+    (hotelPage - 1) * hotelPageSize,
+    hotelPage * hotelPageSize
+  );
+
+  const hotelSummary = useMemo(() => {
+    const locationsCount = new Set(
+      hotels.map((hotel) => hotel.location?.trim().toLowerCase()).filter(Boolean)
+    ).size;
+    const parkingSlots = hotels.reduce(
+      (total, hotel) => total + Number(hotel.slots_count || 0),
+      0
     );
-  }, [hotels, hotelSearch]);
+    return { locationsCount, parkingSlots };
+  }, [hotels]);
+
+  useEffect(() => {
+    setHotelPage(1);
+  }, [hotelSearch, hotelLocationFilter, hotelStatusFilter]);
+
+  useEffect(() => {
+    if (hotelPage > hotelPageCount) setHotelPage(hotelPageCount);
+  }, [hotelPage, hotelPageCount]);
 
   const filteredStaff = useMemo(() => {
     return staffList.filter((s) => {
@@ -480,33 +840,64 @@ export default function InfraManagement() {
     });
   }, [staffList, selectedStaffHotel, staffRoleFilter, staffSearch]);
 
+  if (viewingBranch) {
+    return (
+      <BranchDetails
+        branchId={viewingBranch.id}
+        initialBranch={viewingBranch}
+        onBack={() => setViewingBranch(null)}
+      />
+    );
+  }
+
   return (
     <div className="infra-container">
-      {/* Header Banner */}
       <div className="infra-header">
-        <div className="infra-title-section">
-          <h1>Infrastructure & Branch Management</h1>
-        </div>
+        <div className="infra-header-row">
+          <div className="infra-title-section">
+            <span className="infra-title-accent" aria-hidden="true" />
+            <div>
+              <h1 className="admin-page-title">Infra Management</h1>
+            </div>
+          </div>
 
-        {/* Tab Switcher */}
-        <div className="infra-tabs">
-          <button
-            type="button"
-            className={`infra-tab-btn ${activeTab === "hotels" ? "active" : ""}`}
-            onClick={() => setActiveTab("hotels")}
-          >
-            <Building2 size={16} />
-            Add & Manage Hotels ({hotels.length})
-          </button>
-          <button
-            type="button"
-            className={`infra-tab-btn ${activeTab === "staff" ? "active" : ""}`}
-            onClick={() => setActiveTab("staff")}
-          >
-            <Users size={16} />
-            Staff Members ({staffList.filter(s => s.role !== 'customer').length})
-          </button>
+          <div className="infra-tabs" role="tablist" aria-label="Infrastructure management">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "hotels"}
+              className={`infra-tab-btn ${activeTab === "hotels" ? "active" : ""}`}
+              onClick={() => setActiveTab("hotels")}
+            >
+              <Building2 size={16} />
+              Add &amp; Manage Hotels ({hotels.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "staff"}
+              className={`infra-tab-btn ${activeTab === "staff" ? "active" : ""}`}
+              onClick={() => setActiveTab("staff")}
+            >
+              <Users size={16} />
+              Staff Members ({staffList.filter((s) => s.role !== "customer").length})
+            </button>
+          </div>
         </div>
+        {activeTab === "hotels" && (
+          <button
+            type="button"
+            className="infra-btn-primary infra-add-hotel"
+            onClick={() => {
+              setHotelForm({ hotel_name: "", location: "", address: "", manager_id: "", image_url: "" });
+        setHotelImagePreview(null);
+              setShowAddHotelModal(true);
+            }}
+          >
+            <Plus size={16} />
+            Add New Hotel Branch
+          </button>
+        )}
       </div>
 
       {/* Notifications */}
@@ -527,20 +918,74 @@ export default function InfraManagement() {
           TAB A: HOTELS & INFRASTRUCTURE
           ======================================================== */}
       {activeTab === "hotels" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-          {/* Actions Bar */}
-          <div className="infra-actions-bar">
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          <div className="infra-summary-grid">
+            <div className="infra-summary-card">
+              <div className="infra-summary-icon"><Building2 size={26} strokeWidth={2} /></div>
+              <div className="infra-summary-copy">
+                <strong>{hotels.length}</strong>
+                <span>Total Branches</span>
+              </div>
+              <Building2 className="infra-summary-decoration" size={72} strokeWidth={2} aria-hidden="true" />
+            </div>
+            <div className="infra-summary-card">
+              <div className="infra-summary-icon"><MapPin size={26} strokeWidth={2} /></div>
+              <div className="infra-summary-copy">
+                <strong>{hotelSummary.locationsCount}</strong>
+                <span>Total Locations</span>
+              </div>
+              <MapPin className="infra-summary-decoration" size={72} strokeWidth={2} aria-hidden="true" />
+            </div>
+            <div className="infra-summary-card">
+              <div className="infra-summary-icon"><Users size={26} strokeWidth={2} /></div>
+              <div className="infra-summary-copy">
+                <strong>{staffList.filter((staff) => staff.role !== "customer").length}</strong>
+                <span>Total Staff</span>
+              </div>
+              <Users className="infra-summary-decoration" size={72} strokeWidth={2} aria-hidden="true" />
+            </div>
+            <div className="infra-summary-card">
+              <div className="infra-summary-icon"><CarFront size={26} strokeWidth={2} /></div>
+              <div className="infra-summary-copy">
+                <strong>{hotelSummary.parkingSlots.toLocaleString()}</strong>
+                <span>Total Parking Slots</span>
+              </div>
+              <CarFront className="infra-summary-decoration" size={72} strokeWidth={2} aria-hidden="true" />
+            </div>
+          </div>
+
+          <div className="infra-actions-bar infra-hotel-toolbar">
             <div className="infra-search-box">
-              <Search size={16} color="#9ca3af" />
+              <Search size={17} />
               <input
                 type="text"
-                placeholder="Search hotel name, location, address..."
+                placeholder="Search hotel name, location or address..."
                 value={hotelSearch}
                 onChange={(e) => setHotelSearch(e.target.value)}
               />
             </div>
-
-            <div style={{ display: "flex", gap: "10px" }}>
+            <InfraSelect
+              className="infra-filter-select"
+              ariaLabel="Filter by location"
+              value={hotelLocationFilter}
+              onChange={setHotelLocationFilter}
+              options={[
+                { value: "all", label: "All Locations" },
+                ...hotelLocations.map((location) => ({ value: location, label: location })),
+              ]}
+            />
+            <InfraSelect
+              className="infra-filter-select"
+              ariaLabel="Filter by status"
+              value={hotelStatusFilter}
+              onChange={setHotelStatusFilter}
+              options={[
+                { value: "all", label: "All Status" },
+                { value: "active", label: "Active" },
+                { value: "inactive", label: "Inactive" },
+              ]}
+            />
+            <div className="infra-toolbar-actions">
               <button
                 type="button"
                 className="infra-btn-secondary"
@@ -550,144 +995,147 @@ export default function InfraManagement() {
                 <RefreshCw size={15} className={loading ? "spin" : ""} />
                 Refresh
               </button>
-              <button
-                type="button"
-                className="infra-btn-primary"
-                onClick={() => {
-                  setHotelForm({ hotel_name: "", location: "", address: "", manager_id: "" });
-                  setShowAddHotelModal(true);
-                }}
-              >
-                <Plus size={16} />
-                Add New Hotel Branch
-              </button>
             </div>
           </div>
 
-          {/* Hotels Pipeline / One-by-One List Order */}
-          {loading ? (
-            <div style={{ textAlign: "center", padding: "40px", color: "#6b7280" }}>
-              <RefreshCw size={24} className="spin" style={{ margin: "0 auto 10px auto" }} />
-              <p>Loading hotel branches...</p>
-            </div>
-          ) : filteredHotels.length === 0 ? (
-            <div style={{ background: "#fff", padding: "48px", borderRadius: "16px", textAlign: "center", border: "1px dashed #d1d5db" }}>
-              <Building2 size={40} color="#9ca3af" style={{ margin: "0 auto 12px auto" }} />
-              <h3 style={{ margin: "0 0 6px 0", color: "#374151" }}>No Hotel Branches Found</h3>
-              <p style={{ color: "#6b7280", margin: "0 0 16px 0", fontSize: "14px" }}>
-                Add your hotel branches (e.g. Pune, Mumbai, Vadodara, Delhi) to configure their parking infrastructure.
-              </p>
+          <div className="infra-hotel-table-wrap">
+            <table className="infra-hotel-table">
+              <thead>
+                <tr>
+                  <th>Hotel Branch</th>
+                  <th>Location</th>
+                  <th>Levels</th>
+                  <th>Parking Slots</th>
+                  <th>Staff Count</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr><td className="infra-table-message" colSpan="7"><RefreshCw size={18} className="spin" /> Loading hotel branches...</td></tr>
+                ) : paginatedHotels.length === 0 ? (
+                  <tr><td className="infra-table-message" colSpan="7">No hotel branches match the selected criteria.</td></tr>
+                ) : paginatedHotels.map((hotel) => {
+                  const imageUrl = hotel.image_url || hotel.building_image_url || hotel.photo_url || hotel.image;
+                  const isInactive = String(hotel.status || "active").toLowerCase() === "inactive";
+                  const staffCount = hotel.staff_count ?? hotel.total_staff ??
+                    staffList.filter((staff) => staff.hotel_id === hotel.id && staff.role !== "customer").length;
+                  return (
+                    <tr key={hotel.id}>
+                      <td>
+                        <div className="infra-branch-cell">
+                          <div className="infra-branch-image">
+                            {imageUrl ? (
+                              <img src={imageUrl} alt="" />
+                            ) : (
+                              <Building2 size={22} />
+                            )}
+                          </div>
+                          <div className="infra-branch-copy">
+                            <strong>{hotel.building_name}</strong>
+                            <span className="infra-manager-name">
+                              {hotel.manager?.name || "No manager assigned"}
+                            </span>
+                            {hotel.manager?.email && (
+                              <span className="infra-manager-email">{hotel.manager.email}</span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="infra-location-cell">
+                          <MapPin size={15} />
+                          <div>
+                            <strong>{hotel.location || "Location not provided"}</strong>
+                            <span>{hotel.display_address || hotel.address || "Address not provided"}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td><span className="infra-table-metric"><Layers size={16} />{hotel.floors_count ?? 0} Levels</span></td>
+                      <td><span className="infra-table-metric"><Car size={16} />{hotel.slots_count ?? 0} Slots</span></td>
+                      <td><span className="infra-table-metric"><Users size={16} />{staffCount} Staff</span></td>
+                      <td>
+                        <span className={`infra-hotel-status ${isInactive ? "inactive" : "active"}`}>
+                          <i />
+                          {isInactive ? "Inactive" : "Active"}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="infra-row-actions">
+                          <button
+                            type="button"
+                            className="infra-btn-config"
+                            onClick={() => openConfigModal(hotel)}
+                          >
+                            <Layers size={13} /> Configure
+                          </button>
+                          <button
+                            type="button"
+                            className="infra-btn-view"
+                            onClick={() => setViewingBranch(hotel)}
+                            title="View Branch Details"
+                          >
+                            <Eye size={13} /> View
+                          </button>
+                          <button
+                            type="button"
+                            className="infra-btn-edit"
+                            onClick={() => {
+                              setEditingHotel(hotel);
+                              const existingImg = hotel.image_url || hotel.building_image_url || hotel.photo_url || hotel.image || "";
+                              setHotelForm({
+                                hotel_name: hotel.building_name,
+                                location: hotel.location || "",
+                                address: hotel.display_address || hotel.address || "",
+                                manager_id: hotel.manager?.id || "",
+                                image_url: existingImg,
+                              });
+                              setHotelImagePreview(existingImg || null);
+                              setShowEditHotelModal(true);
+                            }}
+                          >
+                            <Edit2 size={13} /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="infra-btn-del"
+                            onClick={() => handleDeleteHotel(hotel)}
+                          >
+                            <Trash2 size={13} /> Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="infra-pagination">
+            <span>
+              Showing {filteredHotels.length === 0 ? 0 : (hotelPage - 1) * hotelPageSize + 1}–{Math.min(hotelPage * hotelPageSize, filteredHotels.length)} of {filteredHotels.length} hotels
+            </span>
+            <div className="infra-pagination-controls">
               <button
                 type="button"
-                className="infra-btn-primary"
-                style={{ margin: "0 auto" }}
-                onClick={() => setShowAddHotelModal(true)}
+                aria-label="Previous page"
+                disabled={hotelPage <= 1}
+                onClick={() => setHotelPage((page) => Math.max(1, page - 1))}
               >
-                <Plus size={16} /> Add Hotel Branch
+                <ChevronDown size={16} />
+              </button>
+              <strong>{hotelPage}</strong>
+              <button
+                type="button"
+                aria-label="Next page"
+                disabled={hotelPage >= hotelPageCount}
+                onClick={() => setHotelPage((page) => Math.min(hotelPageCount, page + 1))}
+              >
+                <ChevronDown size={16} />
               </button>
             </div>
-          ) : (
-            <div className="infra-hotels-pipeline">
-              {filteredHotels.map((hotel, index) => (
-                <div key={hotel.id} className="infra-hotel-pipeline-row">
-                  {/* Left: Step / Sequence & Icon */}
-                  <div className="infra-hotel-pipe-left">
-                    <span className="infra-pipe-step-num">#{index + 1}</span>
-                    <div className="infra-hotel-icon">
-                      <Building2 size={20} />
-                    </div>
-                  </div>
-
-                  {/* Main Branch Info */}
-                  <div className="infra-hotel-pipe-info">
-                    <div className="infra-hotel-pipe-header">
-                      <h3 className="infra-hotel-title">{hotel.building_name}</h3>
-                      <span className={`infra-badge-status ${hotel.status === "inactive" ? "inactive" : "active"}`}>
-                        {hotel.status || "active"}
-                      </span>
-                    </div>
-
-                    <div className="infra-hotel-location">
-                      <MapPin size={13} />
-                      <span>{hotel.location || "City Location"}</span>
-                      <span className="infra-pipe-dot">•</span>
-                      <span className="infra-hotel-address-inline">
-                        {hotel.display_address || hotel.address || "Address not provided"}
-                      </span>
-                    </div>
-
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px", fontSize: "12px" }}>
-                      <UserCheck size={13} color={hotel.manager ? "#42235e" : "#d97706"} />
-                      {hotel.manager ? (
-                        <span style={{ color: "#42235e", fontWeight: "600" }}>
-                          Branch Manager: <strong style={{ color: "#28103c" }}>{hotel.manager.name}</strong> <span style={{ color: "#6b7280", fontWeight: "400" }}>({hotel.manager.email})</span>
-                        </span>
-                      ) : (
-                        <span style={{ color: "#d97706", fontWeight: "600", background: "#fef3c7", padding: "1px 8px", borderRadius: "10px", fontSize: "11px" }}>
-                          ⚠️ No Manager Assigned
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Metrics Badges */}
-                  <div className="infra-hotel-pipe-stats">
-                    <div className="infra-pipe-stat-badge">
-                      <span className="infra-stat-value">{hotel.floors_count ?? 0}</span>
-                      <span className="infra-stat-label">Levels</span>
-                    </div>
-                    <div className="infra-pipe-stat-badge">
-                      <span className="infra-stat-value">{hotel.slots_count ?? 0}</span>
-                      <span className="infra-stat-label">Slots</span>
-                    </div>
-                    <div className="infra-pipe-stat-badge">
-                      <span className="infra-stat-value" style={{ color: "#42235e" }}>
-                        {hotel.staff_count ?? 0}
-                      </span>
-                      <span className="infra-stat-label">Staff</span>
-                    </div>
-                  </div>
-
-                  {/* Right Actions */}
-                  <div className="infra-hotel-pipe-actions">
-                    <button
-                      type="button"
-                      className="infra-btn-config"
-                      onClick={() => openConfigModal(hotel)}
-                    >
-                      <Layers size={13} />
-                      Configure
-                    </button>
-                    <button
-                      type="button"
-                      className="infra-btn-edit"
-                      onClick={() => {
-                        setEditingHotel(hotel);
-                        setHotelForm({
-                          hotel_name: hotel.building_name,
-                          location: hotel.location || "",
-                          address: hotel.display_address || hotel.address || "",
-                          manager_id: hotel.manager?.id || "",
-                        });
-                        setShowEditHotelModal(true);
-                      }}
-                    >
-                      <Edit2 size={13} />
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="infra-btn-del"
-                      title="Delete Hotel"
-                      onClick={() => handleDeleteHotel(hotel)}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          </div>
         </div>
       )}
 
@@ -695,9 +1143,9 @@ export default function InfraManagement() {
           TAB B: STAFF MEMBERS WITH HOTEL ASSIGNMENT
           ======================================================== */}
       {activeTab === "staff" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
           {/* Controls Bar */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "12px", background: "#fff", padding: "16px 20px", borderRadius: "14px", border: "1px solid #f1e4e6" }}>
+          <div className="infra-staff-controls" style={{ display: "flex", flexDirection: "column", gap: "12px", background: "#fff", padding: "16px 20px", borderRadius: "14px", border: "1px solid #f1e4e6" }}>
             {/* Row 1: Branch pills — all visible, wrap if needed */}
             <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
               <span style={{ fontSize: "12px", fontWeight: "700", color: "#42235e", whiteSpace: "nowrap" }}>Hotel Branch:</span>
@@ -744,22 +1192,17 @@ export default function InfraManagement() {
             {/* Row 2: Role filter + Search + Add button */}
             <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
               {/* Role Filter */}
-              <select
+              <InfraSelect
+                className="infra-role-filter"
+                ariaLabel="Filter staff by role"
                 value={staffRoleFilter}
-                onChange={(e) => setStaffRoleFilter(e.target.value)}
-                style={{
-                  padding: "9px 14px",
-                  borderRadius: "10px",
-                  border: "1px solid #d1d5db",
-                  fontSize: "13px",
-                  background: "#fff",
-                  outline: "none",
-                }}
-              >
-                <option value="all">All Roles</option>
-                <option value="manager">Managers Only</option>
-                <option value="valet">Valets Only</option>
-              </select>
+                onChange={setStaffRoleFilter}
+                options={[
+                  { value: "all", label: "All Roles" },
+                  { value: "manager", label: "Managers Only" },
+                  { value: "valet", label: "Valets Only" },
+                ]}
+              />
 
               {/* Search */}
               <div className="infra-search-box" style={{ minWidth: "220px", flex: 1 }}>
@@ -797,8 +1240,8 @@ export default function InfraManagement() {
           </div>
 
           {/* Staff Table */}
-          <div style={{ background: "#fff", borderRadius: "16px", border: "1px solid #e5e7eb", overflow: "hidden", boxShadow: "0 4px 16px rgba(0,0,0,0.02)" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+          <div className="infra-staff-table-wrap" style={{ background: "#fff", borderRadius: "16px", border: "1px solid #e5e7eb", overflow: "auto", boxShadow: "0 4px 16px rgba(0,0,0,0.02)" }}>
+            <table className="infra-staff-table" style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
               <thead>
                 <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
                   <th style={{ padding: "14px 18px", fontSize: "12px", fontWeight: "700", color: "#475569", textTransform: "uppercase" }}>Staff Member</th>
@@ -871,69 +1314,56 @@ export default function InfraManagement() {
                       </td>
                       <td style={{ padding: "14px 18px" }}>
                         <span
-                          style={{
-                            padding: "4px 10px",
-                            borderRadius: "20px",
-                            fontSize: "11.5px",
-                            fontWeight: "700",
-                            background: staff.is_active ? "#ecfdf5" : "#fef3c7",
-                            color: staff.is_active ? "#065f46" : "#92400e",
-                          }}
+                          className={`infra-staff-status-badge ${staff.is_active ? "is-active" : "is-inactive"}`}
                           aria-label={staff.is_active ? "Active staff member" : "Inactive staff member"}
                         >
-                          {staff.is_active ? "● Active" : "● Inactive"}
+                          {staff.is_active ? "Active" : "Inactive"}
                         </span>
                       </td>
                       <td style={{ padding: "14px 18px", textAlign: "right" }}>
-                        {!staff.is_active && (
+                        <div className="infra-staff-row-actions">
+                          {!staff.is_active && (
+                            <button
+                              type="button"
+                              className="infra-btn-activate-staff"
+                              onClick={() => handleToggleStaffStatus(staff)}
+                              disabled={actionLoading}
+                              aria-label={`Activate ${staff.name}`}
+                            >
+                              Activate
+                            </button>
+                          )}
+                          {staff.is_active && (
+                            <button
+                              type="button"
+                              className="infra-btn-deactivate-staff"
+                              onClick={() => handleToggleStaffStatus(staff)}
+                              disabled={actionLoading}
+                              aria-label={`Deactivate ${staff.name}`}
+                            >
+                              Deactivate
+                            </button>
+                          )}
                           <button
                             type="button"
-                            className="infra-btn-activate-staff"
-                            onClick={() => handleToggleStaffStatus(staff)}
-                            disabled={actionLoading}
-                            aria-label={`Activate ${staff.name}`}
+                            className="infra-btn-reassign-staff"
+                            onClick={() => {
+                              setEditingStaff(staff);
+                              setStaffForm({
+                                name: staff.name || "",
+                                email: staff.email || "",
+                                phone: staff.phone || "",
+                                password: "",
+                                role: staff.role || "manager",
+                                hotel_id: staff.hotel_id || "",
+                                floor_id: staff.floor_id || "",
+                              });
+                              setShowEditStaffModal(true);
+                            }}
                           >
-                            Activate
+                            Reassign Hotel
                           </button>
-                        )}
-                        {staff.is_active && (
-                          <button
-                            type="button"
-                            className="infra-btn-deactivate-staff"
-                            onClick={() => handleToggleStaffStatus(staff)}
-                            disabled={actionLoading}
-                            aria-label={`Deactivate ${staff.name}`}
-                          >
-                            Deactivate
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingStaff(staff);
-                            setStaffForm({
-                              name: staff.name || "",
-                              email: staff.email || "",
-                              phone: staff.phone || "",
-                              password: "",
-                              role: staff.role || "manager",
-                              hotel_id: staff.hotel_id || "",
-                            });
-                            setShowEditStaffModal(true);
-                          }}
-                          style={{
-                            padding: "6px 12px",
-                            background: "#f9fafb",
-                            border: "1px solid #d1d5db",
-                            borderRadius: "8px",
-                            fontSize: "12px",
-                            fontWeight: "600",
-                            cursor: "pointer",
-                            color: "#374151"
-                          }}
-                        >
-                          Reassign Hotel
-                        </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -949,13 +1379,13 @@ export default function InfraManagement() {
           ======================================================== */}
       {showAddHotelModal && (
         <div className="infra-modal-overlay">
-          <div className="infra-modal infra-hotel-modal">
+          <div className="infra-modal infra-hotel-modal infra-add-hotel-modal">
             <div className="infra-modal-head">
               <h3>Add New Hotel Branch</h3>
               <button
                 type="button"
                 className="infra-close-btn"
-                onClick={() => setShowAddHotelModal(false)}
+                onClick={() => { setShowAddHotelModal(false); setHotelImagePreview(null); }}
               >
                 <X size={18} />
               </button>
@@ -994,31 +1424,77 @@ export default function InfraManagement() {
                 />
               </div>
 
+              {/* Hotel Branch Image Upload */}
               <div className="infra-form-group">
-                <label>Assign Branch Manager (Optional)</label>
-                <select
+                <label>
+                  Hotel Branch Image <span className="infra-optional-tag">(Optional)</span>
+                </label>
+                <div className="infra-img-upload-wrap">
+                  <label className="infra-img-upload-label" htmlFor="hotel-img-upload">
+                    <span className="infra-img-upload-icon">📷</span>
+                    <span>{hotelImagePreview ? "Change Image" : "Upload Image"}</span>
+                    <input
+                      id="hotel-img-upload"
+                      type="file"
+                      accept="image/*"
+                      className="infra-img-upload-input"
+                      onChange={(e) => {
+                        const file = e.target.files[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = (ev) => {
+                          setHotelImagePreview(ev.target.result);
+                          setHotelForm({ ...hotelForm, image_url: ev.target.result });
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                  {hotelImagePreview && (
+                    <div className="infra-img-preview-wrap">
+                      <img src={hotelImagePreview} alt="Hotel preview" className="infra-img-preview" />
+                      <button
+                        type="button"
+                        className="infra-img-remove-btn"
+                        onClick={() => {
+                          setHotelImagePreview(null);
+                          setHotelForm({ ...hotelForm, image_url: "" });
+                        }}
+                      >
+                        ✕ Remove
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="infra-form-group">
+                <label>Assign Branch Manager</label>
+                <InfraSelect
+                  className="infra-form-select"
+                  ariaLabel="Assign branch manager"
                   value={hotelForm.manager_id || ""}
-                  onChange={(e) => setHotelForm({ ...hotelForm, manager_id: e.target.value })}
-                >
-                  <option value="">-- No Manager Assigned --</option>
-                  {staffList
-                    .filter((s) => s.role === "manager" || s.role === "parking_admin")
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.email}) {m.hotel_name ? `- Current: ${m.hotel_name}` : ""}
-                      </option>
-                    ))}
-                </select>
-                <small style={{ color: "#6b7280", fontSize: "11.5px" }}>
-                  Every hotel branch has its dedicated manager who only oversees their own branch.
-                </small>
+                  onChange={(managerId) => setHotelForm({ ...hotelForm, manager_id: managerId })}
+                  options={[
+                    { value: "", label: "-- No Manager Assigned --" },
+                    ...staffList
+                      .filter((s) => s.role === "manager" || s.role === "parking_admin")
+                      .map((m) => ({
+                        value: m.id,
+                        label: `${m.name} (${m.email}) ${m.hotel_name ? `- Current: ${m.hotel_name}` : ""}`,
+                      })),
+                  ]}
+                />
               </div>
 
               <div className="infra-modal-foot">
                 <button
                   type="button"
                   className="infra-btn-secondary"
-                  onClick={() => setShowAddHotelModal(false)}
+                  onClick={() => {
+                    setShowAddHotelModal(false);
+                    setHotelImagePreview(null);
+                  }}
                 >
                   Cancel
                 </button>
@@ -1040,13 +1516,22 @@ export default function InfraManagement() {
           ======================================================== */}
       {showEditHotelModal && (
         <div className="infra-modal-overlay">
-          <div className="infra-modal">
+          <div
+            className="infra-modal infra-hotel-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="infra-edit-hotel-title"
+          >
             <div className="infra-modal-head">
-              <h3>Edit Hotel Branch</h3>
+              <h3 id="infra-edit-hotel-title">Edit Hotel Branch</h3>
               <button
                 type="button"
                 className="infra-close-btn"
-                onClick={() => setShowEditHotelModal(false)}
+                onClick={() => {
+                  setShowEditHotelModal(false);
+                  setHotelImagePreview(null);
+                }}
+                aria-label="Close edit hotel branch form"
               >
                 <X size={18} />
               </button>
@@ -1082,31 +1567,77 @@ export default function InfraManagement() {
                 />
               </div>
 
+              {/* Hotel Branch Image Upload */}
+              <div className="infra-form-group">
+                <label>
+                  Hotel Branch Image <span className="infra-optional-tag">(Optional)</span>
+                </label>
+                <div className="infra-img-upload-wrap">
+                  <label className="infra-img-upload-label" htmlFor="hotel-img-upload-edit">
+                    <span className="infra-img-upload-icon">📷</span>
+                    <span>{hotelImagePreview ? "Change Image" : "Upload Image"}</span>
+                    <input
+                      id="hotel-img-upload-edit"
+                      type="file"
+                      accept="image/*"
+                      className="infra-img-upload-input"
+                      onChange={(e) => {
+                        const file = e.target.files[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = (ev) => {
+                          setHotelImagePreview(ev.target.result);
+                          setHotelForm({ ...hotelForm, image_url: ev.target.result });
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                  {hotelImagePreview && (
+                    <div className="infra-img-preview-wrap">
+                      <img src={hotelImagePreview} alt="Hotel preview" className="infra-img-preview" />
+                      <button
+                        type="button"
+                        className="infra-img-remove-btn"
+                        onClick={() => {
+                          setHotelImagePreview(null);
+                          setHotelForm({ ...hotelForm, image_url: "" });
+                        }}
+                      >
+                        ✕ Remove
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div className="infra-form-group">
                 <label>Assign Branch Manager</label>
-                <select
+                <InfraSelect
+                  className="infra-form-select"
+                  ariaLabel="Assign branch manager"
                   value={hotelForm.manager_id || ""}
-                  onChange={(e) => setHotelForm({ ...hotelForm, manager_id: e.target.value })}
-                >
-                  <option value="">-- No Manager Assigned --</option>
-                  {staffList
-                    .filter((s) => s.role === "manager" || s.role === "parking_admin")
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.email}) {m.hotel_name ? `- Current: ${m.hotel_name}` : ""}
-                      </option>
-                    ))}
-                </select>
-                <small style={{ color: "#6b7280", fontSize: "11.5px" }}>
-                  Every hotel branch has its dedicated manager who only oversees their own branch.
-                </small>
+                  onChange={(managerId) => setHotelForm({ ...hotelForm, manager_id: managerId })}
+                  options={[
+                    { value: "", label: "-- No Manager Assigned --" },
+                    ...staffList
+                      .filter((s) => s.role === "manager" || s.role === "parking_admin")
+                      .map((m) => ({
+                        value: m.id,
+                        label: `${m.name} (${m.email}) ${m.hotel_name ? `- Current: ${m.hotel_name}` : ""}`,
+                      })),
+                  ]}
+                />
               </div>
 
               <div className="infra-modal-foot">
                 <button
                   type="button"
                   className="infra-btn-secondary"
-                  onClick={() => setShowEditHotelModal(false)}
+                  onClick={() => {
+                    setShowEditHotelModal(false);
+                    setHotelImagePreview(null);
+                  }}
                 >
                   Cancel
                 </button>
@@ -1128,129 +1659,139 @@ export default function InfraManagement() {
           ======================================================== */}
       {showConfigModal && configHotel && (
         <div className="infra-modal-overlay">
-          <div className="infra-modal infra-modal-lg">
-            <div className="infra-modal-head">
+          <div
+            className="infra-modal infra-modal-lg infra-config-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="infra-config-title"
+          >
+            <div className="infra-modal-head infra-config-head">
               <div>
-                <h3>Configure Parking Infrastructure</h3>
-                <p style={{ margin: "4px 0 0 0", fontSize: "13px", color: "#6b7280" }}>
+                <h3 id="infra-config-title">Configure Parking Infrastructure</h3>
+                <p className="infra-config-hotel-meta">
                   Hotel: <strong>{configHotel.building_name}</strong> ({configHotel.location || "City"})
                 </p>
               </div>
               <button
                 type="button"
-                className="infra-close-btn"
+                className="infra-close-btn infra-config-close"
                 onClick={() => setShowConfigModal(false)}
+                aria-label="Close parking infrastructure configuration"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <p style={{ fontSize: "13px", color: "#4b5563", lineHeight: 1.5, margin: "0 0 16px 0" }}>
-              Configure the parking floors/levels (Basement, Ground, Upper Levels) and define how many slots to allocate on each floor.
-            </p>
+            <div className="infra-config-content">
+              <div className="infra-config-table-wrap">
+                <table className="infra-levels-table">
+                  <thead>
+                    <tr>
+                      <th>Floor / Level Name</th>
+                      <th style={{ width: "90px" }}>Floor #</th>
+                      <th style={{ width: "110px" }}>Block Code</th>
+                      <th style={{ width: "110px" }}>Slot Count</th>
+                      <th style={{ width: "120px" }}>Vehicle Type</th>
+                      <th style={{ width: "40px" }}></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {configLevels.map((lvl, idx) => (
+                      <tr key={idx}>
+                        <td>
+                          <input
+                            type="text"
+                            value={lvl.floor_name}
+                            onChange={(e) => {
+                              const updated = [...configLevels];
+                              updated[idx].floor_name = e.target.value;
+                              setConfigLevels(updated);
+                            }}
+                            placeholder="e.g. Basement 1, Ground Floor"
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            value={lvl.floor_number}
+                            onChange={(e) => {
+                              const updated = [...configLevels];
+                              updated[idx].floor_number = Number(e.target.value);
+                              setConfigLevels(updated);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            value={lvl.block_code}
+                            onChange={(e) => {
+                              const updated = [...configLevels];
+                              updated[idx].block_code = e.target.value.toUpperCase();
+                              setConfigLevels(updated);
+                            }}
+                            placeholder="B1, G, L1"
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            min="1"
+                            max="200"
+                            value={lvl.slot_count}
+                            onChange={(e) => {
+                              const updated = [...configLevels];
+                              updated[idx].slot_count = Number(e.target.value);
+                              setConfigLevels(updated);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <InfraSelect
+                            className="infra-level-select"
+                            ariaLabel={`Parking type for level ${idx + 1}`}
+                            value={lvl.parking_type}
+                            onChange={(parkingType) => {
+                              const updated = [...configLevels];
+                              updated[idx].parking_type = parkingType;
+                              setConfigLevels(updated);
+                            }}
+                            options={[
+                              { value: "car", label: "Car" },
+                              { value: "suv", label: "SUV" },
+                              { value: "bike", label: "Bike" },
+                              { value: "ev", label: "EV" },
+                            ]}
+                          />
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="infra-config-delete-button"
+                            onClick={() => removeConfigLevelRow(idx)}
+                            aria-label={`Remove level ${lvl.floor_name || idx + 1}`}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
-            <table className="infra-levels-table">
-              <thead>
-                <tr>
-                  <th>Floor / Level Name</th>
-                  <th style={{ width: "90px" }}>Floor #</th>
-                  <th style={{ width: "110px" }}>Block Code</th>
-                  <th style={{ width: "110px" }}>Slot Count</th>
-                  <th style={{ width: "120px" }}>Vehicle Type</th>
-                  <th style={{ width: "40px" }}></th>
-                </tr>
-              </thead>
-              <tbody>
-                {configLevels.map((lvl, idx) => (
-                  <tr key={idx}>
-                    <td>
-                      <input
-                        type="text"
-                        value={lvl.floor_name}
-                        onChange={(e) => {
-                          const updated = [...configLevels];
-                          updated[idx].floor_name = e.target.value;
-                          setConfigLevels(updated);
-                        }}
-                        placeholder="e.g. Basement 1, Ground Floor"
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        value={lvl.floor_number}
-                        onChange={(e) => {
-                          const updated = [...configLevels];
-                          updated[idx].floor_number = Number(e.target.value);
-                          setConfigLevels(updated);
-                        }}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="text"
-                        value={lvl.block_code}
-                        onChange={(e) => {
-                          const updated = [...configLevels];
-                          updated[idx].block_code = e.target.value.toUpperCase();
-                          setConfigLevels(updated);
-                        }}
-                        placeholder="B1, G, L1"
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        min="1"
-                        max="200"
-                        value={lvl.slot_count}
-                        onChange={(e) => {
-                          const updated = [...configLevels];
-                          updated[idx].slot_count = Number(e.target.value);
-                          setConfigLevels(updated);
-                        }}
-                      />
-                    </td>
-                    <td>
-                      <select
-                        value={lvl.parking_type}
-                        onChange={(e) => {
-                          const updated = [...configLevels];
-                          updated[idx].parking_type = e.target.value;
-                          setConfigLevels(updated);
-                        }}
-                      >
-                        <option value="car">Car</option>
-                        <option value="suv">SUV</option>
-                        <option value="bike">Bike</option>
-                        <option value="ev">EV</option>
-                      </select>
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        onClick={() => removeConfigLevelRow(idx)}
-                        style={{ background: "transparent", border: "none", color: "#dc2626", cursor: "pointer" }}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div style={{ marginTop: "14px" }}>
-              <button
-                type="button"
-                className="infra-btn-secondary"
-                onClick={addConfigLevelRow}
-              >
-                <Plus size={14} /> Add Another Level
-              </button>
+              <div className="infra-config-add-row">
+                <button
+                  type="button"
+                  className="infra-btn-secondary infra-config-add-level"
+                  onClick={addConfigLevelRow}
+                >
+                  <Plus size={15} /> Add Another Level
+                </button>
+              </div>
             </div>
 
-            <div className="infra-modal-foot">
+            <div className="infra-modal-foot infra-config-footer">
               <button
                 type="button"
                 className="infra-btn-secondary"
@@ -1345,18 +1886,22 @@ export default function InfraManagement() {
           ======================================================== */}
       {showAddStaffModal && (
         <div className="infra-modal-overlay">
-          <div className="infra-modal infra-staff-modal">
-            {/* Purple brand header */}
-            <div className="infra-modal-head infra-modal-head--brand">
+          <div
+            className="infra-modal infra-staff-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="infra-add-staff-title"
+          >
+            <div className="infra-modal-head infra-staff-head">
               <div>
                 <p className="infra-modal-eyebrow">STAFF MANAGEMENT</p>
-                <h3>Add New Staff Member</h3>
-                <p className="infra-modal-sub">Create an account and assign a hotel branch.</p>
+                <h3 id="infra-add-staff-title">Add New Staff Member</h3>
               </div>
               <button
                 type="button"
-                className="infra-close-btn infra-close-btn--light"
+                className="infra-close-btn infra-staff-close"
                 onClick={() => setShowAddStaffModal(false)}
+                aria-label="Close add staff member form"
               >
                 <X size={18} />
               </button>
@@ -1414,28 +1959,33 @@ export default function InfraManagement() {
               <div className="infra-form-row2">
                 <div className="infra-form-group">
                   <label>Role <span className="infra-req">*</span></label>
-                  <select
+                  <InfraSelect
+                    className="infra-form-select"
+                    ariaLabel="Staff role"
                     value={staffForm.role}
-                    onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value, floor_id: "" })}
-                  >
-                    <option value="manager">Manager</option>
-                    <option value="valet">Valet</option>
-                  </select>
+                    onChange={(role) => setStaffForm({ ...staffForm, role, floor_id: "" })}
+                    options={[
+                      { value: "manager", label: "Manager" },
+                      { value: "valet", label: "Valet" },
+                    ]}
+                  />
                 </div>
                 <div className="infra-form-group">
                   <label>Assign to Hotel Branch <span className="infra-req">*</span></label>
-                  <select
+                  <InfraSelect
+                    className="infra-form-select"
+                    ariaLabel="Assign staff to hotel branch"
                     value={staffForm.hotel_id}
-                    onChange={(e) => setStaffForm({ ...staffForm, hotel_id: e.target.value, floor_id: "" })}
                     required
-                  >
-                    <option value="">-- Select Hotel Branch --</option>
-                    {hotels.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {h.building_name} ({h.location || "City"})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(hotelId) => setStaffForm({ ...staffForm, hotel_id: hotelId, floor_id: "" })}
+                    options={[
+                      { value: "", label: "-- Select Hotel Branch --" },
+                      ...hotels.map((h) => ({
+                        value: h.id,
+                        label: `${h.building_name} (${h.location || "City"})`,
+                      })),
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -1444,37 +1994,47 @@ export default function InfraManagement() {
                 <>
                   <div className="infra-form-group">
                     <label>Assign to Floor <span className="infra-req">*</span></label>
-                    <select
+                    <InfraSelect
+                      className="infra-form-select"
+                      ariaLabel="Assign valet to floor"
                       value={staffForm.floor_id}
-                      onChange={(e) => setStaffForm({ ...staffForm, floor_id: e.target.value })}
-                      disabled={staffFloorsLoading || Boolean(staffFloorsError) || !staffForm.hotel_id || staffFloors.length === 0}
                       required={staffFloors.length > 0}
-                    >
-                      {staffFloorsLoading ? (
-                        <option value="">Loading floors...</option>
-                      ) : staffFloorsError ? (
-                        <option value="">Unable to load floors</option>
-                      ) : staffFloors.length > 0 ? (
-                        staffFloors.map((floor) => (
-                          <option key={floor.id} value={floor.id}>
-                            {floor.floor_name || `Floor ${floor.floor_number}`}
-                          </option>
-                        ))
-                      ) : (
-                        <option value="">Ground Floor (default)</option>
-                      )}
-                    </select>
-                    <small style={{ color: "#6b7280", fontSize: "11.5px" }}>
-                      {staffFloorsLoading
-                        ? "Loading available floors..."
-                        : staffFloorsError
-                        ? staffFloorsError
-                        : staffFloors.length > 0
-                          ? "The valet will be assigned to this floor."
-                          : staffForm.hotel_id
-                            ? "No floors are configured yet; a Ground Floor will be created for this branch."
-                            : "Select a hotel branch to load its floors."}
-                    </small>
+                      onChange={(floorId) => setStaffForm({ ...staffForm, floor_id: floorId })}
+                      disabled={staffFloorsLoading || Boolean(staffFloorsError) || !staffForm.hotel_id || staffFloors.length === 0}
+                      options={
+                        staffFloorsLoading
+                          ? [{ value: "", label: "Loading floors..." }]
+                          : staffFloorsError
+                            ? [{ value: "", label: "Unable to load floors" }]
+                            : staffFloors.length > 0
+                              ? staffFloors.map((floor) => {
+                                  const isAssigned = isFloorAssignedToOtherValet(floor);
+                                  return {
+                                    value: floor.id,
+                                    label: floor.floor_name || `Floor ${floor.floor_number}`,
+                                    disabled: isAssigned,
+                                    badge: isAssigned ? "assigned" : "available",
+                                    badgeText: isAssigned ? "Assigned" : "Available",
+                                  };
+                                })
+                              : [{ value: "", label: "Ground Floor (default)", badge: "available", badgeText: "Available" }]
+                      }
+                    />
+                    {(staffFloorsLoading || staffFloorsError || (staffFloors.length > 0 && staffFloors.every((f) => isFloorAssignedToOtherValet(f))) || (!staffFloors.length && staffForm.hotel_id)) && (
+                      <small style={{ color: "#6b7280", fontSize: "11.5px" }}>
+                        {staffFloorsLoading
+                          ? "Loading available floors..."
+                          : staffFloorsError
+                          ? staffFloorsError
+                          : staffFloors.length > 0
+                            ? staffFloors.every((f) => isFloorAssignedToOtherValet(f))
+                              ? "⚠️ All floors in this branch are currently assigned to other active valets."
+                              : ""
+                            : staffForm.hotel_id
+                              ? "No floors are configured yet; a Ground Floor will be created for this branch."
+                              : ""}
+                      </small>
+                    )}
                   </div>
                   <div className="infra-form-group">
                     <label>Position / Standing Post</label>
@@ -1484,7 +2044,6 @@ export default function InfraManagement() {
                       value={staffForm.position_name}
                       onChange={(e) => setStaffForm({ ...staffForm, position_name: e.target.value })}
                     />
-                    <small style={{ color: "#6b7280", fontSize: "11.5px" }}>The valet post/position where this staff member will be stationed.</small>
                   </div>
                 </>
               )}
@@ -1492,7 +2051,7 @@ export default function InfraManagement() {
               {/* Info box */}
               {staffForm.role === "manager" && (
                 <div className="infra-role-info">
-                  <span>ℹ️</span>
+                  <Info size={16} aria-hidden="true" />
                   <p>This staff member will be assigned as the <strong>Dedicated Branch Manager</strong> for the selected hotel branch. They will only see and manage parking operations for that specific branch.</p>
                 </div>
               )}
@@ -1513,64 +2072,130 @@ export default function InfraManagement() {
           ======================================================== */}
       {showEditStaffModal && editingStaff && (
         <div className="infra-modal-overlay">
-          <div className="infra-modal">
-            <div className="infra-modal-head">
-              <h3>Edit Staff & Hotel Assignment</h3>
+          <div
+            className="infra-modal infra-staff-modal infra-edit-staff-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="infra-edit-staff-title"
+          >
+            <div className="infra-modal-head infra-staff-head">
+              <div>
+                <p className="infra-modal-eyebrow">STAFF MANAGEMENT</p>
+                <h3 id="infra-edit-staff-title">Edit Staff &amp; Hotel Assignment</h3>
+                <p className="infra-modal-sub">Update staff details and branch assignment.</p>
+              </div>
               <button
                 type="button"
-                className="infra-close-btn"
+                className="infra-close-btn infra-staff-close"
                 onClick={() => setShowEditStaffModal(false)}
+                aria-label="Close edit staff form"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleUpdateStaff} className="infra-form-grid">
-              <div className="infra-form-group">
-                <label>Full Name</label>
-                <input
-                  type="text"
-                  value={staffForm.name}
-                  onChange={(e) => setStaffForm({ ...staffForm, name: e.target.value })}
-                  required
-                />
+            <form onSubmit={handleUpdateStaff} className="infra-staff-form infra-edit-staff-form">
+              <div className="infra-form-row2">
+                <div className="infra-form-group">
+                  <label>Full Name</label>
+                  <input
+                    type="text"
+                    value={staffForm.name}
+                    onChange={(e) => setStaffForm({ ...staffForm, name: e.target.value })}
+                    required
+                  />
+                </div>
+
+                <div className="infra-form-group">
+                  <label>Email Address</label>
+                  <input
+                    type="email"
+                    value={staffForm.email}
+                    onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })}
+                    required
+                  />
+                </div>
               </div>
 
-              <div className="infra-form-group">
-                <label>Email Address</label>
-                <input
-                  type="email"
-                  value={staffForm.email}
-                  onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })}
-                  required
-                />
+              <div className="infra-form-row2">
+                <div className="infra-form-group">
+                  <label>Role</label>
+                  <InfraSelect
+                    className="infra-form-select"
+                    ariaLabel="Staff role"
+                    value={staffForm.role}
+                    onChange={(role) => setStaffForm({ ...staffForm, role })}
+                    options={[
+                      { value: "manager", label: "Manager" },
+                      { value: "valet", label: "Valet" },
+                    ]}
+                  />
+                </div>
+
+                <div className="infra-form-group">
+                  <label>Assign to Hotel Branch</label>
+                  <InfraSelect
+                    className="infra-form-select"
+                    ariaLabel="Assign staff to hotel branch"
+                    value={staffForm.hotel_id}
+                    onChange={(hotelId) => setStaffForm({ ...staffForm, hotel_id: hotelId })}
+                    options={[
+                      { value: "", label: "-- Select Hotel Branch --" },
+                      ...hotels.map((h) => ({
+                        value: h.id,
+                        label: `${h.building_name} (${h.location || "City"})`,
+                      })),
+                    ]}
+                  />
+                </div>
               </div>
 
-              <div className="infra-form-group">
-                <label>Role</label>
-                <select
-                  value={staffForm.role}
-                  onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value })}
-                >
-                  <option value="manager">Manager</option>
-                  <option value="valet">Valet</option>
-                </select>
-              </div>
-
-              <div className="infra-form-group">
-                <label>Assign to Hotel Branch</label>
-                <select
-                  value={staffForm.hotel_id}
-                  onChange={(e) => setStaffForm({ ...staffForm, hotel_id: e.target.value })}
-                >
-                  <option value="">-- Select Hotel Branch --</option>
-                  {hotels.map((h) => (
-                    <option key={h.id} value={h.id}>
-                      {h.building_name} ({h.location || "City"})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {staffForm.role === "valet" && (
+                <div className="infra-form-group">
+                  <label>Assign to Floor <span className="infra-req">*</span></label>
+                  <InfraSelect
+                    className="infra-form-select"
+                    ariaLabel="Assign valet to floor"
+                    value={staffForm.floor_id}
+                    required={staffFloors.length > 0}
+                    onChange={(floorId) => setStaffForm({ ...staffForm, floor_id: floorId })}
+                    disabled={staffFloorsLoading || Boolean(staffFloorsError) || !staffForm.hotel_id || staffFloors.length === 0}
+                    options={
+                      staffFloorsLoading
+                        ? [{ value: "", label: "Loading floors..." }]
+                        : staffFloorsError
+                          ? [{ value: "", label: "Unable to load floors" }]
+                          : staffFloors.length > 0
+                            ? staffFloors.map((floor) => {
+                                const isAssigned = isFloorAssignedToOtherValet(floor);
+                                return {
+                                  value: floor.id,
+                                  label: floor.floor_name || `Floor ${floor.floor_number}`,
+                                  disabled: isAssigned,
+                                  badge: isAssigned ? "assigned" : "available",
+                                  badgeText: isAssigned ? "Assigned" : "Available",
+                                };
+                              })
+                            : [{ value: "", label: "Ground Floor (default)", badge: "available", badgeText: "Available" }]
+                    }
+                  />
+                  {(staffFloorsLoading || staffFloorsError || (staffFloors.length > 0 && staffFloors.every((f) => isFloorAssignedToOtherValet(f))) || (!staffFloors.length && staffForm.hotel_id)) && (
+                    <small style={{ color: "#6b7280", fontSize: "11.5px" }}>
+                      {staffFloorsLoading
+                        ? "Loading available floors..."
+                        : staffFloorsError
+                        ? staffFloorsError
+                        : staffFloors.length > 0
+                          ? staffFloors.every((f) => isFloorAssignedToOtherValet(f))
+                            ? "⚠️ All other floors in this branch are currently assigned to active valets."
+                            : ""
+                          : staffForm.hotel_id
+                            ? "No floors are configured yet; a Ground Floor will be created for this branch."
+                            : ""}
+                    </small>
+                  )}
+                </div>
+              )}
 
               <div className="infra-modal-foot">
                 <button

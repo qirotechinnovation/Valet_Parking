@@ -81,8 +81,10 @@ Add a dynamic **Visit website** URL button at index 0 to each template so
 customers can open their portal from template messages. Set its static URL
 prefix to `${FRONTEND_URL}/` (for example,
 `https://your-site.example/`) and leave the final path dynamic. The backend
-provides `customer-mobile/<customer-phone>` as the dynamic URL suffix. Keep
-`FRONTEND_URL` set to the public website origin in production. Meta requires
+provides `customer-mobile/<customer-phone>?token=<signed-token>` as the dynamic
+URL suffix. Keep `FRONTEND_URL` set to the public website origin in production.
+The link includes a signed, expiring customer access token; the phone number
+alone does not grant access. Meta requires
 the URL button to be part of the approved template before it can be used.
 
 Example body for `aura_valet_parked`:
@@ -99,6 +101,7 @@ Example body for `aura_valet_parked`:
 PORT=5000
 SUPABASE_URL=https://<your-project-id>.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=<your-service-role-key>
+FRONTEND_URL=https://<your-public-frontend-domain>
 WHATSAPP_ACCESS_TOKEN=<your-meta-whatsapp-cloud-api-token>
 WHATSAPP_PHONE_NUMBER_ID=<your-whatsapp-business-phone-number-id>
 WHATSAPP_API_VERSION=v23.0

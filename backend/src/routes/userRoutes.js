@@ -37,7 +37,7 @@ router.get(
 router.put(
   "/:id",
   authenticate,
-  authorizeRoles("super_admin"),
+  authorizeRoles("super_admin", "manager"),
   updateStaff
 );
 router.patch(

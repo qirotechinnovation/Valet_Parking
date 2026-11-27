@@ -1,15 +1,18 @@
 const crypto = require("crypto");
 
-const SECRET = process.env.SUPABASE_SERVICE_ROLE_KEY || "valet_parking_customer_token_secret";
+const getSecret = () => {
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_JWT_SECRET;
+  if (!secret) throw new Error("Customer portal token signing secret is not configured.");
+  return secret;
+};
 
 function generateCustomerToken(customer) {
   const payload = {
     customerId: customer.id,
-    phone: customer.phone,
     exp: Date.now() + 30 * 24 * 60 * 60 * 1000 // 30 days validity
   };
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const signature = crypto.createHmac("sha256", SECRET).update(body).digest("hex");
+  const signature = crypto.createHmac("sha256", getSecret()).update(body).digest("hex");
   return `cust_phone_${body}.${signature}`;
 }
 
@@ -25,8 +28,15 @@ function verifyCustomerToken(token) {
   const signature = raw.slice(dotIndex + 1);
   if (!body || !signature) return null;
 
-  const expectedSig = crypto.createHmac("sha256", SECRET).update(body).digest("hex");
-  if (expectedSig !== signature) return null;
+  let expectedSig;
+  try {
+    expectedSig = crypto.createHmac("sha256", getSecret()).update(body).digest("hex");
+  } catch {
+    return null;
+  }
+  const actual = Buffer.from(signature, "hex");
+  const expected = Buffer.from(expectedSig, "hex");
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null;
 
   try {
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));

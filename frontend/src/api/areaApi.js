@@ -12,6 +12,54 @@ export const getBuildings = async () => {
   }
   return apiClient("/api/admin/hotels").catch(() => ({ success: false, buildings: [] }));
 };
+export const getBuildingById = async (id) => {
+  try {
+    const res = await apiClient(`/api/areas/buildings/${id}`);
+    if (res?.success) return res;
+  } catch (err) {
+    console.warn("Primary getBuildingById failed, falling back to full building composition:", err?.message);
+  }
+
+  // Fallback if backend server hasn't been restarted with the new route yet
+  const [buildingsRes, floorsRes, staffRes] = await Promise.allSettled([
+    getBuildings(),
+    getFloors(id),
+    apiClient("/api/users"),
+  ]);
+
+  const buildings = buildingsRes.status === "fulfilled" ? (buildingsRes.value?.buildings || []) : [];
+  const targetBuilding = buildings.find((b) => b.id === id) || null;
+
+  if (!targetBuilding) {
+    throw new Error("Hotel branch not found.");
+  }
+
+  const floors = floorsRes.status === "fulfilled" ? (floorsRes.value?.floors || []) : [];
+  const allStaff = staffRes.status === "fulfilled" ? (staffRes.value?.users || []) : [];
+  const branchStaff = allStaff.filter(
+    (s) => s.hotel_id === id || s.assigned_hotel_id === id
+  );
+
+  const totalSlots = floors.reduce((acc, f) => acc + (f.total_slots || 0), 0) || (targetBuilding.slots_count || 0);
+  const occupiedSlots = floors.reduce((acc, f) => acc + (f.occupied_slots || 0), 0) || (targetBuilding.occupied_slots || 0);
+  const availableSlots = floors.reduce((acc, f) => acc + (f.available_slots || 0), 0) || (targetBuilding.available_slots || 0);
+
+  return {
+    success: true,
+    branch: {
+      ...targetBuilding,
+      summary: {
+        total_levels: floors.length || targetBuilding.floors_count || 0,
+        total_slots: totalSlots,
+        available_slots: availableSlots,
+        occupied_slots: occupiedSlots,
+        total_staff: branchStaff.length || targetBuilding.staff_count || 0,
+      },
+      floors,
+      staff: branchStaff,
+    },
+  };
+};
 export const createBuilding = (data) => apiClient("/api/areas/buildings", json("POST", data));
 export const updateBuilding = (id, data) => apiClient(`/api/areas/buildings/${id}`, json("PUT", data));
 export const deleteBuilding = (id) => apiClient(`/api/areas/buildings/${id}`, { method: "DELETE" });
@@ -61,3 +109,12 @@ export const removeValetAssignment = (id) =>
 
 // ---- Valet ---------------------------------------------------------------
 export const getMyPost = () => apiClient("/api/areas/my-post");
+
+// ---- Manager: blocks & slots for staff assignment -----------------------
+export const getBlocksByFloor = (floorId) =>
+  apiClient(`/api/areas/blocks?floor_id=${encodeURIComponent(floorId)}`);
+export const getSlotsByFloor = (floorId, areaId) => {
+  let url = `/api/areas/slots-by-floor?floor_id=${encodeURIComponent(floorId)}`;
+  if (areaId) url += `&area_id=${encodeURIComponent(areaId)}`;
+  return apiClient(url);
+};

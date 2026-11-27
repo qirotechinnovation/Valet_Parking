@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -38,6 +38,7 @@ import FeedbackManagement from "./FeedbackManagement";
 
 import apiClient from "../../api/apiClient";
 import { getBuildings } from "../../api/areaApi";
+import { getIncidents } from "../../api/parkingApi";
 
 import "./css/ParkingAdminDashboard.css";
 
@@ -69,6 +70,7 @@ const ParkingAdminDashboard = ({ onLogout }) => {
   });
 
   const [analyticsData, setAnalyticsData] = useState(null);
+  const [incidentRecords, setIncidentRecords] = useState(null);
   const [hotels, setHotels] = useState([]);
   const [selectedHotel, setSelectedHotel] = useState("");
   const [loading, setLoading] = useState(true);
@@ -81,7 +83,9 @@ const ParkingAdminDashboard = ({ onLogout }) => {
       if (u.assigned_hotel_id) {
         setSelectedHotel(u.assigned_hotel_id);
       }
-    } catch {}
+    } catch {
+      // Ignore localStorage parse errors
+    }
 
     getBuildings()
       .then((res) => {
@@ -106,14 +110,15 @@ const ParkingAdminDashboard = ({ onLogout }) => {
   // FETCH DASHBOARD DATA
   // ============================================================
 
-  const fetchDashboardStats = async (silent = false) => {
+  const fetchDashboardStats = useCallback(async (silent = false) => {
     try {
       if (!silent) setLoading(true);
       setError("");
 
-      const [dashRes, analyticsRes] = await Promise.allSettled([
+      const [dashRes, analyticsRes, incidentsRes] = await Promise.allSettled([
         apiClient("/api/parking-admin/dashboard"),
         apiClient("/api/admin/dashboard-analytics"),
+        getIncidents(selectedHotel ? { hotelId: selectedHotel } : {}),
       ]);
 
       if (dashRes.status === "fulfilled" && dashRes.value?.success) {
@@ -149,12 +154,22 @@ const ParkingAdminDashboard = ({ onLogout }) => {
               curUser.assigned_hotel = hotelObj;
               localStorage.setItem("user", JSON.stringify(curUser));
             }
-          } catch {}
+          } catch {
+            // Ignore localStorage write errors
+          }
         }
       }
 
       if (analyticsRes.status === "fulfilled" && analyticsRes.value?.success) {
         setAnalyticsData(analyticsRes.value.analytics);
+      }
+
+      if (incidentsRes.status === "fulfilled" && incidentsRes.value?.success) {
+        setIncidentRecords(
+          Array.isArray(incidentsRes.value.incidents)
+            ? incidentsRes.value.incidents
+            : []
+        );
       }
     } catch (err) {
       console.error(
@@ -171,14 +186,14 @@ const ParkingAdminDashboard = ({ onLogout }) => {
     } finally {
       if (!silent) setLoading(false);
     }
-  };
+  }, [selectedHotel]);
 
   useEffect(() => {
     fetchDashboardStats();
-  }, []);
+  }, [fetchDashboardStats]);
 
   useRealtimeSync({
-    tables: ["parking_sessions", "vehicles", "parking_slots", "payments", "feedback", "retrieval_requests"],
+    tables: ["parking_sessions", "vehicles", "parking_slots", "payments", "feedback", "retrieval_requests", "incidents"],
     onUpdate: () => {
       fetchDashboardStats(true);
     },
@@ -294,6 +309,7 @@ const ParkingAdminDashboard = ({ onLogout }) => {
               revenueToday: dashboardStats.todayRevenue ?? 0,
             }}
             analytics={analyticsData}
+            incidentRecords={incidentRecords}
             loading={loading}
             hotels={hotels}
             selectedHotel={selectedHotel}
@@ -426,9 +442,10 @@ const ParkingAdminDashboard = ({ onLogout }) => {
       config={parkingAdminConfig}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
+      onNavigate={setActiveTab}
       onLogout={handleLogout}
     >
-      <div className="parking-admin-body">
+      <div className={`parking-admin-body${activeTab === "dashboard" ? " parking-admin-body--dashboard" : ""}${activeTab === "parking-operations" ? " parking-admin-body--parking-operations" : ""}${activeTab === "parking-slots" ? " parking-admin-body--parking-slots" : ""}${activeTab === "reports" ? " parking-admin-body--reports" : ""}${activeTab === "incidents" ? " parking-admin-body--incidents" : ""}`}>
         {renderView()}
       </div>
     </DashboardLayout>

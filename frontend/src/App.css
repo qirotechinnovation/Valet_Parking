@@ -2431,6 +2431,134 @@ a { text-decoration: none; }
   }
 }
 
+/* Custom staff-registration dropdowns keep the option list on-brand too. */
+.app-shell .vp-register-dropdown {
+  position: relative;
+  min-width: 0;
+  z-index: 2;
+}
+
+.app-shell .vp-register-dropdown:has(.is-open) {
+  z-index: 20;
+}
+
+.app-shell .vp-register-dropdown > label {
+  display: block;
+  margin-bottom: 5px;
+  color: #786d7e;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .035em;
+}
+
+.app-shell .vp-register-dropdown-trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 11px 0 13px;
+  border: 1px solid rgba(66, 35, 94, .2);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, .84);
+  color: #42235e;
+  font: 600 12px "Plus Jakarta Sans", "DM Sans", sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.app-shell .vp-register-dropdown-branch .vp-register-dropdown-trigger {
+  border-color: rgba(188, 155, 106, .75);
+  font-weight: 700;
+}
+
+.app-shell .vp-register-dropdown-trigger:hover,
+.app-shell .vp-register-dropdown-trigger.is-open {
+  border-color: #bc9b6a;
+  background: rgba(255, 255, 255, .97);
+}
+
+.app-shell .vp-register-dropdown-trigger:focus-visible {
+  outline: none;
+  border-color: #42235e;
+  box-shadow: 0 0 0 3px rgba(66, 35, 94, .13);
+}
+
+.app-shell .vp-register-dropdown-trigger > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-shell .vp-register-dropdown-trigger svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: #42235e;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 160ms ease;
+}
+
+.app-shell .vp-register-dropdown-trigger.is-open svg {
+  transform: rotate(180deg);
+}
+
+.app-shell .vp-register-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  z-index: 30;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid #e7ddcf;
+  border-radius: 12px;
+  background: #fffdfb;
+  box-shadow: 0 14px 32px rgba(45, 20, 66, .18);
+}
+
+.app-shell .vp-register-dropdown-option {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #42235e;
+  font: 500 12px "Plus Jakarta Sans", "DM Sans", sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-shell .vp-register-dropdown-option:hover,
+.app-shell .vp-register-dropdown-option:focus-visible {
+  outline: none;
+  background: #f2ede4;
+}
+
+.app-shell .vp-register-dropdown-option.is-selected {
+  background: #42235e;
+  color: #fff;
+  font-weight: 700;
+}
+
+.app-shell .vp-register-dropdown-check {
+  color: #d4b577;
+  font-weight: 800;
+}
+
 
 
 /* ================================================================

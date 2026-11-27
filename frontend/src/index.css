@@ -17,6 +17,91 @@ body,
   display: block;
 }
 
+:root {
+  --page-background: #F8F9FA;
+}
+
+/* Shared page surfaces. Keep navigation chrome and component surfaces such as
+   cards, tables, charts, and forms on their own existing colors. */
+html,
+body,
+#root,
+.app-shell,
+.landing-container,
+.dash-layout,
+.dash-main,
+.dash-page-content,
+.dashboard-content,
+.parking-admin-body,
+.dashboard-wrapper,
+.reception-root,
+.reception-embedded,
+.lux-dashboard,
+.infra-container,
+.parking-page,
+.professional-parking-overview,
+.incident-page,
+.reports-page,
+.revenue-page,
+.profile-page,
+.admin-notifications-page,
+.staff-page,
+.ar-page,
+.parking-sessions-page,
+.parking-history-page,
+.parking-staff-page,
+.feedback-admin-page,
+.customer-page,
+.customer-feedback-page,
+.customer-payments-page,
+.customer-auth-page,
+.reception-key-page,
+.valet-page,
+.valet-profile-page,
+.my-vehicles-page,
+.retrieval-page,
+.completed-page {
+  background-color: var(--page-background) !important;
+  background-image: none !important;
+}
+
+/* Keep every application navbar on the same opaque page surface while
+   preserving each navbar's existing sizing, layout, and sticky behavior. */
+html body #root .dash-layout .dash-main > .dash-topbar.lux-topbar,
+html body #root .dash-layout .dash-main > .dash-topbar.lux-topbar.is-scrolled,
+html body #root .landing-container .landing-navbar,
+html body #root .app-topbar,
+html body #root .customer-topbar {
+  background-color: #F8F9FA !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html body #root .dash-layout--admin .dash-main--dashboard > .dash-topbar.lux-topbar,
+html body #root .dash-layout--admin .dash-main--dashboard > .dash-topbar.lux-topbar.is-scrolled {
+  background-color: #F8F9FA !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+html body #root .dash-layout .dash-main > .dash-topbar.lux-topbar:not(.is-scrolled) {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html body #root .dash-layout .dash-main > .dash-topbar.lux-topbar.is-scrolled {
+  background: #F8F9FA !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 /* ============================================================
    UNIVERSAL DASHBOARD BUTTON THEME: #42235e
    ============================================================ */
@@ -103,4 +188,124 @@ button[type="submit"]:not(.secondary):not(.cancel):not(.btn-secondary):active:no
   background: #28103c !important;
   border-color: #28103c !important;
   color: #ffffff !important;
+}
+
+/* Valet dashboard home follows the shared Admin topbar's transparent/solid
+   scroll treatment while keeping the rest of the Valet pages unchanged. */
+html body #root .dash-layout .dash-main.dash-main--valet.dash-main--dashboard > .dash-topbar.lux-topbar:not(.is-scrolled) {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html body #root .dash-layout .dash-main.dash-main--valet.dash-main--dashboard > .dash-topbar.lux-topbar.is-scrolled {
+  background: rgba(248, 249, 250, 0.94) !important;
+  background-image: none !important;
+  border-bottom: 1px solid rgba(66, 35, 94, 0.12) !important;
+  box-shadow: 0 5px 18px rgba(45, 20, 66, 0.1) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Keep refresh controls at their normal color while hovered throughout the app. */
+html body #root .dash-layout .dash-main--valet:not(.dash-main--dashboard) :is(
+  .page-refresh-btn,
+  .facility-header-actions .action-btn-secondary,
+  .incident-secondary-btn,
+  .reception-header-refresh,
+  .reception-sessions-refresh,
+  .reception-action-btn:has(svg.lucide-refresh-cw)
+):hover:not(:disabled) {
+  background: #bc9b6a !important;
+  border-color: #bc9b6a !important;
+  color: #fff !important;
+}
+
+html body #root .dash-layout .dash-main--valet:not(.dash-main--dashboard) .register-regular-car-btn:hover:not(:disabled) {
+  background: #42235e !important;
+  border-color: #42235e !important;
+  color: #fff !important;
+}
+
+html body #root .dash-layout .dash-main--valet.dash-main--dashboard .valet-refresh-btn:hover:not(:disabled) {
+  border-color: #2d1442 !important;
+  background: linear-gradient(135deg, #2d1442, #200c30) !important;
+}
+
+html body #root .dash-layout .dash-main--valet.dash-main--dashboard .reception-dashboard-view-all:hover:not(:disabled) {
+  border-color: #bc9b6a !important;
+  background: #bc9b6a !important;
+  color: #fff !important;
+}
+
+html body #root .dash-layout .dash-main--valet.dash-main--dashboard .reception-sessions-view .reception-session-actions > button:hover:not(:disabled) {
+  border-color: #bc9b6a !important;
+  background: #bc9b6a !important;
+  color: #fff !important;
+}
+
+html body #root .dash-layout .dash-page-content .manager-profile-page .profile-refresh-btn:hover:not(:disabled),
+html body #root .dash-layout .dash-page-content .reports-page .manager-report-refresh:hover:not(:disabled),
+html body #root .dash-layout .dash-page-content .admin-notifications-refresh:hover:not(:disabled),
+html body #root .dash-layout .dash-page-content .infra-toolbar-actions .infra-btn-secondary:hover:not(:disabled),
+html body #root .dash-layout .dash-page-content .parking-refresh-btn:hover:not(:disabled),
+html body #root .dash-layout .dash-page-content .retrievals-refresh-btn:hover:not(:disabled),
+html body #root .dash-layout .dash-page-content .incident-header-actions .incident-secondary-btn:hover:not(:disabled) {
+  border-color: #b08d58 !important;
+  background: #b08d58 !important;
+  color: #fff !important;
+}
+
+html body #root .dash-layout .dash-page-content .profile-refresh-btn:hover:not(:disabled),
+html body #root .dash-layout .dash-page-content .reports-refresh-btn:hover:not(:disabled),
+html body #root .dash-layout .dash-page-content .parking-slots-refresh:hover:not(:disabled),
+html body #root .dash-layout .dash-page-content .sessions-refresh-button:hover:not(:disabled),
+html body #root .dash-layout .dash-page-content .feedback-admin-refresh:hover:not(:disabled),
+html body #root .customer-refresh-button:hover:not(:disabled),
+html body #root .customer-payments-refresh:hover:not(:disabled),
+html body #root .customer-page-header button.customer-action-button.secondary:has(svg.lucide-refresh-cw):hover:not(:disabled) {
+  background: #fff !important;
+}
+
+html body #root .dash-layout .dash-page-content .profile-refresh-btn:hover:not(:disabled) { border-color: #edd4da !important; }
+html body #root .dash-layout .dash-page-content .reports-refresh-btn:hover:not(:disabled) { border-color: #e8d4d9 !important; }
+html body #root .dash-layout .dash-page-content .sessions-refresh-button:hover:not(:disabled) { border-color: #ead9dd !important; }
+html body #root .dash-layout .dash-page-content .feedback-admin-refresh:hover:not(:disabled) { border-color: #f0dfe3 !important; }
+html body #root .customer-refresh-button:hover:not(:disabled) { border-color: #efd9de !important; }
+html body #root .customer-payments-refresh:hover:not(:disabled) { border-color: #f4ecde !important; }
+html body #root .customer-page-header button.customer-action-button.secondary:has(svg.lucide-refresh-cw):hover:not(:disabled) { border-color: #efd9de !important; }
+
+html body #root .dash-layout .dash-page-content .dashboard-refresh-btn:hover:not(:disabled) {
+  border-color: #2d1442 !important;
+  background: linear-gradient(135deg, #2d1442, #200c30) !important;
+}
+
+html body #root .dash-layout .dash-page-content .admin-report-refresh-action:hover:not(:disabled) {
+  border-color: #2d1442 !important;
+  background: linear-gradient(135deg, #2d1442, #200c30) !important;
+}
+
+html body #root .dash-layout .dash-page-content .staff-refresh-action:hover:not(:disabled) {
+  border-color: var(--admin-border) !important;
+  background: var(--admin-surface) !important;
+}
+
+html body #root .dash-layout .dash-page-content .revenue-refresh:hover:not(:disabled) {
+  background: #fffaf2 !important;
+  border-color: rgba(91, 10, 30, 0.14) !important;
+}
+
+html body #root .dash-layout .dash-page-content .slot-refresh-button:hover:not(:disabled) {
+  background: #fdf7f8 !important;
+  border-color: #f9eedb !important;
+  color: #42235e !important;
+}
+
+html body #root .dash-layout .dash-main--valet:not(.dash-main--dashboard) .completed-page .completed-header button.page-refresh-btn.register-regular-car-btn:hover:not(:disabled) {
+  background: #42235e !important;
+  border-color: #42235e !important;
+  color: #fff !important;
 }

@@ -82,11 +82,7 @@ const MyVehicles = () => {
     <section className="my-vehicles-page">
       <div className="my-vehicles-header">
         <div>
-          <span className="page-eyebrow">
-            VALET WORKSPACE
-          </span>
-
-          <h1>My Vehicles</h1>
+          <h1 className="admin-page-title">My Vehicles</h1>
 
         </div>
 

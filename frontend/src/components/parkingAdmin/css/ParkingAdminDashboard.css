@@ -6,19 +6,19 @@
 
     padding: 18px 24px 32px 24px;
 
-    background: #f8f2f3;
+    background: var(--admin-page-background, #F8F9FA);
 
     box-sizing: border-box;
 }
 
 
 :root {
-    --admin-bg: #fcf7f8;
-    --admin-surface: #ffffff;
-    --admin-surface-muted: #fefdfa;
+    --admin-bg: #F8F9FA;
+    --admin-surface: #FFFFFF;
+    --admin-surface-muted: #F1EEE5;
     --admin-text: #1d1517;
     --admin-muted: #746267;
-    --admin-border: #eee7e8;
+    --admin-border: #E5E1D7;
     --admin-purple: #42235e;
     --admin-shadow: 0 12px 32px rgba(94, 35, 50, .07);
 }

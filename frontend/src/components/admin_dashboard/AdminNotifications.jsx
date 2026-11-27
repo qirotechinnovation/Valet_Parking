@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Bell,
   Building2,
@@ -12,68 +12,117 @@ import {
   Info,
   Mail,
   Filter,
+  Check,
+  ChevronDown,
 } from "lucide-react";
 import { getMyNotifications } from "../../api/parkingApi";
 import { getBuildings } from "../../api/areaApi";
-import { useRealtimeSync } from "../../hooks/useRealtimeSync";
 import BranchSelector from "../common/BranchSelector";
+import "./AdminNotifications.css";
+import { useRef } from "react";
 
-export default function AdminNotifications() {
+const ALERT_TYPE_OPTIONS = [
+  { value: "all", label: "All Alert Types" },
+  { value: "parking", label: "Check-ins & Parking" },
+  { value: "retrieval", label: "Retrieval & Returns" },
+  { value: "incident", label: "Incidents & Disputes" },
+  { value: "key", label: "Key Alerts" },
+];
+
+export default function AdminNotifications({
+  hotels: controlledHotels,
+  selectedHotel: controlledHotel,
+  onHotelChange: controlledOnHotelChange,
+} = {}) {
   const [notifications, setNotifications] = useState([]);
-  const [hotels, setHotels] = useState([]);
-  const [selectedHotel, setSelectedHotel] = useState("all");
+  const [internalHotels, setInternalHotels] = useState([]);
+  const [internalSelectedHotel, setInternalSelectedHotel] = useState("all");
+  const isControlledBranch = controlledHotel !== undefined && typeof controlledOnHotelChange === "function";
+  const selectedHotel = isControlledBranch ? controlledHotel : internalSelectedHotel;
+  const setSelectedHotel = isControlledBranch ? controlledOnHotelChange : setInternalSelectedHotel;
+  const hotels = Array.isArray(controlledHotels) && controlledHotels.length > 0 ? controlledHotels : internalHotels;
   const [typeFilter, setTypeFilter] = useState("all");
+  const [typeFilterOpen, setTypeFilterOpen] = useState(false);
+  const typeFilterRef = useRef(null);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const notifAbortRef = useRef(null);
+  const notifRequestId = useRef(0);
 
   useEffect(() => {
+    if (!typeFilterOpen) return undefined;
+    const handlePointerDown = (event) => {
+      if (!typeFilterRef.current?.contains(event.target)) setTypeFilterOpen(false);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setTypeFilterOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [typeFilterOpen]);
+
+  useEffect(() => {
+    if (Array.isArray(controlledHotels) && controlledHotels.length > 0) {
+      setInternalHotels(controlledHotels);
+      return undefined;
+    }
+    let active = true;
     getBuildings()
       .then((res) => {
-        if (res?.buildings) setHotels(res.buildings);
+        if (active && res?.buildings) setInternalHotels(res.buildings);
       })
-      .catch((err) => console.error("Error loading hotels in notifications:", err));
-  }, []);
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("Error loading hotels in notifications:", err);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [controlledHotels]);
 
-  const fetchNotifications = useCallback(async (silent = false) => {
+  const fetchNotifications = useCallback(async () => {
+    notifAbortRef.current?.abort();
+    const controller = new AbortController();
+    notifAbortRef.current = controller;
+    const requestId = ++notifRequestId.current;
+
     try {
-      if (!silent) setLoading(true);
+      setLoading(true);
       setError("");
 
-      const hotelQuery = selectedHotel && selectedHotel !== "all" ? `?hotelId=${encodeURIComponent(selectedHotel)}` : "";
-      // In parkingApi, getMyNotifications can take query or apiClient call
-      const res = await fetch(`/api/notifications${hotelQuery}`, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
-        },
-      }).then((r) => r.json());
+      const params = selectedHotel && selectedHotel !== "all" ? { hotelId: selectedHotel } : {};
+      const res = await getMyNotifications(params, { signal: controller.signal });
+
+      if (controller.signal.aborted || requestId !== notifRequestId.current) return;
 
       if (res?.success && Array.isArray(res.notifications)) {
         setNotifications(res.notifications);
       } else {
-        // Fallback to getMyNotifications()
-        const fallback = await getMyNotifications();
-        if (fallback?.notifications) {
-          setNotifications(fallback.notifications);
-        }
+        setNotifications([]);
       }
     } catch (err) {
+      if (err?.name === "AbortError" || requestId !== notifRequestId.current) return;
       console.error("Notifications fetch error:", err);
       setError(err?.message || "Failed to load notifications.");
     } finally {
-      if (!silent) setLoading(false);
+      if (!controller.signal.aborted && requestId === notifRequestId.current) {
+        setLoading(false);
+      }
     }
   }, [selectedHotel]);
 
   useEffect(() => {
     fetchNotifications();
+    return () => {
+      notifAbortRef.current?.abort();
+    };
   }, [fetchNotifications]);
-
-  useRealtimeSync({
-    tables: ["notifications", "parking_sessions"],
-    onUpdate: () => fetchNotifications(true),
-    interval: 5000,
-  });
 
   const getNotificationIcon = (notif) => {
     const msg = String(notif?.message || "").toLowerCase();
@@ -129,9 +178,9 @@ export default function AdminNotifications() {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%" }}>
+    <div className="admin-notifications-page" style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%" }}>
       {/* Header */}
-      <div style={{
+      <div className="admin-notifications-header" style={{
         background: "#ffffff",
         padding: "22px 28px",
         borderRadius: "16px",
@@ -143,16 +192,18 @@ export default function AdminNotifications() {
         gap: "16px",
         boxShadow: "0 4px 18px rgba(139, 18, 48, 0.04)"
       }}>
-        <div>
-          <h1 style={{ fontSize: "22px", fontWeight: "700", color: "#1f2937", margin: "0" }}>
-            Operational Notifications & Alerts
-          </h1>
+        <div className="admin-notifications-title-section">
+          <span className="admin-notifications-title-accent" aria-hidden="true" />
+          <div>
+            <h1 className="admin-page-title">Notifications</h1>
+          </div>
         </div>
 
-        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+        <div className="admin-notifications-actions" style={{ display: "flex", gap: "10px", alignItems: "center" }}>
           <button
             type="button"
-            onClick={() => fetchNotifications(false)}
+            className="admin-notifications-refresh"
+            onClick={() => fetchNotifications()}
             disabled={loading}
             style={{
               display: "flex",
@@ -176,7 +227,7 @@ export default function AdminNotifications() {
 
       {/* Dedicated Hotel Branch Filter Row */}
       {hotels.length > 0 && (
-        <div style={{ background: "#ffffff", padding: "14px 20px", borderRadius: "14px", border: "1px solid #f1e4e6", marginBottom: "16px" }}>
+        <div className="admin-notifications-branch-filter" style={{ background: "#ffffff", padding: "14px 20px", borderRadius: "14px", border: "1px solid #f1e4e6", marginBottom: "16px" }}>
           <BranchSelector
             hotels={hotels}
             selectedHotel={selectedHotel}
@@ -189,31 +240,49 @@ export default function AdminNotifications() {
       )}
 
       {/* Toolbar filters */}
-      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
+      <div className="admin-notifications-toolbar" style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
         <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
           {/* Type Filter */}
-          <select
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            style={{
-              padding: "9px 14px",
-              borderRadius: "10px",
-              border: "1px solid #d1d5db",
-              fontSize: "13px",
-              background: "#fff",
-              outline: "none",
-            }}
-          >
-            <option value="all">All Alert Types</option>
-            <option value="parking">Check-ins & Parking</option>
-            <option value="retrieval">Retrieval & Returns</option>
-            <option value="incident">Incidents & Disputes</option>
-            <option value="key">Key Alerts</option>
-          </select>
+          <div className="admin-notifications-type-filter-wrap" ref={typeFilterRef}>
+            <button
+              type="button"
+              className="admin-notifications-type-trigger"
+              aria-label="Filter by alert type"
+              aria-haspopup="listbox"
+              aria-expanded={typeFilterOpen}
+              onClick={() => setTypeFilterOpen((open) => !open)}
+            >
+              <span>{ALERT_TYPE_OPTIONS.find((option) => option.value === typeFilter)?.label || "All Alert Types"}</span>
+              <ChevronDown size={17} className={typeFilterOpen ? "is-open" : ""} aria-hidden="true" />
+            </button>
+            {typeFilterOpen && (
+              <div className="admin-notifications-type-menu" role="listbox" aria-label="Alert types">
+                {ALERT_TYPE_OPTIONS.map((option) => {
+                  const selected = option.value === typeFilter;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      className={`admin-notifications-type-option${selected ? " is-selected" : ""}`}
+                      onClick={() => {
+                        setTypeFilter(option.value);
+                        setTypeFilterOpen(false);
+                      }}
+                    >
+                      <span>{option.label}</span>
+                      {selected && <Check size={16} aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Search */}
-        <div style={{
+        <div className="admin-notifications-search" style={{
           display: "flex",
           alignItems: "center",
           gap: "8px",
@@ -225,6 +294,7 @@ export default function AdminNotifications() {
         }}>
           <Search size={15} color="#9ca3af" />
           <input
+            className="admin-notifications-search-input"
             type="text"
             placeholder="Search notification or ticket..."
             value={search}
@@ -235,20 +305,20 @@ export default function AdminNotifications() {
       </div>
 
       {error && (
-        <div style={{ background: "#fef2f2", color: "#b91c1c", padding: "12px 16px", borderRadius: "10px", fontSize: "13px" }}>
+        <div className="admin-notifications-error" style={{ background: "#F8F9FA", color: "#b91c1c", padding: "12px 16px", borderRadius: "10px", fontSize: "13px" }}>
           {error}
         </div>
       )}
 
       {/* Notifications List */}
-      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+      <div className="admin-notifications-list" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
         {loading ? (
-          <div style={{ background: "#fff", padding: "40px", borderRadius: "14px", textAlign: "center", color: "#6b7280" }}>
+          <div className="admin-notifications-state" style={{ background: "#fff", padding: "40px", borderRadius: "14px", textAlign: "center", color: "#6b7280" }}>
             <RefreshCw size={22} className="spin" style={{ margin: "0 auto 8px auto" }} />
             <p>Loading notifications across hotel branches...</p>
           </div>
         ) : filteredNotifications.length === 0 ? (
-          <div style={{ background: "#fff", padding: "48px", borderRadius: "14px", textAlign: "center", border: "1px dashed #d1d5db" }}>
+          <div className="admin-notifications-state" style={{ background: "#fff", padding: "48px", borderRadius: "14px", textAlign: "center", border: "1px dashed #d1d5db" }}>
             <Bell size={36} color="#9ca3af" style={{ margin: "0 auto 12px auto" }} />
             <h3 style={{ margin: "0 0 6px 0", color: "#374151" }}>No Notifications Found</h3>
             <p style={{ color: "#6b7280", margin: 0, fontSize: "13.5px" }}>
@@ -262,6 +332,7 @@ export default function AdminNotifications() {
             return (
               <div
                 key={notif.id || idx}
+                className={`admin-notification-card${isIncident ? " is-incident" : ""}`}
                 style={{
                   background: "#ffffff",
                   borderRadius: "14px",
@@ -274,11 +345,11 @@ export default function AdminNotifications() {
                   transition: "all 0.15s ease",
                 }}
               >
-                <div style={{
+                <div className="admin-notification-icon" style={{
                   width: "40px",
                   height: "40px",
                   borderRadius: "10px",
-                  background: isIncident ? "#fee2e2" : "#f7f2fb",
+                  background: "#F8F9FA",
                   color: isIncident ? "#dc2626" : "#42235e",
                   display: "flex",
                   alignItems: "center",
@@ -288,15 +359,15 @@ export default function AdminNotifications() {
                   <Icon size={20} />
                 </div>
 
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <div className="admin-notification-content" style={{ flex: 1 }}>
+                  <div className="admin-notification-meta" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                    <div className="admin-notification-context" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                       <span style={{
                         padding: "3px 8px",
                         borderRadius: "6px",
                         fontSize: "11.5px",
                         fontWeight: "700",
-                        background: "#f7f2fb",
+                        background: "#F8F9FA",
                         color: "#42235e",
                         display: "flex",
                         alignItems: "center",
@@ -319,12 +390,12 @@ export default function AdminNotifications() {
                       )}
                     </div>
 
-                    <span style={{ fontSize: "12px", color: "#9ca3af" }}>
+                    <span className="admin-notification-date" style={{ fontSize: "12px", color: "#9ca3af" }}>
                       {formatDate(notif.created_at)}
                     </span>
                   </div>
 
-                  <p style={{ margin: "6px 0 0 0", fontSize: "13.5px", color: "#374151", lineHeight: 1.5 }}>
+                  <p className="admin-notification-message" style={{ margin: "6px 0 0 0", fontSize: "13.5px", color: "#374151", lineHeight: 1.5 }}>
                     {notif.message}
                   </p>
                 </div>

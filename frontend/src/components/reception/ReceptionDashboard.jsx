@@ -17,6 +17,7 @@ import {
   User,
   Phone,
   Mail,
+  ChevronDown,
 } from "lucide-react";
 
 import DashboardLayout from "../layout/DashboardLayout";
@@ -367,7 +368,7 @@ const CombinedRegisterModal = ({ onClose, onSuccess }) => {
                 }}
                 disabled={loading}
               >
-                ← Back
+                Back
               </button>
               <button
                 type="submit"
@@ -379,7 +380,7 @@ const CombinedRegisterModal = ({ onClose, onSuccess }) => {
                   borderColor: "#42235e",
                 }}
               >
-                {loading ? "Registering..." : "Complete Registration ✓"}
+                {loading ? "Registering..." : "Complete Registration"}
               </button>
             </div>
           </form>
@@ -639,6 +640,32 @@ const ProfileView = ({ onLogout }) => {
 const SessionsView = ({ sessions, loading, onRefresh, onRequestRetrieval, onViewSession, actionLoading }) => {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [statusOpen, setStatusOpen] = useState(false);
+  const statusDropdownRef = React.useRef(null);
+  const statusOptions = [
+    ["all", "All Statuses"],
+    ["checked_in", "Checked In"],
+    ["parked", "Parked"],
+    ["retrieval_requested", "Awaiting Retrieval"],
+    ["retrieving", "Retrieving"],
+    ["ready_for_pickup", "Ready for Pickup"],
+  ];
+
+  useEffect(() => {
+    if (!statusOpen) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!statusDropdownRef.current?.contains(event.target)) setStatusOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setStatusOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [statusOpen]);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
@@ -660,13 +687,13 @@ const SessionsView = ({ sessions, loading, onRefresh, onRequestRetrieval, onView
   };
 
   return (
-    <div className="reception-view-wrapper">
+    <div className="reception-view-wrapper reception-sessions-view">
       <div className="reception-view-header">
         <div>
           <span className="reception-eyebrow">OPERATIONS</span>
           <h2>Active Sessions</h2>
         </div>
-        <button className="reception-action-btn primary" onClick={onRefresh} disabled={loading}>
+        <button className="reception-action-btn primary reception-sessions-refresh" onClick={onRefresh} disabled={loading}>
           <RefreshCw size={14} className={loading ? "refresh-spinning" : ""} />
           <span>{loading ? "Refreshing..." : "Refresh"}</span>
         </button>
@@ -681,18 +708,37 @@ const SessionsView = ({ sessions, loading, onRefresh, onRequestRetrieval, onView
             placeholder="Search by ticket, plate, customer name or phone..."
           />
         </div>
-        <select
-          className="reception-filter-select"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-        >
-          <option value="all">All Statuses</option>
-          <option value="checked_in">Checked In</option>
-          <option value="parked">Parked</option>
-          <option value="retrieval_requested">Awaiting Retrieval</option>
-          <option value="retrieving">Retrieving</option>
-          <option value="ready_for_pickup">Ready for Pickup</option>
-        </select>
+        <div className="reception-status-dropdown" ref={statusDropdownRef}>
+          <button
+            type="button"
+            className="reception-status-trigger"
+            aria-haspopup="listbox"
+            aria-expanded={statusOpen}
+            onClick={() => setStatusOpen((open) => !open)}
+          >
+            <span>{statusOptions.find(([value]) => value === statusFilter)?.[1]}</span>
+            <ChevronDown size={16} className={statusOpen ? "is-open" : ""} />
+          </button>
+          {statusOpen && (
+            <div className="reception-status-menu" role="listbox" aria-label="Filter sessions by status">
+              {statusOptions.map(([value, label]) => (
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={statusFilter === value}
+                  className={`reception-status-option${statusFilter === value ? " is-selected" : ""}`}
+                  key={value}
+                  onClick={() => {
+                    setStatusFilter(value);
+                    setStatusOpen(false);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="reception-table-card">
@@ -768,7 +814,7 @@ const SessionsView = ({ sessions, loading, onRefresh, onRequestRetrieval, onView
                     <td style={{ fontSize: "12px" }}>
                       {s.valet?.name || "—"}
                     </td>
-                    <td>
+                    <td className="reception-session-actions">
                       <button className="reception-view-all-btn" onClick={() => onViewSession(s)}>View</button>
                       {s.status === "parked" && (
                         <button
@@ -805,6 +851,10 @@ const SessionsView = ({ sessions, loading, onRefresh, onRequestRetrieval, onView
 const ReceptionDashboard = ({
   embedded = false,
   embeddedTab = "dashboard",
+  embeddedSessionId = null,
+  onEmbeddedSessionsOpen,
+  onEmbeddedSessionOpen,
+  onEmbeddedSessionClose,
 }) => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("dashboard");
@@ -827,6 +877,14 @@ const ReceptionDashboard = ({
       setActiveTab(embeddedTab);
     }
   }, [embedded, embeddedTab]);
+
+  const handleTabChange = (tab) => {
+    if (embedded && tab === "sessions" && onEmbeddedSessionsOpen) {
+      onEmbeddedSessionsOpen();
+      return;
+    }
+    setActiveTab(tab);
+  };
 
   const handleLogout = () => {
     localStorage.removeItem("access_token");
@@ -860,6 +918,16 @@ const ReceptionDashboard = ({
     fetchSessions();
     getReceptionNotifications().then((response) => setNotifications(response?.notifications || [])).catch(() => setNotifications([]));
   }, [fetchSessions]);
+
+  useEffect(() => {
+    if (!embedded) return;
+    if (!embeddedSessionId) {
+      setSelectedSession(null);
+      return;
+    }
+    const session = sessions.find((item) => String(item.id) === String(embeddedSessionId));
+    if (session) setSelectedSession(session);
+  }, [embedded, embeddedSessionId, sessions]);
 
   useRealtimeSync({
     tables: ["parking_sessions", "parking_slots", "notifications", "keys"],
@@ -950,11 +1018,10 @@ const ReceptionDashboard = ({
       {/* Header */}
       <div className="reception-view-header">
         <div>
-          <span className="reception-eyebrow">RECEPTION DESK</span>
           <h2>Operations Center</h2>
         </div>
         <button
-          className="reception-action-btn primary"
+          className="reception-action-btn primary reception-header-refresh"
           onClick={fetchSessions}
           disabled={loading}
         >
@@ -985,7 +1052,7 @@ const ReceptionDashboard = ({
           </div>
         </button>
 
-        <button className="quick-action-card" onClick={() => setActiveTab("sessions")}>
+        <button className="quick-action-card" onClick={() => handleTabChange("sessions")}>
           <div className="quick-action-icon" style={{ background: "#fffbeb", color: "#b45309" }}>
             <ArrowRight size={20} />
           </div>
@@ -1031,10 +1098,10 @@ const ReceptionDashboard = ({
 
       {/* Recent Sessions Preview */}
       <div className="reception-recent-header">
-        <h3>Recent Sessions</h3>
+        <h3>Recent sessions</h3>
         <button
-          className="reception-view-all-btn"
-          onClick={() => setActiveTab("sessions")}
+          className="reception-view-all-btn reception-dashboard-view-all"
+          onClick={() => handleTabChange("sessions")}
         >
           View All →
         </button>
@@ -1079,8 +1146,8 @@ const ReceptionDashboard = ({
       </div>
 
       <div className="reception-operations-grid">
-        <div className="reception-operation-card"><div className="reception-recent-header"><h3>Retrieval Queue</h3><span className="reception-count-badge">{sessions.filter((s) => s.status === "retrieval_requested").length}</span></div>{sessions.filter((s) => s.status === "retrieval_requested").length === 0 ? <p className="reception-operation-empty">No retrieval requests waiting.</p> : sessions.filter((s) => s.status === "retrieval_requested").map((s) => <div className="reception-operation-row" key={s.id}><span><strong>{s.ticket_code || "Unavailable"}</strong><small>{s.vehicle?.license_plate || "Unavailable"} · {s.vehicle?.customer?.name || "Unavailable"}</small></span><span className="reception-status-tag status-retrieval">Awaiting Retrieval</span></div>)}</div>
-        <div className="reception-operation-card"><div className="reception-recent-header"><h3>Ready for Pickup</h3><span className="reception-count-badge">{stats.readyForPickup}</span></div>{sessions.filter((s) => s.status === "ready_for_pickup").length === 0 ? <p className="reception-operation-empty">No vehicles are ready for pickup.</p> : sessions.filter((s) => s.status === "ready_for_pickup").map((s) => <div className="reception-operation-row" key={s.id}><span><strong>{s.vehicle?.customer?.name || "Unavailable"}</strong><small>{s.vehicle?.license_plate || "Unavailable"} · {s.ticket_code || "Unavailable"}</small></span><button className="reception-action-btn small primary" onClick={() => setTicketModalOpen(true)}>Verify</button></div>)}</div>
+        <div className="reception-operation-card"><div className="reception-recent-header"><h3>Retrieval queue</h3><span className="reception-count-badge">{sessions.filter((s) => s.status === "retrieval_requested").length}</span></div>{sessions.filter((s) => s.status === "retrieval_requested").length === 0 ? <p className="reception-operation-empty">No retrieval requests waiting.</p> : sessions.filter((s) => s.status === "retrieval_requested").map((s) => <div className="reception-operation-row" key={s.id}><span><strong>{s.ticket_code || "Unavailable"}</strong><small>{s.vehicle?.license_plate || "Unavailable"} · {s.vehicle?.customer?.name || "Unavailable"}</small></span><span className="reception-status-tag status-retrieval">Awaiting Retrieval</span></div>)}</div>
+        <div className="reception-operation-card"><div className="reception-recent-header"><h3>Ready for pickup</h3><span className="reception-count-badge">{stats.readyForPickup}</span></div>{sessions.filter((s) => s.status === "ready_for_pickup").length === 0 ? <p className="reception-operation-empty">No vehicles are ready for pickup.</p> : sessions.filter((s) => s.status === "ready_for_pickup").map((s) => <div className="reception-operation-row" key={s.id}><span><strong>{s.vehicle?.customer?.name || "Unavailable"}</strong><small>{s.vehicle?.license_plate || "Unavailable"} · {s.ticket_code || "Unavailable"}</small></span><button className="reception-action-btn small primary" onClick={() => setTicketModalOpen(true)}>Verify</button></div>)}</div>
       </div>
 
       {notifications.length > 0 && <div className="reception-notification-strip"><Bell size={15} /> {notifications[0].message}</div>}
@@ -1096,7 +1163,7 @@ const ReceptionDashboard = ({
           loading={loading}
           onRefresh={fetchSessions}
           onRequestRetrieval={handleRequestRetrieval}
-          onViewSession={setSelectedSession}
+          onViewSession={embedded ? onEmbeddedSessionOpen : setSelectedSession}
           actionLoading={actionLoading}
         />
       );
@@ -1169,7 +1236,13 @@ const ReceptionDashboard = ({
         />
       )}
       {ticketModalOpen && <ReceptionTicketModal onClose={() => setTicketModalOpen(false)} onComplete={fetchSessions} />}
-      {selectedSession && <ReceptionSessionDetailsModal session={selectedSession} onClose={() => setSelectedSession(null)} />}
+      {selectedSession && <ReceptionSessionDetailsModal
+        session={selectedSession}
+        onClose={() => {
+          if (embedded) onEmbeddedSessionClose?.();
+          else setSelectedSession(null);
+        }}
+      />}
     </div>
   );
 };

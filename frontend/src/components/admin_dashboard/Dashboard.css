@@ -4,9 +4,9 @@
    ============================================================ */
 
 :root {
-  --dashboard-bg: #fbf8f9;
-  --dashboard-card: #ffffff;
-  --dashboard-surface: #fefdfa;
+  --dashboard-bg: #F8F9FA;
+  --dashboard-card: #FFFFFF;
+  --dashboard-surface: #F1EEE5;
 
   --dashboard-text: #280f15;
   --dashboard-muted: #78676b;
@@ -15,8 +15,8 @@
   --dashboard-purple: #42235e;
   --dashboard-purple-dark: #341a4a;
 
-  --dashboard-border: rgba(139, 18, 48, 0.12);
-  --dashboard-border-soft: rgba(139, 18, 48, 0.08);
+  --dashboard-border: #E5E1D7;
+  --dashboard-border-soft: #EAE7DF;
 
   --dashboard-shadow:
     0 10px 30px -5px rgba(139, 18, 48, 0.08);
@@ -39,6 +39,18 @@
   padding: 12px 6px 24px;
 
   box-sizing: border-box;
+}
+
+.dashboard-content--parking-layout {
+  padding-left: 30px;
+}
+
+.dashboard-content.dashboard-content--home {
+  padding-top: 0;
+}
+
+.dashboard-content--home .lux-welcome-banner {
+  padding: 60px var(--lux-content-gutter) 88px;
 }
 
 
@@ -507,7 +519,7 @@
 
   border: 1px solid var(--dashboard-border);
 
-  background: #f3e8f9;
+  background: #f7f3ec;
   color: var(--dashboard-purple);
 }
 
@@ -654,7 +666,7 @@
 
 
 .metric-icon.blue {
-  background: #f3e8f9;
+  background: #f7f3ec;
   color: #42235e;
 }
 
@@ -737,7 +749,7 @@
 
   border-radius: 50%;
 
-  background: #f3e8f9;
+  background: #f7f3ec;
   color: var(--dashboard-purple);
 
   font-weight: 800;
@@ -866,7 +878,7 @@
 
 
 .staff-icon {
-  background: #f3e8f9;
+  background: #f7f3ec;
   color: #42235e;
 }
 
@@ -975,6 +987,10 @@
     padding: 24px 22px 36px;
   }
 
+  .dashboard-content--parking-layout {
+    padding-left: 46px;
+  }
+
 }
 
 
@@ -987,6 +1003,10 @@
 
   .dashboard-content {
     padding: 22px 15px 32px;
+  }
+
+  .dashboard-content--parking-layout {
+    padding-left: 35px;
   }
 
 

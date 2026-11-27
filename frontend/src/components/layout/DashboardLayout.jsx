@@ -22,6 +22,7 @@ const DashboardLayout = ({
   activeTab,
   setActiveTab,
   onLogout,
+  onNavigate,
   user,
   children,
 }) => {
@@ -67,16 +68,21 @@ const DashboardLayout = ({
       navigate("/", { replace: true });
     });
 
-  const profileId = config?.profileId || "profile";
   const isDashboardHome = activeTab === "dashboard";
+  const useAdminVisualTheme =
+    config?.roleLabel === "Administrator" || config?.roleLabel === "Manager";
+  const isCustomerDashboard = config?.roleLabel === "Customer";
 
   return (
-    <div className="dash-layout">
+    <div
+      className={`dash-layout ${
+        useAdminVisualTheme ? "dash-layout--admin" : ""
+      } ${isCustomerDashboard ? "dash-layout--customer" : ""} ${activeTab === "infra" ? "dash-layout--infra" : ""}`}
+    >
       <DashboardSidebar
         config={config}
         activeTab={activeTab}
         setActiveTab={handleSetActiveTab}
-        onLogout={handleLogout}
         collapsed={collapsed && !isMobile}
         mobileOpen={mobileSidebarOpen}
       />
@@ -87,7 +93,8 @@ const DashboardLayout = ({
         <DashboardTopbar
           config={config}
           user={user}
-          onProfile={() => handleSetActiveTab(profileId)}
+          onLogout={handleLogout}
+          onNavigate={onNavigate || setActiveTab}
           onToggleSidebar={handleToggleSidebar}
           sidebarExpanded={isMobile ? mobileSidebarOpen : !collapsed}
           isMobile={isMobile}

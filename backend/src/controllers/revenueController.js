@@ -1,5 +1,6 @@
 const supabase = require("../config/supabase");
 const { getAreaScope, floorInScope } = require("../utils/areaScope");
+const { getBranchCode } = require("../services/invoiceService");
 
 const PAGE_SIZE = 1000;
 const MAX_ROWS = 20000;
@@ -166,12 +167,29 @@ const getRevenue = async (req, res) => {
       }
     });
 
+    const { data: allBuildings } = await supabase
+      .from("parking_buildings")
+      .select("id, building_name");
+
+    const branchCodeMap = new Map();
+    (allBuildings || []).forEach((b) => {
+      if (b.building_name) {
+        branchCodeMap.set(getBranchCode(b.building_name), {
+          hotel_id: b.id,
+          hotel_name: b.building_name
+        });
+      }
+    });
+
     const hotelId = req.query.hotelId || req.query.building_id;
     if (hotelId && hotelId !== "all") {
       payments = payments.filter((payment) => {
         const slot = payment.session?.parking_slot;
         const hInfo = slot ? slotHotelMap.get(slot) : null;
-        return hInfo && hInfo.hotel_id === hotelId;
+        const invBranchCode = payment.invoice_number?.match(/^INV-([A-Z0-9]+)-/)?.[1];
+        const codeInfo = invBranchCode ? branchCodeMap.get(invBranchCode) : null;
+        const hId = hInfo?.hotel_id || codeInfo?.hotel_id;
+        return hId === hotelId;
       });
     }
 
@@ -218,6 +236,11 @@ const getRevenue = async (req, res) => {
       transactions: payments.slice(0, TRANSACTION_LIMIT).map((payment) => {
         const slot = payment.session?.parking_slot;
         const hInfo = slot ? slotHotelMap.get(slot) : null;
+        const invBranchCode = payment.invoice_number?.match(/^INV-([A-Z0-9]+)-/)?.[1];
+        const codeInfo = invBranchCode ? branchCodeMap.get(invBranchCode) : null;
+        const hotel_id = hInfo?.hotel_id || codeInfo?.hotel_id || null;
+        const hotel_name = hInfo?.hotel_name || codeInfo?.hotel_name || "Unassigned";
+
         return {
           id: payment.id,
           invoice_number: payment.invoice_number || "",
@@ -228,8 +251,8 @@ const getRevenue = async (req, res) => {
           payment_method: payment.payment_method || "",
           amount: Number(payment.total_amount || 0),
           paid_at: payment.paid_at,
-          hotel_id: hInfo?.hotel_id || null,
-          hotel_name: hInfo?.hotel_name || "Unassigned"
+          hotel_id,
+          hotel_name
         };
       })
     });

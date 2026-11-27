@@ -1,6 +1,63 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import Chatbot from "./Chatbot";
+
+function RegistrationSelect({ label, value, options, onChange, variant = "" }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  const selected = options.find((option) => option.value === value);
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event) => {
+      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, []);
+
+  return (
+    <div className={`vp-register-dropdown ${variant}`} ref={rootRef}>
+      <label>{label}</label>
+      <button
+        type="button"
+        className={`vp-register-dropdown-trigger${open ? " is-open" : ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span>{selected?.label || "Select an option"}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div className="vp-register-dropdown-menu" role="listbox" aria-label={label}>
+          {options.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="option"
+              aria-selected={option.value === value}
+              className={`vp-register-dropdown-option${option.value === value ? " is-selected" : ""}`}
+              onClick={() => {
+                onChange(option.value);
+                setOpen(false);
+              }}
+            >
+              <span>{option.label}</span>
+              {option.value === value && <span className="vp-register-dropdown-check" aria-hidden="true">✓</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function LoginCard() {
   const navigate = useNavigate();
@@ -42,7 +99,15 @@ function LoginCard() {
         if (data.success && Array.isArray(data.branches)) {
           setBranches(data.branches);
           if (data.branches.length > 0) {
-            setRegForm((prev) => ({ ...prev, hotel_id: prev.hotel_id || data.branches[0].id }));
+            setRegForm((prev) => {
+              const hotelId = prev.hotel_id || data.branches[0].id;
+              const branch = data.branches.find((item) => item.id === hotelId) || data.branches[0];
+              return {
+                ...prev,
+                hotel_id: hotelId,
+                floor_id: prev.role === "valet" ? (prev.floor_id || branch.floors?.[0]?.id || "") : "",
+              };
+            });
           }
         }
       })
@@ -115,7 +180,7 @@ function LoginCard() {
     }
 
     if (regForm.role === "valet" && !regForm.floor_id) {
-      setError("Please select a parking level.");
+      setError("No parking level is available for the selected branch.");
       return;
     }
 
@@ -151,7 +216,7 @@ function LoginCard() {
         password: "",
         role: "valet",
         hotel_id: branches[0]?.id || "",
-        floor_id: "",
+        floor_id: branches[0]?.floors?.[0]?.id || "",
         position_name: "",
       });
     } catch (err) {
@@ -397,95 +462,38 @@ function LoginCard() {
 
             {/* ROLE SELECT & HOTEL BRANCH SELECT ROW */}
             <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "8px", marginBottom: "8px", width: "100%" }}>
-              <div>
-                <label style={{ display: "block", fontSize: "10px", fontWeight: "700", color: "#6b7280", textTransform: "uppercase", marginBottom: "2px" }}>
-                  Role *
-                </label>
-                <select
-                  value={regForm.role}
-                  onChange={(e) => setRegForm({ ...regForm, role: e.target.value, floor_id: "" })}
-                  style={{
-                    width: "100%",
-                    padding: "7px 10px",
-                    borderRadius: "8px",
-                    border: "1.5px solid #e5e7eb",
-                    fontSize: "12px",
-                    fontWeight: "600",
-                    color: "#374151",
-                    background: "#ffffff",
-                    outline: "none"
-                  }}
-                >
-                  <option value="valet">Valet Staff</option>
-                  <option value="manager">Branch Manager</option>
-                </select>
-              </div>
+              <RegistrationSelect
+                label="Role *"
+                value={regForm.role}
+                options={[
+                  { value: "valet", label: "Valet Staff" },
+                  { value: "manager", label: "Branch Manager" },
+                ]}
+                onChange={(role) => setRegForm({
+                  ...regForm,
+                  role,
+                  floor_id: role === "valet" ? selectedBranch?.floors?.[0]?.id || "" : "",
+                })}
+              />
 
-              <div>
-                <label style={{ display: "block", fontSize: "10px", fontWeight: "700", color: "#6b7280", textTransform: "uppercase", marginBottom: "2px" }}>
-                  Hotel Branch *
-                </label>
-                <select
-                  value={regForm.hotel_id}
-                  onChange={(e) => setRegForm({ ...regForm, hotel_id: e.target.value, floor_id: "" })}
-                  required
-                  style={{
-                    width: "100%",
-                    padding: "7px 10px",
-                    borderRadius: "8px",
-                    border: "1.5px solid #bc9b6a",
-                    fontSize: "12px",
-                    fontWeight: "700",
-                    color: "#42235e",
-                    background: "#fffdfa",
-                    outline: "none"
-                  }}
-                >
-                  {branches.length === 0 && (
-                    <option value="">Loading...</option>
-                  )}
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.building_name} ({b.location})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <RegistrationSelect
+                label="Hotel Branch *"
+                value={regForm.hotel_id}
+                variant="vp-register-dropdown-branch"
+                options={branches.map((branch) => ({
+                  value: branch.id,
+                  label: `${branch.building_name} (${branch.location})`,
+                }))}
+                onChange={(hotelId) => {
+                  const branch = branches.find((item) => item.id === hotelId);
+                  setRegForm({
+                    ...regForm,
+                    hotel_id: hotelId,
+                    floor_id: regForm.role === "valet" ? branch?.floors?.[0]?.id || "" : "",
+                  });
+                }}
+              />
             </div>
-
-            {regForm.role === "valet" && (
-              <div style={{ marginBottom: "8px" }}>
-                <label style={{ display: "block", fontSize: "10px", fontWeight: "700", color: "#6b7280", textTransform: "uppercase", marginBottom: "2px" }}>
-                  Parking Level *
-                </label>
-                <select
-                  value={regForm.floor_id}
-                  onChange={(e) => setRegForm({ ...regForm, floor_id: e.target.value })}
-                  required
-                  disabled={!selectedBranch?.floors?.length}
-                  style={{
-                    width: "100%",
-                    padding: "7px 10px",
-                    borderRadius: "8px",
-                    border: "1.5px solid #bc9b6a",
-                    fontSize: "12px",
-                    fontWeight: "700",
-                    color: "#42235e",
-                    background: "#fffdfa",
-                    outline: "none"
-                  }}
-                >
-                  <option value="">
-                    {selectedBranch?.floors?.length ? "Select a parking level" : "No parking levels available"}
-                  </option>
-                  {(selectedBranch?.floors || []).map((floor) => (
-                    <option key={floor.id} value={floor.id}>
-                      {floor.floor_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
 
             <div style={{ fontSize: "11px", color: "#6b7280", marginBottom: "12px", lineHeight: 1.3 }}>
               🛡️ <em>Request will be sent to the Admin and Branch Manager. You can log in once approved.</em>

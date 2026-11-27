@@ -58,6 +58,22 @@ const createStaffAssignment = async (req, res) => {
       });
     }
 
+    if (user.role === "valet" || user.role === "valet_attendant") {
+      const { data: existingActive } = await supabase
+        .from("staff_assignments")
+        .select("id, user_id")
+        .eq("floor_id", floor_id)
+        .eq("is_active", true);
+
+      const conflict = (existingActive || []).find((a) => a.user_id !== user_id);
+      if (conflict) {
+        return res.status(409).json({
+          success: false,
+          message: "This floor is already assigned to another active Valet staff member."
+        });
+      }
+    }
+
     if (system_id) {
       const { data: system, error: systemError } = await supabase
         .from("parking_systems")

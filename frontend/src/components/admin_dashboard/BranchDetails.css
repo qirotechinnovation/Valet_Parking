@@ -1,0 +1,886 @@
+/* Branch Details Luxury Theme - Purple, Gold & White */
+
+.branch-details-page {
+  padding: 8px 24px 36px;
+  max-width: 1040px;
+  margin: 0 auto;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  color: #1e1528;
+}
+
+/* Header & Back Button */
+.branch-details-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.branch-details-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: #ffffff;
+  color: #42235e;
+  border: 1px solid #ebdcf3;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(66, 35, 94, 0.05);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.branch-details-back-btn:hover {
+  background: #f7f2fb;
+  color: #32164d;
+  border-color: #c5a15a;
+  transform: translateX(-3px);
+  box-shadow: 0 4px 14px rgba(66, 35, 94, 0.1);
+}
+
+.branch-details-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  background: #ffffff;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.branch-details-refresh-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+.branch-details-refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.spin {
+  animation: branch-spin 1s linear infinite;
+}
+
+@keyframes branch-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Alerts, Loading & Empty states */
+.branch-details-alert.error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: #fff5f5;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  font-size: 13px;
+  margin-bottom: 18px;
+}
+
+.branch-details-loading,
+.branch-details-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  background: #ffffff;
+  border: 1px solid #ebdcf3;
+  border-radius: 16px;
+  color: #64748b;
+  text-align: center;
+  box-shadow: 0 4px 20px rgba(66, 35, 94, 0.03);
+}
+
+.branch-details-loading svg {
+  color: #c5a15a;
+  margin-bottom: 12px;
+}
+
+.branch-details-empty svg {
+  color: #94a3b8;
+  margin-bottom: 10px;
+}
+
+.branch-details-empty h3 {
+  margin: 0 0 6px 0;
+  font-size: 17px;
+  color: #1e1528;
+}
+
+.branch-details-empty p {
+  margin: 0 0 16px 0;
+  font-size: 13.5px;
+}
+
+/* Sections common */
+.branch-details-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.branch-section {
+  background: #ffffff;
+  border: 1px solid #ede7f8;
+  border-radius: 16px;
+  padding: 18px 22px;
+  box-shadow: 0 4px 18px rgba(66, 35, 94, 0.03);
+}
+
+.branch-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.branch-section-heading .heading-accent {
+  width: 3.5px;
+  height: 18px;
+  background: linear-gradient(180deg, #c5a15a 0%, #a8833c 100%);
+  border-radius: 2px;
+}
+
+.branch-section-heading h3 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+  color: #32164d;
+  letter-spacing: -0.01em;
+}
+
+.heading-badge {
+  padding: 2px 8px;
+  background: #f7f2fb;
+  color: #42235e;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Gold divider */
+.branch-gold-divider {
+  height: 1px;
+  background: linear-gradient(90deg, #c5a15a 0%, #ebdcf3 60%, rgba(255, 255, 255, 0) 100%);
+  margin: 14px 0;
+}
+
+/* SECTION A: Branch Overview Card */
+.branch-overview-card {
+  position: relative;
+  overflow: hidden;
+  border-top: 3.5px solid #c5a15a;
+}
+
+.branch-overview-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.branch-overview-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #42235e 0%, #2b1141 100%);
+  color: #c5a15a;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 18px rgba(66, 35, 94, 0.2);
+  flex-shrink: 0;
+}
+
+.branch-overview-title-block h2 {
+  margin: 2px 0 4px 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: #32164d;
+  letter-spacing: -0.02em;
+}
+
+.branch-tag-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.branch-eyebrow {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #c5a15a;
+  text-transform: uppercase;
+}
+
+.branch-id-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.branch-id-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  color: #475569;
+}
+
+/* Status badge */
+.branch-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.branch-status-badge.small {
+  padding: 2px 7px;
+  font-size: 10.5px;
+}
+
+.branch-status-badge .status-dot {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+}
+
+.branch-status-badge.active {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.branch-status-badge.active .status-dot {
+  background: #10b981;
+}
+
+.branch-status-badge.inactive {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.branch-status-badge.inactive .status-dot {
+  background: #ef4444;
+}
+
+/* Overview 4-grid */
+.branch-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.branch-overview-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #faf8fd;
+  border: 1px solid #ebdcf3;
+  border-radius: 12px;
+}
+
+.branch-overview-item .item-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #42235e;
+  border: 1px solid #ebdcf3;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.branch-overview-item .item-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.branch-overview-item .item-copy label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #766b7f;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.branch-overview-item .item-copy strong {
+  font-size: 13px;
+  color: #2b1141;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.branch-overview-item .item-copy span {
+  font-size: 12px;
+  color: #475569;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.branch-address-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  background: #fdfbf7;
+  border: 1px solid #f3e6cd;
+  border-radius: 10px;
+  color: #78350f;
+  font-size: 12.5px;
+}
+
+.branch-address-banner svg {
+  color: #c5a15a;
+  flex-shrink: 0;
+}
+
+.branch-address-banner strong {
+  color: #92400e;
+  margin-right: 4px;
+}
+
+/* SECTION B: Summary 5-card row */
+.branch-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.branch-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #ffffff;
+  border: 1px solid #ede7f8;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(66, 35, 94, 0.02);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.branch-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(66, 35, 94, 0.07);
+  border-color: #ebdcf3;
+}
+
+.stat-icon-wrap {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.stat-icon-wrap.levels { background: #f3e8ff; color: #7e22ce; }
+.stat-icon-wrap.total-slots { background: #e0f2fe; color: #0284c7; }
+.stat-icon-wrap.available { background: #ecfdf5; color: #059669; }
+.stat-icon-wrap.occupied { background: #fff7ed; color: #ea580c; }
+.stat-icon-wrap.staff { background: #fdf4ff; color: #c026d3; }
+
+.stat-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.stat-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.2;
+}
+
+.stat-value {
+  font-size: 18px;
+  font-weight: 800;
+  color: #1e1528;
+  line-height: 1.2;
+}
+
+.stat-value.available { color: #059669; }
+.stat-value.occupied { color: #ea580c; }
+
+/* OCCUPIED SLOTS SUB-SECTION */
+.branch-occupied-section {
+  padding-top: 14px;
+  border-top: 1px dashed #ede7f8;
+}
+
+.branch-occupied-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.branch-occupied-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.branch-occupied-title svg {
+  color: #ea580c;
+}
+
+.branch-occupied-title h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #32164d;
+}
+
+.occupied-count-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #ffedd5;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.branch-view-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  color: #42235e;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: all 0.15s ease;
+}
+
+.branch-view-all-btn:hover {
+  background: #f7f2fb;
+  color: #c5a15a;
+}
+
+.branch-view-all-btn svg {
+  transition: transform 0.2s ease;
+}
+
+.branch-view-all-btn svg.rotate-90 {
+  transform: rotate(90deg);
+}
+
+.branch-no-occupied-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #fbfdfc;
+  border: 1px solid #e6f4ea;
+  border-radius: 10px;
+  color: #047857;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.branch-no-occupied-box svg {
+  color: #10b981;
+  flex-shrink: 0;
+}
+
+.branch-occupied-cards-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.branch-occupied-card {
+  background: #ffffff;
+  border: 1px solid #fed7aa;
+  border-left: 3px solid #f97316;
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: 0 2px 8px rgba(234, 88, 12, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.branch-occupied-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 14px rgba(234, 88, 12, 0.12);
+}
+
+.occupied-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.occupied-slot-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 800;
+  font-size: 13px;
+  color: #9a3412;
+  background: #fff7ed;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid #ffedd5;
+}
+
+.occupied-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  background: #fff1f2;
+  color: #be123c;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.status-dot-pulse {
+  width: 5px;
+  height: 5px;
+  background: #e11d48;
+  border-radius: 50%;
+  animation: pulse-dot 1.5s infinite;
+}
+
+@keyframes pulse-dot {
+  0% { transform: scale(0.95); opacity: 0.8; }
+  50% { transform: scale(1.3); opacity: 1; }
+  100% { transform: scale(0.95); opacity: 0.8; }
+}
+
+.occupied-vehicle-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #1e1528;
+}
+
+.occupied-vehicle-row svg {
+  color: #c5a15a;
+  flex-shrink: 0;
+}
+
+.occupied-vehicle-no {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.occupied-driver-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #64748b;
+  font-size: 11.5px;
+}
+
+.occupied-driver-row svg {
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.occupied-driver-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.occupied-floor-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: #766b7f;
+  background: #fbf9fd;
+  padding: 2px 6px;
+  border-radius: 4px;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+/* SECTIONS C & D: Tables */
+.branch-table-container {
+  overflow-x: auto;
+  border: 1px solid #ede7f8;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.branch-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12.5px;
+}
+
+.branch-data-table thead {
+  background: #fbf9fd;
+  border-bottom: 1px solid #ede7f8;
+}
+
+.branch-data-table th {
+  padding: 10px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #42235e;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.branch-data-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid #f1edf7;
+  color: #2b1141;
+  vertical-align: middle;
+}
+
+.branch-data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.branch-data-table tbody tr:hover {
+  background: #faf8fd;
+}
+
+.table-empty-cell {
+  text-align: center;
+  color: #94a3b8;
+  padding: 24px 14px !important;
+  font-size: 13px;
+}
+
+.level-name-cell,
+.staff-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.level-name-cell svg {
+  color: #c5a15a;
+}
+
+.floor-number-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  background: #f1f5f9;
+  color: #475569;
+  border-radius: 5px;
+  font-weight: 700;
+  font-size: 11.5px;
+}
+
+.slot-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-weight: 700;
+  font-size: 11.5px;
+}
+
+.slot-badge.available {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.slot-badge.occupied {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.staff-avatar-circle {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #42235e 0%, #2b1141 100%);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.staff-role-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  background: #f7f2fb;
+  color: #42235e;
+  border: 1px solid #ebdcf3;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.staff-email-text {
+  color: #475569;
+  font-size: 12px;
+}
+
+.staff-phone-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: #334155;
+  font-size: 12px;
+}
+
+/* SECTION E: Contact Information */
+.branch-contact-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.contact-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  background: #faf8fd;
+  border: 1px solid #ebdcf3;
+  border-radius: 12px;
+}
+
+.contact-item .contact-icon,
+.contact-full-address-row .contact-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #c5a15a;
+  border: 1px solid #ebdcf3;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.contact-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.contact-copy label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #766b7f;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.contact-copy strong {
+  font-size: 13px;
+  color: #1e1528;
+  word-break: break-all;
+}
+
+.contact-sub {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.contact-full-address-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #ede7f8;
+  border-radius: 12px;
+}
+
+.contact-full-address-row p {
+  margin: 2px 0 0 0;
+  font-size: 13px;
+  color: #334155;
+  line-height: 1.4;
+}
+
+/* Responsiveness */
+@media (max-width: 1024px) {
+  .branch-overview-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .branch-summary-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .branch-contact-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .branch-details-page {
+    padding: 4px 10px 24px;
+  }
+  .branch-overview-grid {
+    grid-template-columns: 1fr;
+  }
+  .branch-summary-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .branch-contact-grid {
+    grid-template-columns: 1fr;
+  }
+  .branch-overview-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .branch-occupied-cards-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .branch-summary-grid {
+    grid-template-columns: 1fr;
+  }
+  .branch-occupied-cards-row {
+    grid-template-columns: 1fr;
+  }
+}

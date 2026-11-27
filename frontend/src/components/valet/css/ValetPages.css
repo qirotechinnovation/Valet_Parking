@@ -863,3 +863,128 @@
   }
 }
 
+/* Valet module page titles follow the Admin Dashboard heading system. */
+.dash-main--valet:not(.dash-main--dashboard) .my-vehicles-header,
+.dash-main--valet:not(.dash-main--dashboard) .retrieval-header,
+.dash-main--valet:not(.dash-main--dashboard) .completed-header,
+.dash-main--valet:not(.dash-main--dashboard) .reception-view-header {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 15px;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .my-vehicles-header > div:first-of-type,
+.dash-main--valet:not(.dash-main--dashboard) .retrieval-header > div:first-of-type,
+.dash-main--valet:not(.dash-main--dashboard) .completed-header > div:first-of-type,
+.dash-main--valet:not(.dash-main--dashboard) .reception-view-header > div:first-of-type {
+  margin-right: auto;
+  text-align: left;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .my-vehicles-header > .page-refresh-btn,
+.dash-main--valet:not(.dash-main--dashboard) .retrieval-header > .page-refresh-btn,
+.dash-main--valet:not(.dash-main--dashboard) .completed-header > div:last-child,
+.dash-main--valet:not(.dash-main--dashboard) .reception-view-header > div:last-child,
+.dash-main--valet:not(.dash-main--dashboard) .incident-header-actions {
+  margin-left: auto;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .my-vehicles-header::before,
+.dash-main--valet:not(.dash-main--dashboard) .retrieval-header::before,
+.dash-main--valet:not(.dash-main--dashboard) .completed-header::before,
+.dash-main--valet:not(.dash-main--dashboard) .reception-view-header::before {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 62px;
+  min-height: 62px;
+  flex: 0 0 6px;
+  border-radius: 99px;
+  background: #bc9b6a;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .my-vehicles-header h1,
+.dash-main--valet:not(.dash-main--dashboard) .retrieval-header h1,
+.dash-main--valet:not(.dash-main--dashboard) .completed-header h1,
+.dash-main--valet:not(.dash-main--dashboard) .incident-header .admin-page-title,
+.dash-main--valet:not(.dash-main--dashboard) .reception-view-header h2,
+.dash-main--valet:not(.dash-main--dashboard) .facility-header-brand h1,
+.dash-main--valet:not(.dash-main--dashboard) .profile-header h1 {
+  margin: 0;
+  color: #42235e;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: clamp(22px, 2vw, 29px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .profile-header {
+  display: grid;
+  grid-template-columns: 6px minmax(0, 1fr);
+  grid-template-rows: 62px;
+  align-items: center;
+  column-gap: 15px;
+  text-align: left;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .profile-header::before {
+  content: "";
+  grid-column: 1;
+  grid-row: 1;
+  width: 6px;
+  height: 62px;
+  border-radius: 99px;
+  background: #bc9b6a;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .profile-header .page-eyebrow {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .profile-header h1 {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .facility-dashboard-header {
+  justify-content: flex-start;
+  gap: 15px;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .facility-header-brand {
+  margin-right: auto;
+  text-align: left;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .incident-title-section {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .facility-heading-accent,
+.dash-main--valet:not(.dash-main--dashboard) .incident-title-accent {
+  width: 6px;
+  min-width: 6px;
+  height: 62px;
+  min-height: 62px;
+  flex-basis: 6px;
+  border-radius: 99px;
+  background: #bc9b6a;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-view-header > div:first-of-type {
+  min-width: 0;
+}
+
+@media (max-width: 650px) {
+  .dash-main--valet:not(.dash-main--dashboard) .my-vehicles-header,
+  .dash-main--valet:not(.dash-main--dashboard) .retrieval-header,
+  .dash-main--valet:not(.dash-main--dashboard) .completed-header {
+    align-items: center;
+    flex-direction: row;
+  }
+}
+

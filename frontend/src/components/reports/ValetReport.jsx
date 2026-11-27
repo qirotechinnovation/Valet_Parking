@@ -7,8 +7,7 @@ import {
   RefreshCw,
   RotateCcw,
   ChevronDown,
-  Search,
-  SlidersHorizontal,
+  Check,
 } from "lucide-react";
 
 import {
@@ -28,16 +27,6 @@ const STATUS_OPTIONS = [
   { value: "returned_completed", label: "Returned" },
 ];
 
-const PRESETS = [
-  { id: "today", label: "Today" },
-  { id: "yesterday", label: "Yesterday" },
-  { id: "last7", label: "Last 7 days" },
-  { id: "last30", label: "Last 30 days" },
-  { id: "month", label: "This month" },
-  { id: "all", label: "All time" },
-  { id: "custom", label: "Custom" },
-];
-
 const PAGE_SIZE = 25;
 
 const toInputDate = (date) => {
@@ -47,32 +36,11 @@ const toInputDate = (date) => {
   return `${y}-${m}-${d}`;
 };
 
-const presetRange = (preset) => {
+const last7DaysRange = () => {
   const today = new Date();
   const start = new Date(today);
-
-  switch (preset) {
-    case "today":
-      return { from: toInputDate(today), to: toInputDate(today) };
-    case "yesterday":
-      start.setDate(today.getDate() - 1);
-      return { from: toInputDate(start), to: toInputDate(start) };
-    case "last7":
-      start.setDate(today.getDate() - 6);
-      return { from: toInputDate(start), to: toInputDate(today) };
-    case "last30":
-      start.setDate(today.getDate() - 29);
-      return { from: toInputDate(start), to: toInputDate(today) };
-    case "month":
-      return {
-        from: toInputDate(new Date(today.getFullYear(), today.getMonth(), 1)),
-        to: toInputDate(today),
-      };
-    case "all":
-      return { from: "", to: "" };
-    default:
-      return null;
-  }
+  start.setDate(today.getDate() - 6);
+  return { from: toInputDate(start), to: toInputDate(today) };
 };
 
 const formatMoney = (value) =>
@@ -99,6 +67,60 @@ const triggerDownload = (blob, filename) => {
   URL.revokeObjectURL(url);
 };
 
+const StyledSelect = ({ label, options, value, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    const onClick = (event) => {
+      if (ref.current && !ref.current.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, []);
+
+  const selectedOption = options.find((option) => option.value === value);
+
+  return (
+    <div className="vr-field" ref={ref}>
+      <label>{label}</label>
+      <button
+        type="button"
+        className={`vr-select-btn${open ? " is-open" : ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((isOpen) => !isOpen)}
+      >
+        <span>{selectedOption?.label || "Select an option"}</span>
+        <ChevronDown size={16} className={open ? "vr-select-chevron is-open" : "vr-select-chevron"} />
+      </button>
+      {open && (
+        <div className="vr-select-menu" role="listbox" aria-label={label}>
+          {options.map((option) => {
+            const selected = option.value === value;
+            return (
+              <button
+                key={option.value || "all"}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                className={`vr-select-option${selected ? " is-selected" : ""}`}
+                onClick={() => {
+                  onChange(option.value);
+                  setOpen(false);
+                }}
+              >
+                <span>{option.label}</span>
+                {selected && <Check size={15} aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 /* Dropdown with checkboxes. `value` = [] means "everything". */
 const MultiSelect = ({
   label,
@@ -121,12 +143,25 @@ const MultiSelect = ({
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
+  useEffect(() => {
+    if (value.length > 1) onChange([value[value.length - 1]]);
+  }, [value, onChange]);
+
   const visible = term.trim()
     ? options.filter((o) => o.label.toLowerCase().includes(term.trim().toLowerCase()))
     : options;
 
-  const toggle = (id) =>
-    onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
+  const toggle = (id) => {
+    onChange([id]);
+    setTerm("");
+    setOpen(false);
+  };
+
+  const selectAll = () => {
+    onChange([]);
+    setTerm("");
+    setOpen(false);
+  };
 
   const text =
     value.length === 0
@@ -154,7 +189,7 @@ const MultiSelect = ({
             />
           )}
           <label className="vr-check">
-            <input type="checkbox" checked={value.length === 0} onChange={() => onChange([])} />
+            <input type="checkbox" checked={value.length === 0} onChange={selectAll} />
             {allLabel}
           </label>
           <div className="vr-menu-list">
@@ -162,7 +197,7 @@ const MultiSelect = ({
               <label key={option.value} className="vr-check">
                 <input
                   type="checkbox"
-                  checked={value.includes(option.value)}
+                  checked={value[0] === option.value}
                   onChange={() => toggle(option.value)}
                 />
                 {option.label}
@@ -176,45 +211,56 @@ const MultiSelect = ({
   );
 };
 
-const ValetReport = () => {
-  const initialRange = presetRange("last7");
+const ValetReport = ({ selectedHotel = "all", refreshKey = 0 }) => {
+  const initialRange = last7DaysRange();
 
   const [valets, setValets] = useState([]);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [selectedValets, setSelectedValets] = useState([]); // [] = all valets
 
-  const [preset, setPreset] = useState("last7");
   const [dateFrom, setDateFrom] = useState(initialRange.from);
   const [dateTo, setDateTo] = useState(initialRange.to);
-  const [dateField, setDateField] = useState("checked_in_at");
+  const [dateField, setDateField] = useState("all");
   const [statuses, setStatuses] = useState([]);
   const [parkingType, setParkingType] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("");
-  const [search, setSearch] = useState("");
 
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [downloading, setDownloading] = useState("");
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
+  const reportAbortRef = useRef(null);
+  const reportRequestId = useRef(0);
 
-  // Load the valet list for the filter.
+  // Load the valet list for the selected branch.
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
 
-    getReportValets()
+    const params = selectedHotel && selectedHotel !== "all" ? { hotelId: selectedHotel } : {};
+    getReportValets(params, { signal: controller.signal })
       .then((response) => {
-        if (active && response?.success) setValets(response.valets || []);
+        if (active && response?.success) {
+          const nextValets = response.valets || [];
+          setValets(nextValets);
+          setSelectedValets((prev) =>
+            prev.filter((id) => nextValets.some((v) => v.id === id))
+          );
+        }
       })
-      .catch((err) => active && setError(err.message));
+      .catch((err) => {
+        if (active && err?.name !== "AbortError") setError(err.message);
+      });
 
     return () => {
       active = false;
+      controller.abort();
     };
-  }, []);
+  }, [selectedHotel, refreshKey]);
 
   const buildFilters = useCallback(
     () => ({
+      hotelId: selectedHotel && selectedHotel !== "all" ? selectedHotel : "",
       valet_ids: selectedValets,
       date_from: dateFrom ? new Date(`${dateFrom}T00:00:00`).toISOString() : "",
       date_to: dateTo ? new Date(`${dateTo}T23:59:59.999`).toISOString() : "",
@@ -222,10 +268,9 @@ const ValetReport = () => {
       status: statuses,
       parking_type: parkingType,
       payment_status: paymentStatus,
-      search: search.trim(),
       tz_offset: -new Date().getTimezoneOffset(),
     }),
-    [selectedValets, dateFrom, dateTo, dateField, statuses, parkingType, paymentStatus, search]
+    [selectedHotel, selectedValets, dateFrom, dateTo, dateField, statuses, parkingType, paymentStatus]
   );
 
   const generate = useCallback(async () => {
@@ -234,11 +279,17 @@ const ValetReport = () => {
       return;
     }
 
+    reportAbortRef.current?.abort();
+    const controller = new AbortController();
+    reportAbortRef.current = controller;
+    const requestId = ++reportRequestId.current;
+
     try {
       setLoading(true);
       setError("");
 
-      const response = await getValetReport(buildFilters());
+      const response = await getValetReport(buildFilters(), { signal: controller.signal });
+      if (controller.signal.aborted || requestId !== reportRequestId.current) return;
 
       if (!response?.success) {
         throw new Error(response?.message || "Failed to generate the report.");
@@ -247,17 +298,24 @@ const ValetReport = () => {
       setReport(response);
       setPage(1);
     } catch (err) {
-      setError(err.message || "Failed to generate the report.");
+      if (err?.name !== "AbortError" && requestId === reportRequestId.current) {
+        setError(err.message || "Failed to generate the report.");
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted && requestId === reportRequestId.current) {
+        setLoading(false);
+      }
     }
   }, [buildFilters, dateFrom, dateTo]);
 
-  // First load.
+  // Reload whenever branch or refreshKey changes.
   useEffect(() => {
     generate();
+    return () => {
+      reportAbortRef.current?.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [selectedHotel, refreshKey]);
 
   const download = async (format) => {
     try {
@@ -273,27 +331,15 @@ const ValetReport = () => {
     }
   };
 
-  const applyPreset = (id) => {
-    setPreset(id);
-    const range = presetRange(id);
-    if (range) {
-      setDateFrom(range.from);
-      setDateTo(range.to);
-    }
-  };
-
   const resetFilters = () => {
-    const range = presetRange("last7");
+    const range = last7DaysRange();
     setSelectedValets([]);
-    setPreset("last7");
     setDateFrom(range.from);
     setDateTo(range.to);
-    setDateField("checked_in_at");
+    setDateField("all");
     setStatuses([]);
     setParkingType("");
     setPaymentStatus("");
-    setSearch("");
-    setMoreOpen(false);
   };
 
   const valetOptions = useMemo(
@@ -304,12 +350,6 @@ const ValetReport = () => {
       })),
     [valets]
   );
-
-  const moreCount =
-    (dateField !== "checked_in_at" ? 1 : 0) +
-    (parkingType ? 1 : 0) +
-    (paymentStatus ? 1 : 0) +
-    (search.trim() ? 1 : 0);
 
   const rows = report?.rows || [];
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
@@ -346,7 +386,7 @@ const ValetReport = () => {
       </header>
 
       {/* ---------------------------- FILTERS ---------------------------- */}
-      <div className="vr-filters">
+      <div className="vr-filters vr-filters-primary vr-filters-no-period">
         <MultiSelect
           label="Valet"
           allLabel="All valets"
@@ -356,17 +396,6 @@ const ValetReport = () => {
           onChange={setSelectedValets}
           searchable
         />
-
-        <div className="vr-field">
-          <label>Period</label>
-          <select value={preset} onChange={(e) => applyPreset(e.target.value)}>
-            {PRESETS.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </div>
 
         <MultiSelect
           label="Status"
@@ -378,84 +407,62 @@ const ValetReport = () => {
         />
       </div>
 
-      {preset === "custom" && (
-        <div className="vr-filters vr-filters-dates">
-          <div className="vr-field">
-            <label>From</label>
-            <input
-              type="date"
-              value={dateFrom}
-              max={dateTo || undefined}
-              onChange={(e) => setDateFrom(e.target.value)}
-            />
-          </div>
-          <div className="vr-field">
-            <label>To</label>
-            <input
-              type="date"
-              value={dateTo}
-              min={dateFrom || undefined}
-              onChange={(e) => setDateTo(e.target.value)}
-            />
-          </div>
+      <div className="vr-filters vr-filters-dates">
+        <div className="vr-field">
+          <label>From</label>
+          <input
+            type="date"
+            value={dateFrom}
+            max={dateTo || undefined}
+            onChange={(e) => setDateFrom(e.target.value)}
+          />
         </div>
-      )}
-
-      <button
-        type="button"
-        className="vr-more-toggle"
-        onClick={() => setMoreOpen((open) => !open)}
-        aria-expanded={moreOpen}
-      >
-        <SlidersHorizontal size={15} />
-        More filters
-        {moreCount > 0 && <span className="vr-badge">{moreCount}</span>}
-        <ChevronDown size={15} className={moreOpen ? "vr-flip" : ""} />
-      </button>
-
-      {moreOpen && (
-        <div className="vr-filters vr-filters-more">
-          <div className="vr-field">
-            <label>Date based on</label>
-            <select value={dateField} onChange={(e) => setDateField(e.target.value)}>
-              <option value="checked_in_at">Check-in date</option>
-              <option value="completed_at">Return date</option>
-            </select>
-          </div>
-
-          <div className="vr-field">
-            <label>Parking type</label>
-            <select value={parkingType} onChange={(e) => setParkingType(e.target.value)}>
-              <option value="">All</option>
-              <option value="valet">Valet</option>
-              <option value="self">Self</option>
-            </select>
-          </div>
-
-          <div className="vr-field">
-            <label>Payment</label>
-            <select value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value)}>
-              <option value="">All</option>
-              <option value="paid">Paid</option>
-              <option value="none">No payment</option>
-            </select>
-          </div>
-
-          <div className="vr-field">
-            <label>Search</label>
-            <div className="vr-search">
-              <Search size={14} />
-              <input
-                type="text"
-                placeholder="Ticket, vehicle, customer..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && generate()}
-              />
-            </div>
-          </div>
+        <div className="vr-field">
+          <label>To</label>
+          <input
+            type="date"
+            value={dateTo}
+            min={dateFrom || undefined}
+            onChange={(e) => setDateTo(e.target.value)}
+          />
         </div>
-      )}
+      </div>
+
+      <div className="vr-filters vr-filters-secondary">
+          <StyledSelect
+            label="Date based on"
+            options={[
+              { value: "all", label: "All" },
+              { value: "checked_in_at", label: "Check-in date" },
+              { value: "completed_at", label: "Return date" },
+            ]}
+            value={dateField}
+            onChange={setDateField}
+          />
+
+          <StyledSelect
+            label="Parking type"
+            options={[
+              { value: "", label: "All" },
+              { value: "valet", label: "Valet" },
+              { value: "self", label: "Self" },
+            ]}
+            value={parkingType}
+            onChange={setParkingType}
+          />
+
+          <StyledSelect
+            label="Payment"
+            options={[
+              { value: "", label: "All" },
+              { value: "paid", label: "Paid" },
+              { value: "none", label: "No payment" },
+            ]}
+            value={paymentStatus}
+            onChange={setPaymentStatus}
+          />
+
+      </div>
 
       <div className="vr-generate-row">
         <button
@@ -501,7 +508,7 @@ const ValetReport = () => {
             </div>
           </div>
 
-          <h3 className="vr-subtitle">Per valet</h3>
+          <h3 className="vr-subtitle">Valet Performance Summary</h3>
           <div className="vr-table-wrap">
             <table className="vr-table">
               <thead>
@@ -537,7 +544,7 @@ const ValetReport = () => {
           </div>
 
           <h3 className="vr-subtitle">
-            Sessions <small>({rows.length})</small>
+            Vehicle Parking Details <small>({rows.length})</small>
           </h3>
           <div className="vr-table-wrap">
             <table className="vr-table">

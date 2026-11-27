@@ -11,7 +11,6 @@ import {
   X,
   Calendar,
   Layers,
-  Sparkles,
   Ticket,
 } from "lucide-react";
 import { getCustomers, createCustomer } from "../../api/receptionApi";
@@ -267,8 +266,7 @@ const RegularGuests = () => {
     <section className="completed-page">
       <div className="completed-header">
         <div>
-          <span className="page-eyebrow">HOTEL FUNCTIONS & RECURRING GUESTS</span>
-          <h1>Regular & Event Guests</h1>
+          <h1 className="admin-page-title">Regular / Event Guests</h1>
         </div>
 
         <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
@@ -299,7 +297,7 @@ const RegularGuests = () => {
           </button>
 
           <button
-            className="page-refresh-btn"
+            className="page-refresh-btn register-regular-car-btn"
             style={{
               background: "#42235e",
               color: "#ffffff",
@@ -342,27 +340,6 @@ const RegularGuests = () => {
           <span>{success}</span>
         </div>
       )}
-
-      {/* Quick Info Banner */}
-      <div
-        style={{
-          background: "linear-gradient(135deg, rgba(66,35,94,0.06), rgba(188,155,106,0.12))",
-          border: "1px solid rgba(188,155,106,0.3)",
-          borderRadius: "12px",
-          padding: "12px 18px",
-          marginBottom: "18px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <Sparkles size={18} color="#bc9b6a" />
-          <span style={{ fontSize: "0.84rem", color: "#42235e", fontWeight: "600" }}>
-            <strong>How Package Billing Works:</strong> Registered event guests never pay cash at valet. Just click "Log Visit" whenever their car arrives. Total visits are tracked below to be deducted from their event package invoice.
-          </span>
-        </div>
-      </div>
 
       {/* Modal to Register Regular Guest */}
       {showModal && (
@@ -637,18 +614,18 @@ const RegularGuests = () => {
                   {/* Action: Log Visit Button */}
                   <div>
                     <button
-                      className="page-refresh-btn"
+                      className="regular-guest-log-visit-btn"
                       style={{
-                        background: "#42235e",
-                        color: "#ffffff",
-                        borderColor: "#42235e",
+                        background: "#F8F9FA",
+                        color: "#42235e",
+                        borderColor: "#2d1442",
                         padding: "8px 14px",
                         fontSize: "0.8rem",
                         fontWeight: "600",
                         display: "inline-flex",
                         alignItems: "center",
                         gap: "6px",
-                        boxShadow: "0 4px 12px rgba(66,35,94,0.18)",
+                        boxShadow: "0 2px 8px rgba(66,35,94,0.08)",
                         cursor: isLogging ? "not-allowed" : "pointer",
                       }}
                       disabled={isLogging}

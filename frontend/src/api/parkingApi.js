@@ -158,11 +158,12 @@ export const getValetParkingSlots = async (params = {}) => {
 // INCIDENT MANAGEMENT
 // ============================================================
 
-export const getIncidents = async (params = {}) => {
+export const getIncidents = async (params = {}, options = {}) => {
   const query = new URLSearchParams(params).toString();
 
   return apiClient(
-    `/api/incidents${query ? `?${query}` : ""}`
+    `/api/incidents${query ? `?${query}` : ""}`,
+    options
   );
 };
 
@@ -213,8 +214,9 @@ export const getParkingAdminNotifications =
  * - req.user.id
  * - req.user.role
  */
-export const getMyNotifications = async () => {
-  return apiClient("/api/notifications/my");
+export const getMyNotifications = async (params = {}, options = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiClient(`/api/notifications/my${query ? `?${query}` : ""}`, options);
 };
 
 /**
@@ -223,11 +225,12 @@ export const getMyNotifications = async () => {
  * Use only where the backend route is intended to expose
  * the requested notification scope.
  */
-export const getNotifications = async (params = {}) => {
+export const getNotifications = async (params = {}, options = {}) => {
   const query = new URLSearchParams(params).toString();
 
   return apiClient(
-    `/api/notifications${query ? `?${query}` : ""}`
+    `/api/notifications${query ? `?${query}` : ""}`,
+    options
   );
 };
 

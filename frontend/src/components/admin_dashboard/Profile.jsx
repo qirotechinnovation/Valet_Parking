@@ -37,9 +37,11 @@ function Profile() {
     <div className="profile-page superadmin-profile-page">
       {/* Header */}
       <section className="profile-page-header">
-        <div>
-          <p className="profile-eyebrow">ACCOUNT</p>
-          <h2>My Profile</h2>
+        <div className="profile-title-section">
+          <span className="profile-title-accent" aria-hidden="true" />
+          <div>
+            <h2 className="admin-page-title">My Profile</h2>
+          </div>
         </div>
       </section>
 
@@ -49,10 +51,10 @@ function Profile() {
           {/* Avatar with photo upload */}
           <div style={{ position: "relative", display: "inline-block", cursor: "pointer" }} onClick={() => fileInputRef.current?.click()} title="Change photo">
             {photo
-              ? <img src={photo} alt="Profile" style={{ width: 72, height: 72, borderRadius: "50%", objectFit: "cover", border: "3px solid #8b1230" }} />
+              ? <img src={photo} alt="Profile" style={{ width: 72, height: 72, borderRadius: "50%", objectFit: "cover", border: "3px solid #bc9b6a" }} />
               : <div className="profile-large-avatar">{initials}</div>
             }
-            <div style={{ position: "absolute", bottom: 0, right: 0, background: "#8b1230", borderRadius: "50%", width: 22, height: 22, display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #fff" }}>
+            <div style={{ position: "absolute", bottom: 0, right: 0, background: "#42235e", borderRadius: "50%", width: 22, height: 22, display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #fff" }}>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
             </div>
           </div>

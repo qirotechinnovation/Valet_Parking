@@ -55,13 +55,18 @@ const readFilters = (query) => {
   );
 
   const dateField =
-    query.date_field === "completed_at" ? "completed_at" : "checked_in_at";
+    query.date_field === "completed_at"
+      ? "completed_at"
+      : query.date_field === "all"
+        ? "all"
+        : "checked_in_at";
 
   const tzOffset = Number.isFinite(Number(query.tz_offset))
     ? Number(query.tz_offset)
     : 330;
 
   return {
+    hotelId: query.hotelId || query.building_id || "all",
     valetIds,
     dateField,
     dateFrom: parseDate(query.date_from),
@@ -132,22 +137,39 @@ const loadSessions = async (filters, user) => {
   const rows = [];
 
   for (let from = 0; from < MAX_ROWS; from += PAGE_SIZE) {
+    const orderField = filters.dateField === "all" ? "checked_in_at" : filters.dateField;
     let query = supabase
       .from("parking_sessions")
       .select(SESSION_SELECT)
-      .order(filters.dateField, { ascending: false })
+      .order(orderField, { ascending: false })
       .range(from, from + PAGE_SIZE - 1);
 
     if (filters.valetIds.length > 0) {
       query = query.in("valet_id", filters.valetIds);
     }
 
-    if (filters.dateFrom) {
-      query = query.gte(filters.dateField, filters.dateFrom.toISOString());
-    }
+    if (filters.dateField === "all") {
+      if (filters.dateFrom && filters.dateTo) {
+        query = query.or(
+          `and(checked_in_at.gte.${filters.dateFrom.toISOString()},checked_in_at.lte.${filters.dateTo.toISOString()}),and(completed_at.gte.${filters.dateFrom.toISOString()},completed_at.lte.${filters.dateTo.toISOString()})`
+        );
+      } else if (filters.dateFrom) {
+        query = query.or(
+          `checked_in_at.gte.${filters.dateFrom.toISOString()},completed_at.gte.${filters.dateFrom.toISOString()}`
+        );
+      } else if (filters.dateTo) {
+        query = query.or(
+          `checked_in_at.lte.${filters.dateTo.toISOString()},completed_at.lte.${filters.dateTo.toISOString()}`
+        );
+      }
+    } else {
+      if (filters.dateFrom) {
+        query = query.gte(filters.dateField, filters.dateFrom.toISOString());
+      }
 
-    if (filters.dateTo) {
-      query = query.lte(filters.dateField, filters.dateTo.toISOString());
+      if (filters.dateTo) {
+        query = query.lte(filters.dateField, filters.dateTo.toISOString());
+      }
     }
 
     if (filters.statuses.length > 0) {
@@ -169,7 +191,7 @@ const loadSessions = async (filters, user) => {
   let result = rows;
 
   // Managers only see sessions parked inside the area assigned to them.
-  if (user?.role === "manager") {
+  if (user?.role === "manager" || user?.role === "parking_admin") {
     const scope = await getAreaScope(user);
 
     const { data: slotRows, error } = await supabase
@@ -188,6 +210,33 @@ const loadSessions = async (filters, user) => {
         !slotFloor.has(session.parking_slot) ||
         floorInScope(scope, slotFloor.get(session.parking_slot))
     );
+  } else if (filters.hotelId && filters.hotelId !== "all") {
+    const [{ data: hFloors, error: floorsError }, { data: slotRows, error: slotsError }] = await Promise.all([
+      supabase.from("parking_floors").select("id").eq("building_id", filters.hotelId),
+      supabase.from("parking_slots").select("slot_number, floor_id"),
+    ]);
+    if (floorsError) throw floorsError;
+    if (slotsError) throw slotsError;
+
+    const hotelFloorIds = new Set((hFloors || []).map((f) => f.id));
+    const slotFloor = new Map((slotRows || []).map((r) => [r.slot_number, r.floor_id]));
+
+    let valetIdsForHotel = new Set();
+    if (hotelFloorIds.size > 0) {
+      const { data: postedValets } = await supabase
+        .from("valet_assignments")
+        .select("valet_id")
+        .in("floor_id", [...hotelFloorIds])
+        .eq("is_active", true);
+      valetIdsForHotel = new Set((postedValets || []).map((v) => v.valet_id));
+    }
+
+    result = result.filter((session) => {
+      if (session.parking_slot && slotFloor.has(session.parking_slot)) {
+        return hotelFloorIds.has(slotFloor.get(session.parking_slot));
+      }
+      return !session.parking_slot && session.valet_id && valetIdsForHotel.has(session.valet_id);
+    });
   }
 
   return result;
@@ -305,7 +354,8 @@ const summarise = (rows, filters) => {
     if (row.payment_status === "paid") entry.revenue += row.amount;
     if (row.duration_minutes != null) entry.durations.push(row.duration_minutes);
 
-    const dateKey = toLocalDateKey(row[filters.dateField], filters.tzOffset);
+    const dateKeyField = filters.dateField === "all" ? "checked_in_at" : filters.dateField;
+    const dateKey = toLocalDateKey(row[dateKeyField] || row.checked_in_at || row.completed_at, filters.tzOffset);
     if (dateKey) {
       if (!byDateMap.has(dateKey)) {
         byDateMap.set(dateKey, { date: dateKey, sessions: 0, revenue: 0 });
@@ -353,6 +403,7 @@ const buildReport = async (req) => {
 /** Valets the logged-in user may report on (filter dropdown). */
 const getReportValets = async (req, res) => {
   try {
+    const hotelId = req.query.hotelId || req.query.building_id;
     const { data: valets, error } = await supabase
       .from("employees")
       .select("id, name, phone, is_active")
@@ -363,7 +414,7 @@ const getReportValets = async (req, res) => {
 
     let result = valets || [];
 
-    if (req.user?.role === "manager") {
+    if (req.user?.role === "manager" || req.user?.role === "parking_admin") {
       const scope = await getAreaScope(req.user);
 
       const { data: posted, error: postedError } = await applyFloorScope(
@@ -378,6 +429,27 @@ const getReportValets = async (req, res) => {
 
       const allowed = new Set((posted || []).map((row) => row.valet_id));
       result = result.filter((valet) => allowed.has(valet.id));
+    } else if (hotelId && hotelId !== "all") {
+      const { data: floors, error: floorsError } = await supabase
+        .from("parking_floors")
+        .select("id")
+        .eq("building_id", hotelId);
+      if (floorsError) throw floorsError;
+
+      const floorIds = (floors || []).map((f) => f.id);
+      if (floorIds.length === 0) {
+        result = [];
+      } else {
+        const { data: posted, error: postedError } = await supabase
+          .from("valet_assignments")
+          .select("valet_id")
+          .in("floor_id", floorIds)
+          .eq("is_active", true);
+        if (postedError) throw postedError;
+
+        const allowed = new Set((posted || []).map((row) => row.valet_id));
+        result = result.filter((valet) => allowed.has(valet.id));
+      }
     }
 
     return res.status(200).json({ success: true, valets: result });
@@ -530,7 +602,55 @@ const sendPdf = (res, report, fileBase) => {
 
   const left = doc.page.margins.left;
   const usable = doc.page.width - left - doc.page.margins.right;
-  const bottom = doc.page.height - doc.page.margins.bottom;
+  const footerTextY = doc.page.height - doc.page.margins.bottom - 14;
+  const bottom = footerTextY - 12;
+  let pageNumber = 1;
+
+  const headerBottom = 140;
+  doc.save();
+  doc.rect(0, 0, doc.page.width, headerBottom).fill("#32164d");
+  doc.font("Times-Bold").fontSize(13).fillColor("#c5a15a");
+  doc.text("CONRAD PUNE", left, 38, { characterSpacing: 1.5, lineBreak: false });
+  doc.font("Helvetica-Bold").fontSize(17).fillColor("#ffffff");
+  doc.text("Valet Parking Report", left, 60, { lineBreak: false });
+
+  const drawFooter = () => {
+    const savedX = doc.x;
+    const savedY = doc.y;
+    const footerY = doc.page.height - doc.page.margins.bottom - 14;
+
+    doc.save();
+    doc
+      .strokeColor("#c5a15a")
+      .lineWidth(0.7)
+      .moveTo(left, footerY - 4)
+      .lineTo(doc.page.width - doc.page.margins.right, footerY - 4)
+      .stroke();
+    doc
+      .font("Helvetica")
+      .fontSize(8)
+      .fillColor("#32164d")
+      .text("CONRAD PUNE  |  Valet Parking Management", left, footerY, {
+        lineBreak: false
+      });
+    doc
+      .fontSize(8)
+      .fillColor("#6b5b74")
+      .text(`Page ${pageNumber}`, left, footerY, {
+        width: usable,
+        align: "right",
+        lineBreak: false
+      });
+    doc.restore();
+    doc.x = savedX;
+    doc.y = savedY;
+  };
+
+  doc.on("pageAdded", () => {
+    pageNumber += 1;
+    drawFooter();
+  });
+  drawFooter();
 
   const drawTable = (columns, tableRows) => {
     const totalWeight = columns.reduce((sum, col) => sum + col.w, 0);
@@ -547,8 +667,8 @@ const sendPdf = (res, report, fileBase) => {
       }
 
       if (header) {
-        doc.rect(left, y - 2, usable, height).fill("#8b1230");
-        doc.fillColor("#ffffff").font("Helvetica-Bold");
+        doc.rect(left, y - 2, usable, height).fill("#e5ddce");
+        doc.fillColor("#32164d").font("Helvetica-Bold");
       } else {
         doc.fillColor("#1f2937").font("Helvetica");
       }
@@ -573,10 +693,6 @@ const sendPdf = (res, report, fileBase) => {
     doc.fillColor("#1f2937");
   };
 
-  doc.font("Helvetica-Bold").fontSize(18).fillColor("#8b1230");
-  doc.text("Valet Parking Report");
-  doc.moveDown(0.2);
-
   const rangeText = [
     filters.dateFrom ? formatDateTime(filters.dateFrom, filters.tzOffset).slice(0, 10) : "Start",
     filters.dateTo ? formatDateTime(filters.dateTo, filters.tzOffset).slice(0, 10) : "Today"
@@ -588,26 +704,66 @@ const sendPdf = (res, report, fileBase) => {
       : byValet.map((entry) => entry.valet_name).join(", ") ||
         `${filters.valetIds.length} valet(s)`;
 
-  doc.font("Helvetica").fontSize(9).fillColor("#4b5563");
+  doc.font("Helvetica").fontSize(9).fillColor("#f8f5ed");
+  doc.x = left;
+  doc.y = 88;
   doc.text(
     `Period: ${rangeText} (${
-      filters.dateField === "completed_at" ? "return date" : "check-in date"
-    })   |   Valets: ${valetText}`
+      filters.dateField === "completed_at"
+        ? "return date"
+        : filters.dateField === "all"
+          ? "all dates"
+          : "check-in date"
+    })`
   );
-  doc.text(`Generated: ${formatDateTime(new Date().toISOString(), filters.tzOffset)}`);
-  doc.moveDown(0.8);
+  doc.text(`Valets: ${valetText}`, left, 103, { width: usable, lineBreak: false });
+  doc.text(`Generated: ${formatDateTime(new Date().toISOString(), filters.tzOffset)}`, left, 118, { lineBreak: false });
+  doc.restore();
+  doc.y = headerBottom + 16;
 
-  doc.font("Helvetica-Bold").fontSize(10).fillColor("#1f2937");
-  doc.text(
-    `Sessions: ${summary.total_sessions}    Completed: ${summary.completed_sessions}    Active: ${summary.active_sessions}    Paid revenue: Rs. ${summary.total_revenue.toFixed(
-      2
-    )}    Avg duration: ${
-      formatDuration(summary.avg_duration_minutes) || "-"
-    }`
-  );
-  doc.moveDown(0.8);
+  const summaryCards = [
+    { label: "Total Sessions", value: String(summary.total_sessions) },
+    { label: "Completed Sessions", value: String(summary.completed_sessions) },
+    { label: "Active Sessions", value: String(summary.active_sessions) },
+    { label: "Paid Revenue", value: `Rs. ${summary.total_revenue.toFixed(2)}` },
+    {
+      label: "Average Duration",
+      value: formatDuration(summary.avg_duration_minutes) || "-"
+    }
+  ];
+  const cardGap = 8;
+  const cardWidth = (usable - cardGap * (summaryCards.length - 1)) / summaryCards.length;
+  const cardHeight = 42;
+  const cardY = doc.y;
 
-  doc.font("Helvetica-Bold").fontSize(11).text("Per valet");
+  summaryCards.forEach((card, index) => {
+    const cardX = left + index * (cardWidth + cardGap);
+    doc
+      .roundedRect(cardX, cardY, cardWidth, cardHeight, 5)
+      .fillAndStroke("#ffffff", "#e5ddce");
+    doc
+      .font("Helvetica")
+      .fontSize(7.5)
+      .fillColor("#6b5b74")
+      .text(card.label, cardX + 9, cardY + 7, {
+        width: cardWidth - 18,
+        lineBreak: false,
+        ellipsis: true
+      });
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(10.5)
+      .fillColor("#32164d")
+      .text(card.value, cardX + 9, cardY + 21, {
+        width: cardWidth - 18,
+        lineBreak: false,
+        ellipsis: true
+      });
+  });
+  doc.y = cardY + cardHeight + 12;
+  doc.x = left;
+
+  doc.font("Helvetica-Bold").fontSize(11).text("Valet Performance Summary");
   doc.moveDown(0.3);
   drawTable(
     [
@@ -629,7 +785,7 @@ const sendPdf = (res, report, fileBase) => {
   );
 
   doc.moveDown(0.5);
-  doc.font("Helvetica-Bold").fontSize(11).text("Sessions");
+  doc.font("Helvetica-Bold").fontSize(11).text("Vehicle Parking Details", left, doc.y);
   doc.moveDown(0.3);
   drawTable(
     [
@@ -666,12 +822,30 @@ const getSystemReports = async (req, res) => {
     let hotelId = req.query.hotelId || req.query.building_id;
     const period = req.query.period || "daily"; // daily, weekly, monthly
     const now = new Date();
-    const periodStart = new Date(now);
+    let periodStart = new Date(now);
+    let periodEnd = now;
     periodStart.setUTCHours(0, 0, 0, 0);
     if (period === "weekly") {
       periodStart.setUTCDate(periodStart.getUTCDate() - 6);
-    } else if (period === "monthly") {
+    } else if (period === "monthly" || period === "month") {
       periodStart.setUTCDate(1);
+    }
+    const dateFrom = req.query.date_from || req.query.dateFrom;
+    const dateTo = req.query.date_to || req.query.dateTo;
+    if (dateFrom || dateTo) {
+      const isValidDate = (value) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+        const parsed = new Date(value + "T00:00:00.000Z");
+        return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+      };
+      if (!dateFrom || !dateTo || !isValidDate(dateFrom) || !isValidDate(dateTo) || dateFrom > dateTo) {
+        return res.status(400).json({ success: false, message: "Choose a valid from and to date." });
+      }
+      const tzOffset = Number(req.query.tz_offset) || 0;
+      periodStart = new Date(`${dateFrom}T00:00:00.000Z`);
+      periodStart.setUTCMinutes(periodStart.getUTCMinutes() - tzOffset);
+      periodEnd = new Date(`${dateTo}T23:59:59.999Z`);
+      periodEnd.setUTCMinutes(periodEnd.getUTCMinutes() - tzOffset);
     }
 
     // If caller is a manager, lock strictly to their assigned branch
@@ -696,7 +870,7 @@ const getSystemReports = async (req, res) => {
       supabase.from("manager_assignments").select(`
         manager_id, floor_id,
         manager:users!manager_assignments_manager_id_fkey ( id, name, email ),
-        floor:parking_floors ( id, floor_name, building:parking_buildings ( id, building_name ) )
+        floor:parking_floors ( id, floor_name, building:parking_buildings ( id, building_name, address ) )
       `).eq("is_active", true),
       supabase.from("valet_assignments").select(`
         valet_id, floor_id,
@@ -704,7 +878,7 @@ const getSystemReports = async (req, res) => {
         floor:parking_floors ( id, floor_name, building:parking_buildings ( id, building_name ) )
       `).eq("is_active", true),
       supabase.from("employees").select("*").eq("role", "valet"),
-      supabase.from("users").select("id, name, email, role, is_active").in("role", ["manager", "parking_admin"])
+      supabase.from("users").select("id, name, email, phone, role, is_active").in("role", ["manager", "parking_admin"])
     ]);
 
     const rawBuildings = bRes.data || [];
@@ -741,7 +915,7 @@ const getSystemReports = async (req, res) => {
     const periodSessions = targetSessions.filter((session) => (
       session.checked_in_at &&
       new Date(session.checked_in_at) >= periodStart &&
-      new Date(session.checked_in_at) <= now
+      new Date(session.checked_in_at) <= periodEnd
     ));
 
     const periodSessionIds = periodSessions.map((session) => session.id);
@@ -775,7 +949,11 @@ const getSystemReports = async (req, res) => {
     });
 
     // 2. Hotel-wise Parking Reports (for table / cards)
-    const hotelReports = buildings.map((b) => {
+    const targetBuildings = (!isManager && hotelId && hotelId !== "all")
+      ? buildings.filter((b) => b.id === hotelId)
+      : buildings;
+
+    const hotelReports = targetBuildings.map((b) => {
       const bFloors = floors.filter((f) => f.building_id === b.id);
       const bFloorIds = new Set(bFloors.map((f) => f.id));
       const bSlots = slots.filter((s) => bFloorIds.has(s.floor_id));
@@ -839,21 +1017,40 @@ const getSystemReports = async (req, res) => {
       const hotelName = firstFloor?.building?.building_name || "Unassigned";
       const floorNames = muAssignments.map((ma) => ma.floor?.floor_name).filter(Boolean);
       const floorDisplay = floorNames.length > 0 ? floorNames.join(", ") : "All Floors";
+      const completedSessions = mSessions.filter((session) => session.status === "returned_completed").length;
 
       return {
         manager_id: mu.id,
         manager_name: mu.name || "Manager",
         name: mu.name || "Manager",
         email: mu.email || "",
+        phone: mu.phone || "",
+        role: mu.role || "manager",
         hotel_id: muHotelId,
         hotel_name: hotelName,
+        branch_address: firstFloor?.building?.address || "",
         is_active: mu.is_active !== false,
         floor_name: floorDisplay,
         slots_managed: flSlots.length,
         staff_count: staffByHotel.get(muHotelId)?.size || 0,
         total_sessions: mSessions.length,
         active_sessions: mSessions.filter((s) => ["checked_in", "parked", "retrieval_requested", "retrieving"].includes(s.status)).length,
-        total_revenue: managerRevenue
+        completed_sessions: completedSessions,
+        total_revenue: managerRevenue,
+        activity_sessions: mSessions.map((session) => {
+          const payment = Array.isArray(session.payment) ? session.payment[0] : session.payment;
+          return {
+            ticket_code: session.ticket_code || "—",
+            vehicle_number: session.vehicle?.license_plate || "—",
+            vehicle_model: [session.vehicle?.make, session.vehicle?.model].filter(Boolean).join(" ") || "—",
+            parking_slot: session.parking_slot || "—",
+            status: session.status || "—",
+            checked_in_at: session.checked_in_at || null,
+            completed_at: session.completed_at || null,
+            payment_status: payment?.payment_status || "unpaid",
+            amount: payment?.payment_status === "paid" ? Number(payment.total_amount || 0) : 0
+          };
+        })
       };
     });
 

@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   Car,
   Clock,
@@ -20,30 +20,40 @@ import {
 } from "lucide-react";
 import { getBuildings } from "../../api/areaApi";
 import { getSystemReports } from "../../api/adminApi";
-import "./LuxuryDashboardView.css";
+import DashboardHero from "../layout/DashboardHero";
 
 function LuxuryDashboardView({
   stats = {},
   analytics: directAnalytics = null,
+  incidentRecords = null,
+  hotelReports: directHotelReports = null,
   loading = false,
-  hotels = [],
+  hotels,
   selectedHotel = "all",
   onHotelChange = () => {},
 }) {
   const [internalHotels, setInternalHotels] = useState(hotels || []);
 
   useEffect(() => {
-    if (hotels && hotels.length > 0) {
+    if (Array.isArray(hotels)) {
       setInternalHotels(hotels);
-    } else {
-      getBuildings()
-        .then((res) => {
-          if (res?.buildings && Array.isArray(res.buildings) && res.buildings.length > 0) {
-            setInternalHotels(res.buildings);
-          }
-        })
-        .catch((err) => console.error("Error loading hotels in LuxuryDashboardView:", err));
+      return undefined;
     }
+    let active = true;
+    getBuildings()
+      .then((res) => {
+        if (active && res?.buildings && Array.isArray(res.buildings)) {
+          setInternalHotels(res.buildings);
+        }
+      })
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("Error loading hotels in LuxuryDashboardView:", err);
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [hotels]);
 
   const user = useMemo(() => {
@@ -56,29 +66,48 @@ function LuxuryDashboardView({
 
   const isManager = user?.role === "manager" || user?.role === "parking_admin";
 
-  // Hotel-Wise Comparison Data (from reports)
-  const [hotelReports, setHotelReports] = useState([]);
+  // Hotel-Wise Comparison Data (from reports; controlled by parent when provided)
+  const [internalHotelReports, setInternalHotelReports] = useState([]);
 
   useEffect(() => {
+    if (directHotelReports !== null) {
+      return undefined;
+    }
     if (isManager) {
-      setHotelReports([]);
+      setInternalHotelReports([]);
       return undefined;
     }
 
+    const controller = new AbortController();
     let cancelled = false;
-    getSystemReports({ hotelId: selectedHotel, period: "month" })
+    getSystemReports({ hotelId: selectedHotel, period: "monthly" }, { signal: controller.signal })
       .then((res) => {
-        if (!cancelled && res?.success && Array.isArray(res?.reports?.hotelReports)) {
-          setHotelReports(res.reports.hotelReports);
+        if (!cancelled && res?.success) {
+          const rows = Array.isArray(res?.reports?.hotelReports)
+            ? res.reports.hotelReports
+            : Array.isArray(res?.hotelReports)
+            ? res.hotelReports
+            : [];
+          setInternalHotelReports(rows);
         }
       })
-      .catch((err) => console.warn("Failed to load hotel reports for dashboard:", err));
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.warn("Failed to load hotel reports for dashboard:", err);
+        }
+      });
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [isManager, selectedHotel]);
+  }, [directHotelReports, isManager, selectedHotel]);
 
-  const rawHotels = internalHotels.length > 0 ? internalHotels : hotels;
+  const hotelReports = directHotelReports !== null ? directHotelReports : internalHotelReports;
+
+  const rawHotels = useMemo(
+    () => (internalHotels.length > 0 ? internalHotels : (hotels || [])),
+    [internalHotels, hotels]
+  );
 
   const displayHotels = useMemo(() => {
     if (!isManager) return rawHotels;
@@ -110,6 +139,46 @@ function LuxuryDashboardView({
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [hoveredPoint, setHoveredPoint] = useState(null);
   const [activeSegment, setActiveSegment] = useState(null);
+  const [hoveredIncidentPoint, setHoveredIncidentPoint] = useState(null);
+  const branchDragRef = useRef({ active: false, moved: false, startX: 0, scrollLeft: 0 });
+
+  const handleBranchDragStart = (event) => {
+    if (event.button !== 0) return;
+    const branchList = event.currentTarget;
+    branchDragRef.current = {
+      active: true,
+      moved: false,
+      startX: event.clientX,
+      scrollLeft: branchList.scrollLeft,
+    };
+    branchList.style.scrollBehavior = "auto";
+    branchList.classList.add("is-dragging");
+  };
+
+  const handleBranchDragMove = (event) => {
+    const drag = branchDragRef.current;
+    if (!drag.active) return;
+    const distance = event.clientX - drag.startX;
+    if (Math.abs(distance) > 4) {
+      drag.moved = true;
+      event.preventDefault();
+      event.currentTarget.scrollLeft = drag.scrollLeft - distance;
+    }
+  };
+
+  const handleBranchDragEnd = (event) => {
+    const branchList = event.currentTarget;
+    branchDragRef.current.active = false;
+    branchList.style.scrollBehavior = "";
+    branchList.classList.remove("is-dragging");
+  };
+
+  const suppressBranchClickAfterDrag = (event) => {
+    if (!branchDragRef.current.moved) return;
+    event.preventDefault();
+    event.stopPropagation();
+    branchDragRef.current.moved = false;
+  };
 
   const activeHotelLabel = useMemo(() => {
     if (!selectedHotel || selectedHotel === "all") {
@@ -125,25 +194,68 @@ function LuxuryDashboardView({
   // Extract analytics from either direct prop or stats wrapper
   const analytics = directAnalytics || stats?.analytics || null;
 
-  // Real-time KPI values with safe fallbacks
+  const incidentWeeklySeries = useMemo(() => {
+    if (!Array.isArray(incidentRecords)) return null;
+
+    const todayEnd = new Date();
+    todayEnd.setHours(23, 59, 59, 999);
+
+    return Array.from({ length: 4 }, (_, index) => {
+      const daysBack = (3 - index) * 7;
+      const weekEnd = new Date(todayEnd);
+      weekEnd.setDate(todayEnd.getDate() - daysBack);
+      const weekStart = new Date(weekEnd);
+      weekStart.setDate(weekEnd.getDate() - 6);
+      weekStart.setHours(0, 0, 0, 0);
+
+      let openCount = 0;
+      let resolvedCount = 0;
+      incidentRecords.forEach((incident) => {
+        const status = String(incident.status || "").toLowerCase();
+        const isOpen = status === "open" || status === "in_review";
+        const isResolved = status === "resolved" || status === "closed";
+        const incidentDate = new Date(
+          isResolved ? incident.resolved_at : incident.created_at
+        );
+        if (Number.isNaN(incidentDate.getTime()) || incidentDate < weekStart || incidentDate > weekEnd) {
+          return;
+        }
+        if (isOpen) openCount += 1;
+        if (isResolved) resolvedCount += 1;
+      });
+
+      return { week: `Week ${index + 1}`, openCount, resolvedCount };
+    });
+  }, [incidentRecords]);
+
+  // Real-time KPI values (zeroed fallbacks; never fabricate mock counts)
   const kpiTotalVehicles = analytics?.totalVehiclesToday ?? stats?.totalVehicles ?? 0;
   const kpiActiveParked = analytics?.activeParkingSessions ?? stats?.activeParkingSessions ?? 0;
   const kpiEmptySlots = analytics?.availableSlots ?? stats?.availableSlots ?? 0;
   const kpiRevenueToday = analytics?.revenueToday ?? stats?.revenueToday ?? 0;
-  const kpiTotalHotels = displayHotels.length || stats?.totalHotels || 1;
-  const kpiTotalStaff = stats?.totalStaff ?? (displayHotels.reduce((acc, h) => acc + (h.staff_count || 0), 0) || 12);
+  const isSingleBranchSelected = isManager || (Boolean(selectedHotel) && selectedHotel !== "all");
+  const kpiTotalHotels = isSingleBranchSelected ? 1 : displayHotels.length;
+  const kpiTotalStaff = stats?.totalStaff ?? 0;
 
-  // Default fallback trend matching Image 2 curve
-  const defaultTrendData = useMemo(() => [
-    { time: "8 AM", value: 6, label: "6 vehicles" },
-    { time: "10 AM", value: 12, label: "12 vehicles" },
-    { time: "12 PM", value: 19, label: "19 vehicles" },
-    { time: "2 PM", value: 24, label: "24 vehicles" },
-    { time: "4 PM", value: 31, label: "31 vehicles (Peak)" },
-    { time: "6 PM", value: 23, label: "23 vehicles" },
-    { time: "8 PM", value: 21, label: "21 vehicles" },
-    { time: "10 PM", value: 32, label: "32 vehicles" },
+  // Deterministic zero-filled trend fallback when analytics has not loaded yet
+  const emptyHourlyTrend = useMemo(() => [
+    { time: "8 AM", value: 0, label: "0 vehicles" },
+    { time: "10 AM", value: 0, label: "0 vehicles" },
+    { time: "12 PM", value: 0, label: "0 vehicles" },
+    { time: "2 PM", value: 0, label: "0 vehicles" },
+    { time: "4 PM", value: 0, label: "0 vehicles" },
+    { time: "6 PM", value: 0, label: "0 vehicles" },
+    { time: "8 PM", value: 0, label: "0 vehicles" },
+    { time: "10 PM", value: 0, label: "0 vehicles" },
   ], []);
+
+  const emptyWeeklyTrend = useMemo(() => (
+    ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => ({
+      time: day,
+      value: 0,
+      label: "0 vehicles",
+    }))
+  ), []);
 
   // Time trend data points (Hourly today or Weekly)
   const trendData = useMemo(() => {
@@ -161,8 +273,8 @@ function LuxuryDashboardView({
         }`,
       }));
     }
-    return defaultTrendData;
-  }, [timeFilter, analytics?.hourlyTrend, analytics?.weeklyTrend, defaultTrendData]);
+    return timeFilter === "This Week" ? emptyWeeklyTrend : emptyHourlyTrend;
+  }, [timeFilter, analytics?.hourlyTrend, analytics?.weeklyTrend, emptyHourlyTrend, emptyWeeklyTrend]);
 
   // SVG Chart dimensions & dynamic path calculation
   const chartWidth = 620;
@@ -220,13 +332,13 @@ function LuxuryDashboardView({
     Others: "#1a0a2e",
   }), []);
 
-  // Vehicle type distribution with real-time support
-  const defaultVehicleTypes = useMemo(() => [
-    { label: "Sedan", percentage: 48, color: "#42235e", count: 60 },
-    { label: "SUV", percentage: 28, color: "#bc9b6a", count: 35 },
-    { label: "Luxury", percentage: 12, color: "#6c3a8c", count: 15 },
-    { label: "Sports", percentage: 7, color: "#d4aa70", count: 9 },
-    { label: "Others", percentage: 5, color: "#1a0a2e", count: 5 },
+  // Vehicle type distribution with zeroed fallback (no fabricated counts)
+  const emptyVehicleTypes = useMemo(() => [
+    { label: "Sedan", percentage: 0, color: "#42235e", count: 0 },
+    { label: "SUV", percentage: 0, color: "#bc9b6a", count: 0 },
+    { label: "Luxury", percentage: 0, color: "#6c3a8c", count: 0 },
+    { label: "Sports", percentage: 0, color: "#d4aa70", count: 0 },
+    { label: "Others", percentage: 0, color: "#1a0a2e", count: 0 },
   ], []);
 
   const vehicleTypes = useMemo(() => {
@@ -238,8 +350,8 @@ function LuxuryDashboardView({
         percentage: totalCount > 0 ? Math.round(((t.count || 0) / totalCount) * 100) : 0,
       }));
     }
-    return defaultVehicleTypes;
-  }, [analytics?.vehicleTypes, defaultVehicleTypes, BRAND_VEHICLE_COLORS]);
+    return emptyVehicleTypes;
+  }, [analytics?.vehicleTypes, emptyVehicleTypes, BRAND_VEHICLE_COLORS]);
 
   const totalDonutCount = useMemo(() => {
     if (analytics?.vehicleTypes && analytics.vehicleTypes.length > 0) {
@@ -307,28 +419,13 @@ function LuxuryDashboardView({
       {/* ========================================================
           1. WELCOME HERO BANNER (MATCHING IMAGE 1 & 2)
       ======================================================== */}
-      <section className="lux-welcome-banner">
-        <div className="lux-welcome-text">
-          <span className="lux-welcome-greeting">{greeting}</span>
-          <h1 className="lux-welcome-title">Welcome Back!</h1>
-
+      <DashboardHero greeting={greeting}>
           {/* Hotel / Branch Visible Selector (Single Row spanning across banner) */}
-          <div style={{ marginTop: "12px", width: "100%" }}>
-            <div style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                flexWrap: "nowrap",
-                overflowX: "auto",
-                whiteSpace: "nowrap",
-                paddingBottom: "4px",
-                width: "100%",
-                scrollbarWidth: "none"
-              }}>
-                {/* All Branches Button (Hidden for Managers - only Super Admin sees All) */}
-                {!isManager && (
+          <div className="lux-branch-selector">
+            {!isManager && (
                   <button
                     type="button"
+                    className="lux-branch-all-button"
                     onClick={() => onHotelChange("all")}
                     style={{
                       display: "inline-flex",
@@ -368,9 +465,19 @@ function LuxuryDashboardView({
                       </span>
                     )}
                   </button>
-                )}
+            )}
 
-                {/* Individual Branch Buttons */}
+            <div
+              className="lux-branch-list"
+              role="region"
+              aria-label="Hotel branches"
+              tabIndex={0}
+              onMouseDown={handleBranchDragStart}
+              onMouseMove={handleBranchDragMove}
+              onMouseUp={handleBranchDragEnd}
+              onMouseLeave={handleBranchDragEnd}
+              onClickCapture={suppressBranchClickAfterDrag}
+            >
                 {displayHotels.map((h) => {
                   const name = h.building_name || h.name || "Hotel Branch";
                   const loc = h.location && h.location !== name ? h.location : "";
@@ -434,19 +541,9 @@ function LuxuryDashboardView({
                     Loading hotel branches...
                   </span>
                 )}
-              </div>
+            </div>
           </div>
-        </div>
-
-        <div className="lux-welcome-visual">
-          <img
-            src="/welcome-hero-banner.jpg"
-            alt="Valet Parking Luxury Service"
-            className="lux-welcome-img"
-          />
-          <div className="lux-welcome-overlay dashboard-hero-feather" />
-        </div>
-      </section>
+      </DashboardHero>
 
       {/* ========================================================
           2. KPI STAT CARDS
@@ -460,7 +557,7 @@ function LuxuryDashboardView({
           <div className="lux-kpi-content-row">
             <div className="lux-kpi-left-col">
               <div className="lux-kpi-value">
-                {loading ? "--" : isManager ? "1" : kpiTotalHotels}
+                {loading ? "--" : kpiTotalHotels}
               </div>
               <div className="lux-kpi-title">Total Hotels</div>
             </div>
@@ -469,7 +566,7 @@ function LuxuryDashboardView({
                 <span className="lux-trend-arrow">↑</span>
                 <span className="lux-trend-num">Active</span>
               </div>
-              <div className="lux-kpi-compare">all locations</div>
+              <div className="lux-kpi-compare">{isSingleBranchSelected ? "selected branch" : "all locations"}</div>
             </div>
           </div>
         </div>
@@ -840,51 +937,50 @@ function LuxuryDashboardView({
             </div>
           </div>
 
-          <div className="lux-table-wrapper">
-            <table className="lux-activity-table">
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Vehicle No.</th>
-                  <th>Type</th>
-                  <th>Action</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentActivities.length === 0 ? (
-                  <tr>
-                    <td colSpan="5" style={{ textAlign: "center", padding: "28px 12px", color: "#8a757b", fontSize: "0.9rem" }}>
-                      No parking activity recorded yet today.
-                    </td>
-                  </tr>
-                ) : (
-                  recentActivities.map((row, idx) => (
-                    <tr key={row.id || idx}>
-                      <td className="lux-td-time">
-                        <Car size={14} className="lux-car-mini-icon" />
-                        <span>{row.time}</span>
-                      </td>
-                      <td className="lux-td-plate">
-                        <strong>{row.vehicleNo}</strong>
-                      </td>
-                      <td className="lux-td-type">{row.type}</td>
-                      <td className="lux-td-action">{row.action}</td>
-                      <td className="lux-td-status">
-                        <span className={`lux-status-pill ${row.statusClass}`}>
-                          {row.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+          <div className="lux-activity-table" role="table" aria-label="Recent activity">
+            <div className="lux-activity-table-header" role="rowgroup">
+              <div className="lux-activity-grid-row lux-activity-header-row" role="row">
+                <div role="columnheader">Time</div>
+                <div role="columnheader">Vehicle No.</div>
+                <div role="columnheader">Type</div>
+                <div role="columnheader">Action</div>
+                <div role="columnheader">Status</div>
+              </div>
+            </div>
+
+            <div className="lux-activity-table-body" role="rowgroup">
+              {recentActivities.length === 0 ? (
+                <div className="lux-activity-grid-row lux-activity-empty-row" role="row">
+                  <div className="lux-activity-empty" role="cell">
+                    No parking activity recorded yet today.
+                  </div>
+                </div>
+              ) : (
+                recentActivities.map((row, idx) => (
+                  <div className="lux-activity-grid-row lux-activity-data-row" role="row" key={row.id || idx}>
+                    <div className="lux-td-time" role="cell">
+                      <Car size={14} className="lux-car-mini-icon" />
+                      <span>{row.time}</span>
+                    </div>
+                    <div className="lux-td-plate" role="cell">
+                      <strong>{row.vehicleNo}</strong>
+                    </div>
+                    <div className="lux-td-type" role="cell">{row.type}</div>
+                    <div className="lux-td-action" role="cell">{row.action}</div>
+                    <div className="lux-td-status" role="cell">
+                      <span className={`lux-status-pill ${row.statusClass}`}>
+                        {row.status}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
 
         {/* Right: Operational Performance & Slot Analysis Card (Pie Chart) */}
-        <div className="lux-card lux-analysis-panel" style={{ padding: "20px 22px", display: "flex", flexDirection: "column", justifyContent: "flex-start" }}>
+        <div className="lux-card lux-analysis-panel lux-efficiency-card">
           <div>
             <div className="lux-card-topbar" style={{ marginBottom: "12px" }}>
               <div className="lux-card-title-group">
@@ -1004,12 +1100,12 @@ function LuxuryDashboardView({
               </div>
               <div style={{ background: "#fdfbf9", border: "1px solid #ebdcd5", borderRadius: "10px", padding: "10px 12px" }}>
                 <span style={{ fontSize: "11px", color: "#8a757b", display: "block" }}>Active Staff on Duty</span>
-                <strong style={{ fontSize: "15px", color: "#28103c", fontWeight: "700" }}>{stats?.activeStaff ?? 8} Members</strong>
+                <strong style={{ fontSize: "15px", color: "#28103c", fontWeight: "700" }}>{loading ? "--" : (stats?.activeStaff ?? 0)} Members</strong>
               </div>
             </div>
           </div>
 
-          <div style={{ marginTop: "12px", paddingTop: "10px", borderTop: "1px solid #f2e9e6", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div className="lux-efficiency-branch">
             <span style={{ fontSize: "11.5px", color: "#8c827a" }}>Selected Branch</span>
             <span style={{ fontSize: "11.5px", fontWeight: "700", color: "#42235e" }}>{activeHotelLabel}</span>
           </div>
@@ -1019,10 +1115,19 @@ function LuxuryDashboardView({
       {/* ========================================================
           5. ANALYTICS ROW: STAFF BAR + INCIDENT PIE + INCIDENT TREND
       ======================================================== */}
-      <section className={`lux-staff-incident-row${isManager ? " lux-staff-incident-row--manager" : ""}`}>
-        {/* Staff Breakdown Bar Chart */}
+      {(() => {
+        const showHotelComparison = !isManager && (!selectedHotel || selectedHotel === "all");
+        const rowModifiers = isManager
+          ? " lux-staff-incident-row--manager"
+          : !showHotelComparison
+          ? " lux-staff-incident-row--single-branch"
+          : "";
+
+        return (
+          <section className={`lux-staff-incident-row${rowModifiers}`}>
+        {/* Staff Breakdown Donut Chart */}
         {!isManager && (
-        <div className="lux-card lux-analytics-card">
+        <div className="lux-card lux-analytics-card lux-staff-donut-card">
           <div className="lux-card-topbar">
             <div className="lux-card-title-group">
               <Users size={18} className="lux-card-header-icon" />
@@ -1032,80 +1137,85 @@ function LuxuryDashboardView({
           {(() => {
             const sb = analytics?.staffBreakdown || {};
             const roles = [
-              { key: "manager", label: "Managers", color: "#42235e" },
-              { key: "valet", label: "Valets", color: "#6c349c" },
-              { key: "other", label: "Others", color: "#bc9b6a" },
+              { key: "manager", label: "Managers", color: "#42235e", count: Math.max(Number(sb.manager) || 0, 0) },
+              { key: "valet", label: "Valets", color: "#bc9b6a", count: Math.max(Number(sb.valet) || 0, 0) },
+              { key: "other", label: "Others", color: "#6c3a8c", count: Math.max(Number(sb.other) || 0, 0) },
             ];
-            const maxCount = Math.max(...roles.map(r => sb[r.key] || 0), 1);
-            const total = sb.total || 0;
-            return (
-              <div style={{ padding: "10px 0 4px" }}>
-                <div style={{ textAlign: "center", marginBottom: "12px" }}>
-                  <span style={{ fontSize: "28px", fontWeight: "800", color: "#42235e" }}>{total}</span>
-                  <span style={{ fontSize: "12px", color: "#8a757b", display: "block" }}>Active Staff Members</span>
-                </div>
-                {roles.map(r => {
-                  const count = sb[r.key] || 0;
-                  const pct = Math.round((count / maxCount) * 100);
-                  return (
-                    <div key={r.key} style={{ marginBottom: "12px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "4px" }}>
-                        <span style={{ color: "#57534e", fontWeight: "600" }}>{r.label}</span>
-                        <strong style={{ color: r.color }}>{count}</strong>
-                      </div>
-                      <div style={{ height: "8px", background: "#f3edea", borderRadius: "6px", overflow: "hidden" }}>
-                        <div style={{ height: "100%", width: `${pct}%`, background: r.color, borderRadius: "6px", transition: "width 0.5s ease" }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })()}
-        </div>
-        )}
+            const total = roles.reduce((sum, role) => sum + role.count, 0);
+            const radius = 70;
+            const circumference = 2 * Math.PI * radius;
+            let cumulativePercentage = 0;
+            const segments = roles
+              .filter((role) => role.count > 0)
+              .map((role) => {
+                const percentage = (role.count / total) * 100;
+                const segment = {
+                  ...role,
+                  percentage,
+                  strokeDasharray: `${(percentage / 100) * circumference} ${circumference}`,
+                  strokeDashoffset: -((cumulativePercentage / 100) * circumference),
+                };
+                cumulativePercentage += percentage;
+                return segment;
+              });
 
-        {/* Incident Weekly Bar Chart */}
-        <div className="lux-card lux-analytics-card">
-          <div className="lux-card-topbar">
-            <div className="lux-card-title-group">
-              <Shield size={18} className="lux-card-header-icon" />
-              <h3>Incidents by Week</h3>
-            </div>
-            <span className="lux-chart-meta">Last 4 weeks</span>
-          </div>
-          {(() => {
-            const trend = analytics?.incidentTrend || [];
-            const total = trend.reduce((sum, item) => sum + Number(item.count || 0), 0);
-            if (trend.length === 0) {
-              return (
-                <div className="lux-incident-empty">
-                  <Shield size={32} />
-                  <span>No incident trend data</span>
-                </div>
-              );
-            }
-            const maxCount = Math.max(...trend.map((item) => Number(item.count || 0)), 1);
-            const chartMaximum = maxCount === 1 ? 2 : Math.ceil(maxCount / 2) * 2;
-            const midpoint = Math.ceil(chartMaximum / 2);
             return (
-              <div className="lux-chart-shell lux-incident-chart-shell" role="img" aria-label={`${total} incidents across four weeks`}>
-                <div className="lux-chart-y-axis" aria-hidden="true">
-                  <span>{chartMaximum}</span>
-                  <span>{midpoint}</span>
-                  <span>0</span>
+              <div className="lux-donut-content-row lux-staff-donut-content">
+                <div
+                  className="lux-donut-svg-wrap"
+                  role="img"
+                  aria-label={`Total staff: ${total}. ${roles.map((role) => `${role.label}: ${role.count}`).join(", ")}`}
+                >
+                  <svg viewBox="0 0 170 170" className="lux-donut-svg" aria-hidden="true">
+                    <g transform="rotate(-90 85 85)">
+                      {total === 0 ? (
+                        <circle
+                          cx="85"
+                          cy="85"
+                          r={radius}
+                          fill="transparent"
+                          stroke="#eee6f4"
+                          strokeWidth="28"
+                        />
+                      ) : segments.map((segment) => (
+                        <circle
+                          key={segment.key}
+                          cx="85"
+                          cy="85"
+                          r={radius}
+                          fill="transparent"
+                          stroke={segment.color}
+                          strokeWidth="28"
+                          strokeDasharray={segment.strokeDasharray}
+                          strokeDashoffset={segment.strokeDashoffset}
+                          className="lux-donut-segment"
+                        />
+                      ))}
+                    </g>
+                  </svg>
+                  <div className="lux-donut-center">
+                    <span className="lux-donut-count">{total}</span>
+                    <span className="lux-donut-total">TOTAL STAFF</span>
+                  </div>
                 </div>
-                <div className="lux-weekly-incident-chart">
-                  {trend.map((item, index) => {
-                    const count = Number(item.count || 0);
-                    const height = count === 0 ? 4 : Math.max(8, (count / chartMaximum) * 100);
+
+                <div className="lux-donut-legend lux-staff-donut-legend">
+                  {roles.map((role) => {
+                    const percentage = total > 0
+                      ? Math.round((role.count / total) * 100)
+                      : 0;
                     return (
-                      <div key={`${item.week}-${index}`} className="lux-weekly-incident-column" title={`${item.week}: ${count} incidents`}>
-                        <span className="lux-weekly-incident-count">{count}</span>
-                        <div className="lux-weekly-incident-track">
-                          <div className="lux-weekly-incident-bar" style={{ height: `${height}%` }} />
-                        </div>
-                        <span className="lux-weekly-incident-label">{item.week}</span>
+                      <div key={role.key} className="lux-legend-item lux-staff-legend-item">
+                        <span
+                          className="lux-legend-dot"
+                          style={{ backgroundColor: role.color }}
+                          aria-hidden="true"
+                        />
+                        <span className="lux-legend-name">{role.label}</span>
+                        <span className="lux-staff-legend-value">
+                          <strong>{role.count}</strong>
+                          <small>{percentage}%</small>
+                        </span>
                       </div>
                     );
                   })}
@@ -1114,70 +1224,207 @@ function LuxuryDashboardView({
             );
           })()}
         </div>
+        )}
 
-        {/* Hotel-Wise Comparison Bar Chart */}
-        {!isManager && (
-        <div className="lux-card lux-analytics-card">
+        {/* Weekly Open and Resolved Incident Trend */}
+        <div className="lux-card lux-analytics-card lux-incident-trend-card">
           <div className="lux-card-topbar">
             <div className="lux-card-title-group">
-              <Building2 size={18} className="lux-card-header-icon" />
-              <h3>Hotel-Wise Comparison</h3>
+              <TrendingUp size={18} className="lux-card-header-icon" />
+              <h3>Incidents</h3>
             </div>
-            <span style={{ fontSize: "11px", fontWeight: "700", color: "#bc9b6a", background: "rgba(188, 155, 106, 0.12)", padding: "2px 8px", borderRadius: "10px" }}>
-              {(() => {
-                const data = hotelReports.length > 0 ? hotelReports : displayHotels;
-                return `${data.length} Branches`;
-              })()}
-            </span>
+            <span className="lux-chart-meta">4-WK</span>
           </div>
           {(() => {
-            const data = hotelReports.length > 0
-              ? hotelReports
-              : displayHotels.map((h, i) => ({
-                  hotel_id: h.id,
-                  hotel_name: h.building_name || h.name || `Branch ${i + 1}`,
-                  totalSlots: h.total_slots || 50,
-                  occupiedSlots: Math.round(((h.occupancyRate || (i === 0 ? 68 : 42)) / 100) * (h.total_slots || 50)),
-                  occupancyRate: h.occupancyRate ?? (i === 0 ? 68 : 42),
-                  sessionsCount: h.sessionsCount ?? 14,
-                  revenue: h.revenue ?? (i === 0 ? 12400 : 7800),
-                }));
-
-            if (!data || data.length === 0) {
+            const trend = incidentWeeklySeries;
+            if (!Array.isArray(trend) || trend.length !== 4) {
               return (
+                <div className="lux-incident-empty">
+                  <TrendingUp size={30} />
+                  <span>{loading ? "Loading incident trends..." : "No incident trend data"}</span>
+                </div>
+              );
+            }
+
+            const chartData = trend.map((item, index) => ({
+              week: item.week || `Week ${index + 1}`,
+              openCount: Math.max(0, Number(item.openCount) || 0),
+              resolvedCount: Math.max(0, Number(item.resolvedCount) || 0),
+            }));
+            const openTotal = chartData.reduce((sum, item) => sum + item.openCount, 0);
+            const resolvedTotal = chartData.reduce((sum, item) => sum + item.resolvedCount, 0);
+            const maxObserved = Math.max(0, ...chartData.flatMap((item) => [item.openCount, item.resolvedCount]));
+            const yMaximum = Math.max(4, Math.ceil(maxObserved / 4) * 4);
+            const yTicks = Array.from({ length: 5 }, (_, index) => yMaximum - index * (yMaximum / 4));
+            const plot = { left: 54, right: 704, top: 22, bottom: 224 };
+            const plotWidth = plot.right - plot.left;
+            const plotHeight = plot.bottom - plot.top;
+            const xFor = (index) => plot.left + (plotWidth * index) / (chartData.length - 1);
+            const yFor = (value) => plot.bottom - (value / yMaximum) * plotHeight;
+            const getPoints = (key) => chartData.map((item, index) => ({
+              x: xFor(index),
+              y: yFor(item[key]),
+              value: item[key],
+              week: item.week,
+            }));
+            const smoothPath = (points) => points.map((point, index) => {
+              if (index === 0) return `M ${point.x} ${point.y}`;
+              const previous = points[index - 1];
+              const beforePrevious = points[Math.max(0, index - 2)];
+              const next = points[Math.min(points.length - 1, index + 1)];
+              const controlOne = {
+                x: previous.x + (point.x - beforePrevious.x) / 6,
+                y: previous.y + (point.y - beforePrevious.y) / 6,
+              };
+              const controlTwo = {
+                x: point.x - (next.x - previous.x) / 6,
+                y: point.y - (next.y - previous.y) / 6,
+              };
+              return `C ${controlOne.x} ${controlOne.y}, ${controlTwo.x} ${controlTwo.y}, ${point.x} ${point.y}`;
+            }).join(" ");
+            const lines = [
+              { key: "openCount", label: "Open Incidents", total: openTotal, color: "#211b27", points: getPoints("openCount") },
+              { key: "resolvedCount", label: "Resolved Incidents", total: resolvedTotal, color: "#df9b13", points: getPoints("resolvedCount") },
+            ];
+            return (
+              <>
+                <div className="lux-incident-legend" aria-label="Incident totals for the last four weeks">
+                  {lines.map((line) => (
+                    <span className="lux-incident-legend-item" key={line.key}>
+                      <span className="lux-incident-legend-dot" style={{ backgroundColor: line.color }} aria-hidden="true" />
+                      <span>{line.label}</span>
+                      <strong>{line.total}</strong>
+                    </span>
+                  ))}
+                </div>
+                <div className="lux-incident-chart-stage">
+                  <svg
+                    className="lux-incident-line-chart"
+                    viewBox="0 0 720 278"
+                    role="img"
+                    aria-label={`Open incidents ${openTotal}, resolved incidents ${resolvedTotal}, across four weeks`}
+                  >
+                    {yTicks.map((tick, index) => {
+                      const y = yFor(tick);
+                      return (
+                        <g key={`incident-y-tick-${index}`}>
+                          <line className="lux-incident-grid-line" x1={plot.left} x2={plot.right} y1={y} y2={y} />
+                          <text className="lux-incident-y-label" x={plot.left - 12} y={y + 4} textAnchor="end">{Math.round(tick)}</text>
+                        </g>
+                      );
+                    })}
+                    <line className="lux-incident-axis-line" x1={plot.left} x2={plot.right} y1={plot.bottom} y2={plot.bottom} />
+                    {chartData.map((item, index) => (
+                      <text className="lux-incident-x-label" key={`incident-x-${item.week}`} x={xFor(index)} y={plot.bottom + 30} textAnchor="middle">
+                        {item.week}
+                      </text>
+                    ))}
+                    {lines.map((line) => (
+                      <g key={line.key}>
+                        <path className="lux-incident-series-line" d={smoothPath(line.points)} stroke={line.color} />
+                        {line.points.map((point, index) => {
+                          const hover = () => setHoveredIncidentPoint({
+                            label: line.label,
+                            week: point.week,
+                            count: point.value,
+                            color: line.color,
+                            x: point.x,
+                            y: point.y,
+                          });
+                          return (
+                            <circle
+                              className="lux-incident-series-point"
+                              key={`${line.key}-${point.week}`}
+                              cx={point.x}
+                              cy={point.y}
+                              r="5.5"
+                              fill={line.color}
+                              tabIndex="0"
+                              aria-label={`${point.week}, ${line.label}: ${point.value}`}
+                              onMouseEnter={hover}
+                              onMouseLeave={() => setHoveredIncidentPoint(null)}
+                              onFocus={hover}
+                              onBlur={() => setHoveredIncidentPoint(null)}
+                            >
+                              <title>{`${point.week}: ${line.label} ${point.value}`}</title>
+                            </circle>
+                          );
+                        })}
+                      </g>
+                    ))}
+                  </svg>
+                  {hoveredIncidentPoint && (
+                    <div
+                      className="lux-incident-tooltip"
+                      style={{
+                        left: `${Math.min(84, Math.max(16, (hoveredIncidentPoint.x / 720) * 100))}%`,
+                        top: `${(hoveredIncidentPoint.y / 278) * 100}%`,
+                        "--incident-tooltip-color": hoveredIncidentPoint.color,
+                      }}
+                      role="status"
+                    >
+                      <strong>{hoveredIncidentPoint.week}</strong>
+                      <span><i />{hoveredIncidentPoint.label}: {hoveredIncidentPoint.count}</span>
+                    </div>
+                  )}
+                </div>
+              </>
+            );
+          })()}
+        </div>
+
+        {/* Hotel-Wise Comparison Bar Chart (only shown for All Branches) */}
+        {showHotelComparison && (() => {
+          const allReports = Array.isArray(hotelReports) ? hotelReports : [];
+
+          return (
+            <div className="lux-card lux-analytics-card">
+              <div className="lux-card-topbar">
+                <div className="lux-card-title-group">
+                  <Building2 size={18} className="lux-card-header-icon" />
+                  <h3>Hotel-Wise Comparison</h3>
+                </div>
+                <span style={{ fontSize: "11px", fontWeight: "700", color: "#bc9b6a", background: "rgba(188, 155, 106, 0.12)", padding: "2px 8px", borderRadius: "10px" }}>
+                  {`${allReports.length} ${allReports.length === 1 ? "Branch" : "Branches"}`}
+                </span>
+              </div>
+              {loading && allReports.length === 0 ? (
+                <div style={{ color: "#8a757b", fontSize: "13px", textAlign: "center", padding: "32px 0" }}>
+                  Loading hotel comparison...
+                </div>
+              ) : allReports.length === 0 ? (
                 <div style={{ color: "#8a757b", fontSize: "13px", textAlign: "center", padding: "32px 0" }}>
                   No hotel comparison data
                 </div>
-              );
-            }
-
-            return (
-              <div className="lux-chart-shell lux-hotel-chart-shell" role="img" aria-label="Hotel occupancy comparison bar chart">
-                <div className="lux-chart-y-axis" aria-hidden="true">
-                  <span>100%</span>
-                  <span>50%</span>
-                  <span>0%</span>
-                </div>
-                <div className="lux-hotel-comparison-chart">
-                  {data.map((h) => {
-                    const rate = Math.min(100, Math.max(0, Number(h.occupancyRate || 0)));
-                    return (
-                      <div key={h.hotel_id} className="lux-hotel-chart-column" title={`${h.hotel_name}: ${rate}% occupancy`}>
-                        <strong className="lux-hotel-chart-value">{rate}%</strong>
-                        <div className="lux-hotel-chart-track">
-                          <div className="lux-hotel-chart-bar" style={{ height: `${Math.max(3, rate)}%` }} />
+              ) : (
+                <div className="lux-chart-shell lux-hotel-chart-shell" role="img" aria-label="Hotel occupancy comparison bar chart">
+                  <div className="lux-chart-y-axis" aria-hidden="true">
+                    <span>100%</span>
+                    <span>50%</span>
+                    <span>0%</span>
+                  </div>
+                  <div className="lux-hotel-comparison-chart">
+                    {allReports.map((h) => {
+                      const rate = Math.min(100, Math.max(0, Number(h.occupancyRate || 0)));
+                      return (
+                        <div key={h.hotel_id} className="lux-hotel-chart-column" title={`${h.hotel_name}: ${rate}% occupancy`}>
+                          <strong className="lux-hotel-chart-value">{rate}%</strong>
+                          <div className="lux-hotel-chart-track">
+                            <div className="lux-hotel-chart-bar" style={{ height: `${Math.max(3, rate)}%` }} />
+                          </div>
+                          <span className="lux-hotel-chart-name" title={h.hotel_name}>{h.hotel_name}</span>
                         </div>
-                        <span className="lux-hotel-chart-name" title={h.hotel_name}>{h.hotel_name}</span>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            );
-          })()}
-        </div>
-        )}
-      </section>
+              )}
+            </div>
+          );
+        })()}
+          </section>
+        );
+      })()}
     </div>
   );
 }

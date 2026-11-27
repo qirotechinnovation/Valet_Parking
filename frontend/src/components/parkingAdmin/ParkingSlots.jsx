@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   ChevronDown,
   RefreshCw,
@@ -295,13 +295,33 @@ const getZoneName = (zone) => {
 };
 
 const getZoneKey = (slot) => {
+  // 1. Prefer the actual configured block_code from parking_areas (most accurate)
+  if (slot?.block_code && String(slot.block_code).trim()) {
+    return String(slot.block_code).trim().toUpperCase();
+  }
+
+  // 2. Fall back to the zone field if present
   const raw = typeof slot?.zone === "object"
     ? slot.zone.zone_code || slot.zone.zone_name
     : String(slot?.zone || "").trim();
   if (raw) {
     return raw.toUpperCase() === "ACCESSIBLE" ? "Accessible" : raw.toUpperCase();
   }
+
+  // 3. Last resort: parse the slot_number to extract block code
+  // Slot numbers are formatted as HOTEL-BLOCKCODE-NUM (e.g. MAN-GR-01)
+  // Extract the middle segment (block code) rather than the first segment (hotel prefix)
   const slotNumber = String(slot?.slot_number || "");
+  const parts = slotNumber.split("-");
+  if (parts.length >= 3) {
+    // Format: PREFIX-BLOCKCODE-NUM → return BLOCKCODE
+    return parts[1].toUpperCase();
+  }
+  if (parts.length === 2) {
+    // Format: BLOCKCODE-NUM → return BLOCKCODE
+    return parts[0].toUpperCase();
+  }
+  // Single segment: take leading letters
   const match = slotNumber.match(/^[A-Za-z]+/);
   return match?.[0]?.toUpperCase() || "A";
 };
@@ -309,6 +329,71 @@ const getZoneKey = (slot) => {
 // Slots are created by the super admin as blocks (A-01 ... A-50). The grid is
 // just those slots laid out block by block, in slot-number order.
 const GRID_COLUMNS = 6;
+
+const ParkingFilterDropdown = ({ value, onChange, options, label }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = React.useRef(null);
+  const menuId = useId();
+  const selectedOption = options.find((option) => option.value === value) || options[0];
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const handlePointerDown = (event) => {
+      if (!dropdownRef.current?.contains(event.target)) setIsOpen(false);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setIsOpen(false);
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
+
+  return (
+    <div className={`custom-select-box ${isOpen ? "is-open" : ""}`} ref={dropdownRef}>
+      <button
+        type="button"
+        className="parking-filter-select"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-controls={menuId}
+        onClick={() => setIsOpen((open) => !open)}
+      >
+        <span>{selectedOption?.label}</span>
+        <ChevronDown size={15} aria-hidden="true" />
+      </button>
+      {isOpen && (
+        <div className="parking-filter-options" id={menuId} role="listbox" aria-label={label}>
+          {options.map((option) => {
+            const selected = option.value === value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                className={`parking-filter-option ${selected ? "selected" : ""}`}
+                onClick={() => {
+                  onChange(option.value);
+                  setIsOpen(false);
+                }}
+              >
+                <span>{option.label}</span>
+                {selected && <Check size={15} aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const createBlockLayout = (slots) => {
   const groups = new Map();
@@ -354,11 +439,26 @@ const createBlockLayout = (slots) => {
 /* ==========================================================================
    MAIN PARKING SLOTS DASHBOARD COMPONENT
    ========================================================================== */
-const ParkingSlots = ({ scope = "manager" }) => {
+const ParkingSlots = ({
+  scope = "manager",
+  hotels: controlledHotels,
+  selectedHotel: controlledHotel,
+  onHotelChange: controlledOnHotelChange,
+}) => {
   const isValetScope = scope === "valet";
+  const isAdminScope = scope === "admin";
   const [slots, setSlots] = useState([]);
-  const [hotels, setHotels] = useState([]);
-  const [selectedHotel, setSelectedHotel] = useState("all");
+  const [internalHotels, setInternalHotels] = useState([]);
+  const [internalSelectedHotel, setInternalSelectedHotel] = useState("all");
+  const isControlledBranch =
+    !isValetScope &&
+    controlledHotel !== undefined &&
+    typeof controlledOnHotelChange === "function";
+  const selectedHotel = isControlledBranch ? controlledHotel : internalSelectedHotel;
+  const setSelectedHotel = isControlledBranch ? controlledOnHotelChange : setInternalSelectedHotel;
+  const hotels = !isValetScope && Array.isArray(controlledHotels) && controlledHotels.length > 0
+    ? controlledHotels
+    : internalHotels;
   const [areaMap, setAreaMap] = useState(null);
   const [assignment, setAssignment] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -374,19 +474,38 @@ const ParkingSlots = ({ scope = "manager" }) => {
   const [selectedStatus, setSelectedStatus] = useState("");
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [statusUpdateError, setStatusUpdateError] = useState("");
+  const slotsRequestVersion = React.useRef(0);
+  const slotsAbortRef = React.useRef(null);
+  const shouldAutoSelectFirstBlock = React.useRef(true);
 
   useEffect(() => {
-    if (!isValetScope) {
-      getBuildings()
-        .then((res) => {
-          if (res?.buildings) setHotels(res.buildings);
-        })
-        .catch((err) => console.error("Error loading buildings for slots:", err));
+    if (isValetScope) return undefined;
+    if (Array.isArray(controlledHotels) && controlledHotels.length > 0) {
+      setInternalHotels(controlledHotels);
+      return undefined;
     }
-  }, [isValetScope]);
+    let active = true;
+    getBuildings()
+      .then((res) => {
+        if (active && res?.buildings) setInternalHotels(res.buildings);
+      })
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("Error loading buildings for slots:", err);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [isValetScope, controlledHotels]);
 
   // Fetch slots data
   const fetchSlots = useCallback(async (silent = false) => {
+    slotsAbortRef.current?.abort();
+    const controller = new AbortController();
+    slotsAbortRef.current = controller;
+    const requestVersion = ++slotsRequestVersion.current;
+    const selectingNewBranch = shouldAutoSelectFirstBlock.current;
     try {
       if (!silent) setLoading(true);
       setError("");
@@ -397,7 +516,9 @@ const ParkingSlots = ({ scope = "manager" }) => {
 
       const response = isValetScope
         ? await getValetParkingSlots()
-        : await apiClient(`/api/parking-slots${hotelQuery}`);
+        : await apiClient(`/api/parking-slots${hotelQuery}`, { signal: controller.signal });
+
+      if (controller.signal.aborted || requestVersion !== slotsRequestVersion.current) return;
 
       if (!response || response.success !== true) {
         throw new Error(response?.message || "Failed to fetch parking slots.");
@@ -412,39 +533,73 @@ const ParkingSlots = ({ scope = "manager" }) => {
       const fetchedSlots = layout.slots;
       setSlots(fetchedSlots);
 
-      // Auto-select first occupied slot for inspector view if none selected
+      // Reset block selection to "All Spaces" whenever a branch is fetched/selected
+      setActiveZone("all");
+      setZoneFilter("all");
+      shouldAutoSelectFirstBlock.current = false;
+
+      // Keep selected slot synchronized with the current branch
       setSelectedSlot((prev) => {
-        if (!prev && fetchedSlots.length > 0) {
+        // If prev slot is still in fetchedSlots, keep it updated with fresh backend data
+        const stillPresent = prev ? fetchedSlots.find((slot) => slot.id === prev.id) : null;
+        if (stillPresent) return stillPresent;
+
+        // If newly selected branch or no prev slot, pick first occupied or first slot
+        if (fetchedSlots.length > 0) {
           const firstOccupied = fetchedSlots.find((s) => s.status === "occupied" || s.assigned_vehicle);
           return firstOccupied || fetchedSlots[0];
-        }
-        if (prev) {
-          // Keep selected slot updated with latest server state
-          const updated = fetchedSlots.find((s) => s.id === prev.id);
-          return updated || (isValetScope ? fetchedSlots[0] || null : prev);
         }
         return null;
       });
     } catch (err) {
+      if (err?.name === "AbortError" || requestVersion !== slotsRequestVersion.current) return;
       console.error("Fetch parking slots error:", err);
       if (!silent) setError(err?.message || "Failed to fetch parking slots.");
       setSlots([]);
       setAreaMap(null);
       setAssignment(null);
+      setActiveZone("all");
+      setZoneFilter("all");
+      shouldAutoSelectFirstBlock.current = false;
       if (isValetScope) setSelectedSlot(null);
     } finally {
-      if (!silent) setLoading(false);
+      if (!controller.signal.aborted && requestVersion === slotsRequestVersion.current && !silent) setLoading(false);
     }
   }, [isValetScope, selectedHotel]);
 
+  const handleHotelChange = useCallback((hotelId) => {
+    slotsAbortRef.current?.abort();
+    slotsRequestVersion.current += 1;
+    shouldAutoSelectFirstBlock.current = true;
+    setSelectedHotel(hotelId);
+    setLoading(true);
+    setSlots([]);
+    setAreaMap(null);
+    setAssignment(null);
+    setSelectedSlot(null);
+    setSelectedStatus("");
+    setStatusUpdateError("");
+    setActiveZone("all");
+    setZoneFilter("all");
+    setStatusFilter("all");
+    setSearch("");
+  }, [setSelectedHotel]);
+
   useEffect(() => {
+    shouldAutoSelectFirstBlock.current = true;
+    setActiveZone("all");
+    setZoneFilter("all");
     fetchSlots();
+    return () => {
+      slotsAbortRef.current?.abort();
+    };
   }, [fetchSlots]);
 
   useRealtimeSync({
     tables: ["parking_slots", "parking_sessions"],
     onUpdate: () => fetchSlots(true),
     interval: 3500,
+    enabled: !isAdminScope,
   });
 
   // Calculate distinct facility zones with live occupancy counts
@@ -548,15 +703,12 @@ const ParkingSlots = ({ scope = "manager" }) => {
         statusFilter === "all" ||
         String(slot.status || "").toLowerCase() === statusFilter.toLowerCase();
 
-      const matchesZone =
-        zoneFilter === "all" || zone.toLowerCase() === zoneFilter.toLowerCase();
-
       const matchesActiveZone =
         activeZone === "all" || zone.toLowerCase() === activeZone.toLowerCase();
 
-      return matchesSearch && matchesStatus && matchesZone && matchesActiveZone;
+      return matchesSearch && matchesStatus && matchesActiveZone;
     });
-  }, [slots, search, statusFilter, zoneFilter, activeZone]);
+  }, [slots, search, statusFilter, activeZone]);
 
   // Overall metric counts
   const slotCounts = useMemo(() => {
@@ -569,21 +721,15 @@ const ParkingSlots = ({ scope = "manager" }) => {
     return { total, occupied, available, maintenance, occupancyRate };
   }, [slots]);
 
-  // Organize bays into balanced rows for map visual
+  // Filtered slots according to search, status, and active block
+  const mapFilteredSlots = filteredSlots;
+
+  // Active zone object if a specific block is selected
   const activeMapZone = useMemo(() => {
     if (activeZone === "all") return null;
-
     const zones = areaMap?.zones || [];
     return zones.find((zone) => getZoneKey({ zone }) === activeZone) || null;
   }, [areaMap, activeZone]);
-
-  const mapFilteredSlots = useMemo(
-    () =>
-      filteredSlots.filter(
-        (slot) => !activeMapZone || slot.zone_id === activeMapZone.id
-      ),
-    [filteredSlots, activeMapZone]
-  );
 
   const parkingRows = useMemo(() => {
     return Array.from(
@@ -614,12 +760,9 @@ const ParkingSlots = ({ scope = "manager" }) => {
           1. DASHBOARD HEADER
           =================================================================== */}
       <header className="facility-dashboard-header">
+        <span className="facility-heading-accent" aria-hidden="true" />
         <div className="facility-header-brand">
-          <div className="facility-eyebrow-chip">
-            <span className="live-pulsing-green-dot" />
-            <span>{isValetScope ? "MY ASSIGNED PARKING AREA" : "REAL-TIME FACILITY MAP"}</span>
-          </div>
-          <h1>Parking Space Overview</h1>
+          <h1 className="admin-page-title">Parking Slots</h1>
         </div>
 
         <div className="facility-header-actions" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -638,11 +781,11 @@ const ParkingSlots = ({ scope = "manager" }) => {
 
       {/* DEDICATED HOTEL BRANCH FILTER ROW */}
       {!isValetScope && hotels.length > 0 && (
-        <div style={{ background: "#ffffff", padding: "14px 20px", borderRadius: "14px", border: "1px solid #f1e4e6", margin: "16px 0 20px" }}>
+        <div className="facility-branch-filter">
           <BranchSelector
             hotels={hotels}
             selectedHotel={selectedHotel}
-            onSelectHotel={setSelectedHotel}
+            onSelectHotel={handleHotelChange}
             label="Hotel Branch:"
             allLabel="All Branches"
             size="sm"
@@ -655,11 +798,11 @@ const ParkingSlots = ({ scope = "manager" }) => {
           =================================================================== */}
       <div className="facility-kpi-grid">
         <div className="facility-kpi-card">
-          <div className="kpi-icon-wrap total">
-            <CircleParking size={22} />
+          <div className="infra-summary-icon">
+            <CircleParking size={26} strokeWidth={2} />
           </div>
           <div className="kpi-details">
-            <span className="kpi-label">TOTAL SPACES</span>
+            <span className="kpi-label">Total Spaces</span>
             <div className="kpi-number-row">
               <h3>{slotCounts.total}</h3>
               <span className="kpi-tag">100% Capacity</span>
@@ -668,11 +811,11 @@ const ParkingSlots = ({ scope = "manager" }) => {
         </div>
 
         <div className="facility-kpi-card highlight-occupied">
-          <div className="kpi-icon-wrap occupied">
-            <CarIcon size={22} />
+          <div className="infra-summary-icon">
+            <CarIcon size={26} strokeWidth={2} />
           </div>
           <div className="kpi-details">
-            <span className="kpi-label">OCCUPIED BAYS</span>
+            <span className="kpi-label">Occupied Bays</span>
             <div className="kpi-number-row">
               <h3>{slotCounts.occupied}</h3>
               <span className="kpi-badge occupied">{slotCounts.occupancyRate}% Rate</span>
@@ -681,11 +824,11 @@ const ParkingSlots = ({ scope = "manager" }) => {
         </div>
 
         <div className="facility-kpi-card highlight-available">
-          <div className="kpi-icon-wrap available">
-            <CheckCircle2 size={22} />
+          <div className="infra-summary-icon">
+            <CheckCircle2 size={26} strokeWidth={2} />
           </div>
           <div className="kpi-details">
-            <span className="kpi-label">AVAILABLE NOW</span>
+            <span className="kpi-label">Available Now</span>
             <div className="kpi-number-row">
               <h3>{slotCounts.available}</h3>
               <span className="kpi-badge available">Ready</span>
@@ -694,11 +837,11 @@ const ParkingSlots = ({ scope = "manager" }) => {
         </div>
 
         <div className="facility-kpi-card">
-          <div className="kpi-icon-wrap maintenance">
-            <Settings2 size={22} />
+          <div className="infra-summary-icon">
+            <Settings2 size={26} strokeWidth={2} />
           </div>
           <div className="kpi-details">
-            <span className="kpi-label">MAINTENANCE / EV</span>
+            <span className="kpi-label">Maintenance / EV</span>
             <div className="kpi-number-row">
               <h3>{slotCounts.maintenance}</h3>
               <span className="kpi-tag neutral">Operational</span>
@@ -716,7 +859,10 @@ const ParkingSlots = ({ scope = "manager" }) => {
           <button
             type="button"
             className={`zone-pill-btn ${activeZone === "all" ? "active" : ""}`}
-            onClick={() => setActiveZone("all")}
+            onClick={() => {
+              setActiveZone("all");
+              setZoneFilter("all");
+            }}
           >
             <span>All Spaces</span>
             <span className="pill-count-bubble">{slots.length}</span>
@@ -727,7 +873,10 @@ const ParkingSlots = ({ scope = "manager" }) => {
               key={zone.key}
               type="button"
               className={`zone-pill-btn ${activeZone === zone.key ? "active" : ""}`}
-              onClick={() => setActiveZone(zone.key)}
+              onClick={() => {
+                setActiveZone(zone.key);
+                setZoneFilter(zone.key);
+              }}
             >
               <span>{zone.label}</span>
               <span className="pill-count-bubble">
@@ -736,9 +885,10 @@ const ParkingSlots = ({ scope = "manager" }) => {
             </button>
           ))}
         </div>
+      </div>
 
-        {/* Search & Filter Inputs */}
-        <div className="facility-filter-toolbar">
+      {/* Search & Filter Inputs stay in their own row below the spaces container. */}
+      <div className="facility-filter-toolbar">
           <div className="facility-search-field">
             <Search size={15} />
             <input
@@ -759,35 +909,31 @@ const ParkingSlots = ({ scope = "manager" }) => {
             )}
           </div>
 
-          <div className="custom-select-box">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="all">All Statuses</option>
-              <option value="available">Available</option>
-              <option value="occupied">Occupied</option>
-              <option value="maintenance">Maintenance</option>
-              <option value="retrieval">Retrieval</option>
-            </select>
-            <ChevronDown size={14} />
-          </div>
+          <ParkingFilterDropdown
+            label="Filter by status"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: "all", label: "All Statuses" },
+              { value: "available", label: "Available" },
+              { value: "occupied", label: "Occupied" },
+              { value: "maintenance", label: "Maintenance" },
+              { value: "retrieval", label: "Retrieval" },
+            ]}
+          />
 
-          <div className="custom-select-box">
-            <select
-              value={zoneFilter}
-              onChange={(e) => setZoneFilter(e.target.value)}
-            >
-              <option value="all">All Zones</option>
-              {availableZones.map((z) => (
-                <option key={z.key} value={z.key}>
-                  {z.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={14} />
-          </div>
-        </div>
+          <ParkingFilterDropdown
+            label="Filter by zone"
+            value={activeZone}
+            onChange={(value) => {
+              setZoneFilter(value);
+              setActiveZone(value);
+            }}
+            options={[
+              { value: "all", label: "All Zones" },
+              ...availableZones.map((zone) => ({ value: zone.key, label: zone.label })),
+            ]}
+          />
       </div>
 
       {/* ===================================================================
@@ -801,30 +947,18 @@ const ParkingSlots = ({ scope = "manager" }) => {
             <div className="map-card-header">
               <div className="map-title-wrap">
                 <h2>
-                  {activeMapZone?.zone_name || "All Spaces"}
+                  {activeZone === "all" ? "All Spaces" : getZoneName(activeZone)}
                 </h2>
                 <span className="bays-counter-pill">
                   {mapFilteredSlots.length} Bays Active
                 </span>
                 
                 {/* View Mode Switcher */}
-                <div style={{ display: "inline-flex", background: "#f1ebe9", borderRadius: "8px", padding: "3px", marginLeft: "12px", border: "1px solid #e2d7d5" }}>
+                <div className="facility-view-toggle">
                   <button
                     type="button"
                     onClick={() => setSlotViewMode("cinema")}
-                    style={{
-                      padding: "4px 10px",
-                      borderRadius: "6px",
-                      border: "none",
-                      fontSize: "12px",
-                      fontWeight: "700",
-                      cursor: "pointer",
-                      background: slotViewMode === "cinema" ? "#42235e" : "transparent",
-                      color: slotViewMode === "cinema" ? "#ffffff" : "#635256",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "5px"
-                    }}
+                    className={`facility-view-toggle-btn ${slotViewMode === "cinema" ? "active" : ""}`}
                   >
                     <Grid3X3 size={13} />
                     <span>Seat Matrix</span>
@@ -832,19 +966,7 @@ const ParkingSlots = ({ scope = "manager" }) => {
                   <button
                     type="button"
                     onClick={() => setSlotViewMode("map")}
-                    style={{
-                      padding: "4px 10px",
-                      borderRadius: "6px",
-                      border: "none",
-                      fontSize: "12px",
-                      fontWeight: "700",
-                      cursor: "pointer",
-                      background: slotViewMode === "map" ? "#42235e" : "transparent",
-                      color: slotViewMode === "map" ? "#ffffff" : "#635256",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "5px"
-                    }}
+                    className={`facility-view-toggle-btn ${slotViewMode === "map" ? "active" : ""}`}
                   >
                     <LayoutGrid size={13} />
                     <span>Bay View</span>
@@ -857,11 +979,11 @@ const ParkingSlots = ({ scope = "manager" }) => {
                   <>
                     <span className="legend-chip">
                       <span style={{ display: "inline-block", width: "14px", height: "14px", borderRadius: "3px", background: "#16a34a", marginRight: "5px" }} />
-                      Free (Green)
+                      Free
                     </span>
                     <span className="legend-chip">
                       <span style={{ display: "inline-block", width: "14px", height: "14px", borderRadius: "3px", background: "#dc2626", marginRight: "5px" }} />
-                      Occupied (Red)
+                      Occupied
                     </span>
                     <span className="legend-chip">
                       <span style={{ display: "inline-block", width: "14px", height: "14px", borderRadius: "3px", background: "#eab308", marginRight: "5px" }} />
@@ -891,27 +1013,32 @@ const ParkingSlots = ({ scope = "manager" }) => {
             <div className="parking-asphalt-floor">
               {slotViewMode === "cinema" ? (
                 /* CINEMA SEAT STYLE SMALL ICON MATRIX — 20 per row */
-                <div style={{ padding: "20px 16px", background: "#18181b", borderRadius: "14px", display: "inline-block", width: "100%", margin: "-22px -24px", width: "calc(100% + 48px)", boxSizing: "border-box" }}>
-                  <div style={{ textAlign: "center", marginBottom: "18px" }}>
-                    <div style={{ height: "4px", width: "65%", margin: "0 auto 8px", background: "linear-gradient(90deg, transparent, #eab308, transparent)", borderRadius: "2px" }} />
-                    <span style={{ fontSize: "11px", fontWeight: "800", color: "#eab308", letterSpacing: "0.2em", textTransform: "uppercase" }}>
+                <div className="cinema-seat-matrix">
+                  <div className="cinema-matrix-heading">
+                    <div className="cinema-matrix-heading-rule" />
+                    <span className="cinema-matrix-heading-label">
                       PARKING BAY FRONT / ENTRY SCREEN
                     </span>
                   </div>
 
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px", margin: "0 auto", overflowX: "auto", alignItems: "center" }}>
-                    {Array.from(
+                  <div className="cinema-matrix-rows">
+                    {mapFilteredSlots.length === 0 && !loading ? (
+                      <div className="map-no-results">
+                        <CircleParking size={36} />
+                        <p>{slots.length === 0 ? "No parking spaces are configured for this branch." : "No parking bays match your current search or filters."}</p>
+                      </div>
+                    ) : Array.from(
                       { length: Math.ceil(mapFilteredSlots.length / 20) },
                       (_, rowIndex) => mapFilteredSlots.slice(rowIndex * 20, rowIndex * 20 + 20)
                     ).map((rowBays, rowIndex) => {
                       const rowLetter = String.fromCharCode(65 + (rowIndex % 26));
                       return (
-                        <div key={`cinema-row-${rowIndex}`} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                          <span style={{ width: "18px", fontSize: "10px", fontWeight: "800", color: "#a1a1aa", textAlign: "right", flexShrink: 0 }}>
+                        <div key={`cinema-row-${rowIndex}`} className="cinema-matrix-row">
+                          <span className="cinema-row-label cinema-row-label-left">
                             {rowLetter}
                           </span>
 
-                          <div style={{ display: "flex", gap: "4px", flexWrap: "nowrap" }}>
+                          <div className="cinema-row-bays">
                             {rowBays.map((slot, sIdx) => {
                               const isOccupied = slot.status === "occupied" || !!slot.assigned_vehicle;
                               const isSelected = selectedSlot?.id === slot.id;
@@ -923,23 +1050,8 @@ const ParkingSlots = ({ scope = "manager" }) => {
                                   type="button"
                                   onClick={() => handleSlotClick(slot)}
                                   title={`${slot.slot_number} - ${isOccupied ? "Occupied" : "Free"}${slot.assigned_vehicle ? ` (${slot.assigned_vehicle})` : ""}`}
-                                  style={{
-                                    width: "20px",
-                                    height: "18px",
-                                    borderRadius: "3px 3px 2px 2px",
-                                    border: isSelected ? "2px solid #ffffff" : "1px solid rgba(255,255,255,0.15)",
-                                    background: seatBg,
-                                    color: "#ffffff",
-                                    fontSize: "7px",
-                                    fontWeight: "800",
-                                    cursor: "pointer",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    boxShadow: isSelected ? "0 0 8px #eab308" : "0 1px 3px rgba(0,0,0,0.5)",
-                                    transition: "all 0.15s ease",
-                                    flexShrink: 0
-                                  }}
+                                  className={`cinema-seat-bay ${isSelected ? "is-selected" : ""}`}
+                                  style={{ backgroundColor: seatBg }}
                                 >
                                   {sIdx + 1}
                                 </button>
@@ -947,7 +1059,7 @@ const ParkingSlots = ({ scope = "manager" }) => {
                             })}
                           </div>
 
-                          <span style={{ width: "18px", fontSize: "10px", fontWeight: "800", color: "#a1a1aa", textAlign: "left", flexShrink: 0 }}>
+                          <span className="cinema-row-label cinema-row-label-right">
                             {rowLetter}
                           </span>
                         </div>
@@ -955,17 +1067,17 @@ const ParkingSlots = ({ scope = "manager" }) => {
                     })}
                   </div>
 
-                  <div style={{ display: "flex", justifyContent: "center", gap: "28px", marginTop: "32px", paddingTop: "18px", borderTop: "1px solid #27272a" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#d4d4d8" }}>
-                      <div style={{ width: "16px", height: "16px", borderRadius: "3px", background: "#16a34a" }} />
+                  <div className="cinema-matrix-legend">
+                    <div className="cinema-matrix-legend-item">
+                      <div className="cinema-matrix-legend-swatch available" />
                       <span>Free ({slotCounts.available})</span>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#d4d4d8" }}>
-                      <div style={{ width: "16px", height: "16px", borderRadius: "3px", background: "#dc2626" }} />
+                    <div className="cinema-matrix-legend-item">
+                      <div className="cinema-matrix-legend-swatch occupied" />
                       <span>Occupied ({slotCounts.occupied})</span>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#d4d4d8" }}>
-                      <div style={{ width: "16px", height: "16px", borderRadius: "3px", background: "#eab308" }} />
+                    <div className="cinema-matrix-legend-item">
+                      <div className="cinema-matrix-legend-swatch selected" />
                       <span>Selected</span>
                     </div>
                   </div>
@@ -1024,7 +1136,7 @@ const ParkingSlots = ({ scope = "manager" }) => {
                     {mapFilteredSlots.length === 0 && !loading && (
                       <div className="map-no-results">
                         <CircleParking size={36} />
-                        <p>No parking bays match your current search or filters.</p>
+                        <p>{slots.length === 0 ? "No parking spaces are configured for this branch." : "No parking bays match your current search or filters."}</p>
                       </div>
                     )}
                   </div>
@@ -1166,7 +1278,7 @@ const ParkingSlots = ({ scope = "manager" }) => {
 
                       <div className="key-value-card">
                         <span className="card-key">CONTACT NUMBER</span>
-                        <strong className="card-value">
+                        <strong className="card-value contact-number-value">
                           {selectedSlot.customer_phone || "Not available"}
                         </strong>
                       </div>

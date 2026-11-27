@@ -1,11 +1,10 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Building2,
   Mail,
   ShieldCheck,
   Monitor,
   Clock3,
-  KeyRound,
   CheckCircle2,
   LogOut,
   UserRound,
@@ -166,12 +165,9 @@ const ParkingAdminProfile = ({ onLogout }) => {
           ====================================================== */}
 
       <header className="profile-page-header">
-        <div>
-          <span className="profile-eyebrow">
-            ACCOUNT & ACCESS
-          </span>
-
-          <h2>My Profile</h2>
+        <div className="manager-profile-heading">
+          <span className="manager-profile-heading-accent" aria-hidden="true" />
+          <h2 className="admin-page-title">My Profile</h2>
         </div>
 
         <button
@@ -296,18 +292,9 @@ const ParkingAdminProfile = ({ onLogout }) => {
           <div className="profile-panel-header">
 
             <div>
-              <span className="profile-panel-eyebrow">
-                ACCOUNT
-              </span>
-
               <h3>
                 Account Information
               </h3>
-
-              <p>
-                Information associated with your
-                parking administration account.
-              </p>
             </div>
 
             <div className="profile-panel-icon">
@@ -402,18 +389,9 @@ const ParkingAdminProfile = ({ onLogout }) => {
           <div className="profile-panel-header">
 
             <div>
-              <span className="profile-panel-eyebrow">
-                SECURITY
-              </span>
-
               <h3>
                 Security & Session
               </h3>
-
-              <p>
-                Current authentication and account
-                access information.
-              </p>
             </div>
 
             <div className="profile-panel-icon">
@@ -476,50 +454,6 @@ const ParkingAdminProfile = ({ onLogout }) => {
         </section>
 
       </div>
-
-      {/* ======================================================
-          ACCESS INFORMATION
-          ====================================================== */}
-
-      <section className="profile-access-card">
-
-        <div className="access-card-icon">
-          <KeyRound size={18} />
-        </div>
-
-        <div className="access-card-content">
-
-          <span className="access-card-eyebrow">
-            SYSTEM ACCESS
-          </span>
-
-          <h3>
-            Parking Administration Access
-          </h3>
-
-          <p>
-            Your permissions are determined by your
-            assigned application role. Access to
-            parking operations, slot management,
-            valet coordination, retrieval workflows
-            and operational reporting is controlled
-            by the system.
-          </p>
-
-        </div>
-
-        <div className="access-card-role">
-
-          <span>ROLE</span>
-
-          <strong>
-            {profile?.role ||
-              "Not available"}
-          </strong>
-
-        </div>
-
-      </section>
 
     </main>
   );

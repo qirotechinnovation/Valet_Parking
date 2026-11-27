@@ -1,0 +1,865 @@
+/* Admin Dashboard visual system, scoped to Valet pages only. */
+.dash-main--valet {
+  --valet-admin-purple: #42235e;
+  --valet-admin-deep: #2d1442;
+  --valet-admin-gold: #bc9b6a;
+  --valet-admin-page: #f8f9fa;
+  --valet-admin-card: #fffdfb;
+  --valet-admin-border: #e8dfd3;
+  --valet-admin-muted: #786d7e;
+  background: var(--valet-admin-page) !important;
+  color: #30283a;
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+}
+
+.dash-main--valet .dash-page-content {
+  background: var(--valet-admin-page);
+  color: #30283a;
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content > :is(
+  .my-vehicles-page,
+  .retrieval-page,
+  .parking-slots-page,
+  .completed-page,
+  .valet-profile-page,
+  .professional-parking-overview,
+  .incident-page,
+  .reception-view-wrapper
+) {
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  color: #30283a;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content > .reception-view-wrapper {
+  padding: 0;
+  margin: 0;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content > .professional-parking-overview {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* Page headings, cards, and content surfaces */
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .my-vehicles-header h1,
+  .retrieval-header h1,
+  .completed-header h1,
+  .profile-header h1,
+  .incident-header .admin-page-title,
+  .facility-header-brand h1,
+  .reception-view-header h2
+) {
+  color: var(--valet-admin-purple) !important;
+  font-family: "Playfair Display", Georgia, serif !important;
+  font-size: clamp(22px, 2vw, 29px) !important;
+  font-weight: 700 !important;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-align: left;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .vehicle-table-card,
+  .completed-table-card,
+  .retrieval-card,
+  .slot-card,
+  .profile-card,
+  .cr-detailed-card,
+  .reception-table-card,
+  .reception-profile-card,
+  .quick-action-card,
+  .reception-operation-card,
+  .incident-stat-card,
+  .incident-table-card,
+  .facility-kpi-card,
+  .facility-controls-container,
+  .map-view-card,
+  .space-inspector-card
+) {
+  border-color: var(--valet-admin-border);
+  border-radius: 15px;
+  background-color: var(--valet-admin-card);
+  box-shadow: 0 4px 16px rgba(45, 20, 66, 0.055);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .vehicle-table-card,
+  .completed-table-card,
+  .retrieval-card,
+  .slot-card,
+  .profile-card,
+  .cr-detailed-card,
+  .reception-table-card,
+  .reception-profile-card,
+  .quick-action-card,
+  .reception-operation-card,
+  .incident-stat-card,
+  .incident-table-card,
+  .facility-kpi-card,
+  .map-view-card,
+  .space-inspector-card
+) {
+  border-left: 4px solid var(--valet-admin-gold);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .vehicle-table-card,
+  .completed-table-card,
+  .retrieval-card,
+  .slot-card,
+  .profile-card,
+  .cr-detailed-card,
+  .reception-table-card,
+  .reception-profile-card,
+  .quick-action-card,
+  .reception-operation-card,
+  .incident-stat-card,
+  .incident-table-card,
+  .facility-kpi-card,
+  .map-view-card,
+  .space-inspector-card
+):hover {
+  border-color: var(--valet-admin-gold);
+  box-shadow: 0 8px 22px rgba(66, 35, 94, 0.1);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .vehicle-table-head,
+  .completed-table-head,
+  .reception-table thead,
+  .reception-table th,
+  .incident-table th,
+  .incident-table-heading
+) {
+  background: var(--valet-admin-page) !important;
+  color: var(--valet-admin-purple) !important;
+  border-color: var(--valet-admin-border);
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+  font-weight: 700;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .vehicle-table-row,
+  .completed-table-row,
+  .reception-table tbody tr,
+  .incident-table tbody tr
+) {
+  border-color: #eee8df;
+  background: #fff;
+  color: #51485a;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .vehicle-table-row,
+  .completed-table-row,
+  .reception-table tbody tr,
+  .incident-table tbody tr
+):hover {
+  background: #fbfcfd;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .vehicle-table-row strong,
+  .completed-table-row strong,
+  .reception-table td strong,
+  .reception-primary-value,
+  .retrieval-card h3,
+  .slot-info strong,
+  .profile-hero h2,
+  .profile-details strong,
+  .reception-operation-row strong,
+  .incident-table td strong
+) {
+  color: var(--valet-admin-purple);
+}
+
+/* Keep the four Valet Profile information tiles on the shared neutral surface. */
+.dash-main--valet .valet-profile-page .profile-details > div {
+  background-color: #F8F9FA !important;
+}
+
+.dash-main--valet .whatsapp-retrieval-form input {
+  background-color: #F8F9FA !important;
+}
+
+/* Search fields, filters, and selects */
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .vehicle-search,
+  .slot-search,
+  .cr-search-bar,
+  .reception-search-bar,
+  .incident-search,
+  .facility-search-field,
+  .facility-filter-toolbar,
+  .incident-toolbar,
+  .reception-toolbar
+) {
+  border-color: var(--valet-admin-border);
+  border-radius: 12px;
+  background-color: var(--valet-admin-page) !important;
+  color: var(--valet-admin-purple);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .vehicle-search,
+  .slot-search,
+  .cr-search-bar,
+  .reception-search-bar,
+  .incident-search,
+  .facility-search-field
+):focus-within {
+  border-color: var(--valet-admin-gold);
+  box-shadow: 0 0 0 3px rgba(188, 155, 106, 0.16);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .vehicle-search input,
+  .slot-search input,
+  .cr-search-bar input,
+  .reception-search-bar input,
+  .incident-search input,
+  .facility-search-field input,
+  .reception-filter-select,
+  .parking-filter-select,
+  .incident-filter-controls select
+) {
+  border-color: var(--valet-admin-border);
+  background: var(--valet-admin-page);
+  color: var(--valet-admin-purple);
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .status-badge,
+  .slot-status,
+  .request-badge,
+  .reception-status-tag,
+  .incident-status-badge,
+  .incident-priority-badge,
+  .slot-badge
+) {
+  border-radius: 999px;
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+  font-weight: 700;
+}
+
+/* Buttons retain their handlers while adopting the admin gold/purple treatment. */
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .page-refresh-btn,
+  .facility-header-actions .action-btn-secondary,
+  .incident-secondary-btn,
+  .reception-action-btn:not(.primary),
+  .reception-view-all-btn
+) {
+  border: 1px solid var(--valet-admin-gold);
+  border-radius: 24px;
+  background: var(--valet-admin-gold);
+  color: #fff;
+  box-shadow: 0 5px 14px rgba(176, 141, 88, 0.2);
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+  font-weight: 700;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .page-refresh-btn,
+  .facility-header-actions .action-btn-secondary,
+  .incident-secondary-btn,
+  .reception-action-btn:not(.primary),
+  .reception-view-all-btn
+):hover:not(:disabled) {
+  border-color: var(--valet-admin-deep);
+  background: var(--valet-admin-deep);
+  color: #fff;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .start-retrieval-btn,
+  .regular-guest-modal-submit,
+  .modal-btn-primary,
+  .incident-primary-btn,
+  .reception-action-btn.primary,
+  .reception-action-btn.small.primary,
+  .primary-action
+) {
+  border-color: var(--valet-admin-deep);
+  border-radius: 10px;
+  background: var(--valet-admin-deep);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(66, 35, 94, 0.15);
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+  font-weight: 700;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .start-retrieval-btn,
+  .regular-guest-modal-submit,
+  .modal-btn-primary,
+  .incident-primary-btn,
+  .reception-action-btn.primary,
+  .reception-action-btn.small.primary,
+  .primary-action
+):hover:not(:disabled) {
+  border-color: #5b2a84;
+  background: #5b2a84;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .secondary-action,
+  .regular-guest-modal-cancel,
+  .modal-btn-secondary
+) {
+  border-color: var(--valet-admin-border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--valet-admin-purple);
+}
+
+/* Forms and dialogs */
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .valet-modal,
+  .regular-guest-modal,
+  .reception-modal,
+  .check-in-modal,
+  .incident-modal,
+  .incident-details-modal
+) {
+  border: 1px solid var(--valet-admin-border);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 64px rgba(45, 23, 61, 0.22);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .regular-guest-modal-header,
+  .reception-modal-header,
+  .check-in-modal .reception-modal-header,
+  .incident-modal-header
+) {
+  border-bottom: 1px solid var(--valet-admin-border);
+  border-radius: 18px 18px 0 0;
+  background: #faf7f0;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .regular-guest-modal-header h2,
+  .reception-modal-header h2,
+  .reception-modal-header h3,
+  .incident-modal-header h2
+) {
+  color: var(--valet-admin-purple);
+  font-family: "Playfair Display", Georgia, serif;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .regular-guest-modal-form input,
+  .modal-input-wrap input,
+  .modal-input-wrap select,
+  .modal-input-wrap textarea,
+  .modal-field input,
+  .modal-field select,
+  .modal-field textarea,
+  .inspection-fields textarea
+) {
+  border-color: var(--valet-admin-border);
+  border-radius: 9px;
+  background: var(--valet-admin-page);
+  color: #30283a;
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+}
+
+/* The customer step uses the wrapper as the field surface. Keep its inputs
+   transparent so the nested input styling does not create a second box. */
+.dash-main--valet:not(.dash-main--dashboard) .reception-modal .modal-field .modal-input-wrap > input {
+  min-width: 0;
+  height: 100%;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-modal .modal-field .modal-input-wrap > input:-webkit-autofill,
+.dash-main--valet:not(.dash-main--dashboard) .reception-modal .modal-field .modal-input-wrap > input:-webkit-autofill:hover,
+.dash-main--valet:not(.dash-main--dashboard) .reception-modal .modal-field .modal-input-wrap > input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px transparent inset !important;
+  box-shadow: 0 0 0 1000px transparent inset !important;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .regular-guest-modal-form input:focus,
+  .modal-input-wrap:focus-within,
+  .modal-field input:focus,
+  .modal-field select:focus,
+  .modal-field textarea:focus,
+  .inspection-fields textarea:focus
+) {
+  border-color: var(--valet-admin-gold);
+  box-shadow: 0 0 0 3px rgba(188, 155, 106, 0.16);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .regular-guest-modal-section-title,
+  .modal-field > label,
+  .regular-guest-modal-form label,
+  .inspection-fields > label
+) {
+  color: var(--valet-admin-purple);
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+  font-weight: 700;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(
+  .regular-guest-modal-actions,
+  .modal-footer
+) {
+  border-top: 1px solid var(--valet-admin-border);
+  background: #faf7f0;
+}
+
+/* Admin-style empty/loading states and common spacing. */
+.dash-main--valet:not(.dash-main--dashboard) :is(.page-empty, .reception-table-empty, .reception-table-loading) {
+  border-color: var(--valet-admin-border);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--valet-admin-muted);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(.page-empty h3, .reception-table-empty strong) {
+  color: var(--valet-admin-purple);
+  font-family: "Playfair Display", Georgia, serif;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) :is(.page-eyebrow, .reception-eyebrow, .incident-eyebrow) {
+  color: #82758a;
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+}
+
+@media (max-width: 700px) {
+  .dash-main--valet:not(.dash-main--dashboard) .dash-page-content > :is(
+    .my-vehicles-page,
+    .retrieval-page,
+    .parking-slots-page,
+    .completed-page,
+    .valet-profile-page,
+    .professional-parking-overview,
+    .incident-page,
+    .reception-view-wrapper
+  ) {
+    min-width: 0;
+  }
+
+  .dash-main--valet:not(.dash-main--dashboard) :is(.vehicle-table-card, .completed-table-card, .reception-table-card, .incident-table-card) {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
+/* Check-In summary/action cards use the 88px Admin summary-card height. */
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .quick-action-card,
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .reception-stat-card {
+  height: 88px !important;
+  min-height: 88px !important;
+  box-sizing: border-box !important;
+  padding: 12px 16px !important;
+  border: 1px solid var(--valet-admin-border) !important;
+  border-left: 4px solid var(--valet-admin-gold) !important;
+  border-radius: 16px !important;
+  background: var(--valet-admin-card) !important;
+  box-shadow: 0 5px 18px rgba(66, 35, 94, 0.06) !important;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .quick-action-card {
+  gap: 14px;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .quick-action-card .quick-action-icon,
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .reception-stat-card .reception-stat-icon {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  border: 1px solid var(--valet-admin-gold);
+  border-radius: 50%;
+  background: var(--valet-admin-deep) !important;
+  color: #fff !important;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .quick-action-card strong {
+  color: var(--valet-admin-purple);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .quick-action-card span {
+  color: var(--valet-admin-muted);
+  font-size: 10px;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .reception-stat-card {
+  align-items: center;
+  gap: 13px;
+  overflow: hidden;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .reception-stat-body {
+  min-width: 0;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .reception-stat-label {
+  color: var(--valet-admin-purple);
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .reception-stat-value {
+  margin-top: 3px;
+  color: var(--valet-admin-purple);
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .reception-stat-sub {
+  display: none;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .reception-recent-header h3 {
+  color: var(--valet-admin-purple) !important;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-weight: 700;
+}
+
+.dash-layout .dash-main--valet:not(.dash-main--dashboard) .dash-page-content .reception-header-refresh {
+  min-height: 42px !important;
+  padding: 0 18px !important;
+  border: 1px solid var(--valet-admin-gold) !important;
+  border-radius: 24px !important;
+  background: var(--valet-admin-gold) !important;
+  background-image: none !important;
+  color: #fff !important;
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  box-shadow: 0 5px 14px rgba(176, 141, 88, 0.22) !important;
+  transition: background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.dash-layout .dash-main--valet:not(.dash-main--dashboard) .dash-page-content .reception-header-refresh:hover:not(:disabled) {
+  border-color: var(--valet-admin-deep) !important;
+  background: var(--valet-admin-deep) !important;
+  background-image: none !important;
+  color: #fff !important;
+  box-shadow: 0 7px 18px rgba(45, 20, 66, 0.2) !important;
+  transform: translateY(-1px);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .dash-page-content .quick-action-card::before {
+  content: none !important;
+}
+
+/* Active Sessions toolbar and row actions. */
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-sessions-refresh {
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1px solid var(--valet-admin-gold);
+  border-radius: 999px;
+  background: var(--valet-admin-gold);
+  color: #fff;
+  box-shadow: 0 5px 14px rgba(176, 141, 88, 0.2);
+  font-size: 13px;
+  font-weight: 700;
+  transition: background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-sessions-refresh:hover:not(:disabled) {
+  border-color: var(--valet-admin-deep);
+  background: var(--valet-admin-deep);
+  transform: translateY(-1px);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-filter-select {
+  width: 220px;
+  height: 48px;
+  padding: 0 42px 0 16px;
+  appearance: none;
+  border: 1px solid var(--valet-admin-border);
+  border-radius: 999px;
+  background-color: var(--valet-admin-page);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2342235e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+  color: var(--valet-admin-purple);
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-filter-select:focus {
+  border-color: var(--valet-admin-gold);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(188, 155, 106, 0.16);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-session-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-session-actions > button {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-filter-select {
+    width: 100%;
+  }
+
+  .dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-session-actions {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 580px) {
+  .dash-main--valet:not(.dash-main--dashboard) .dash-page-content > .professional-parking-overview {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+}
+
+/* Session Details modal: align section headings and field surfaces with the
+   shared purple/gold dashboard palette. */
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal {
+  height: min(840px, calc(100vh - 32px));
+  max-height: calc(100vh - 32px);
+  border-color: var(--valet-admin-border);
+  background: var(--valet-admin-card);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .session-details-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .reception-table-loading {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .reception-modal-header {
+  border-bottom-color: var(--valet-admin-border);
+  background: var(--valet-admin-page);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .modal-eyebrow,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .reception-modal-header h3,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .session-details-body > h4,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .session-details-body > h4 svg {
+  color: var(--valet-admin-purple);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .session-details-body {
+  background: var(--valet-admin-page);
+  scrollbar-color: var(--valet-admin-gold) transparent;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .session-detail-grid > span,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .session-key-card,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .session-inspection-message:not(.error),
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .inspection-meta-item,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .inspection-info-block,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .inspection-photo-card,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .inspection-photo-empty:not(.error),
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .session-muted,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .inspection-history-item {
+  border-color: var(--valet-admin-border);
+  background: var(--valet-admin-page);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .session-detail-grid > span strong,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .session-key-card > span strong,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .inspection-meta-item > strong,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .inspection-info-title strong,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .inspection-section-heading strong,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .inspection-info-title svg,
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .inspection-meta-item > span svg {
+  color: var(--valet-admin-purple);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .session-timeline {
+  padding: 12px 10px 8px;
+  border: 1px solid var(--valet-admin-border);
+  border-radius: 12px;
+  background: var(--valet-admin-card);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .session-timeline::before {
+  left: 24px;
+  right: 24px;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .modal-close-btn {
+  border-color: var(--valet-admin-border);
+  background: var(--valet-admin-card);
+  color: var(--valet-admin-purple);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-session-modal .modal-close-btn:hover {
+  border-color: var(--valet-admin-gold);
+  background: var(--valet-admin-page);
+  color: var(--valet-admin-deep);
+}
+
+@media (max-width: 800px) {
+  .dash-main--valet:not(.dash-main--dashboard) .reception-session-modal {
+    height: calc(100vh - 24px);
+    max-height: calc(100vh - 24px);
+  }
+}
+
+@media (max-width: 560px) {
+  .dash-main--valet:not(.dash-main--dashboard) .reception-session-modal {
+    height: calc(100vh - 14px);
+    max-height: calc(100vh - 14px);
+  }
+}
+
+.dash-layout .dash-main--valet:not(.dash-main--dashboard) .reception-dashboard-view-all,
+.dash-layout .dash-main--valet:not(.dash-main--dashboard) .reception-dashboard-view-all:hover {
+  border-color: var(--valet-admin-gold) !important;
+  background: var(--valet-admin-gold) !important;
+  color: #fff !important;
+  box-shadow: 0 5px 14px rgba(176, 141, 88, 0.22) !important;
+  transform: none !important;
+}
+
+/* Force the Active Sessions refresh action to use the same gold treatment. */
+.dash-layout .dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-sessions-refresh {
+  min-height: 48px !important;
+  padding: 0 20px !important;
+  border: 1px solid var(--valet-admin-gold) !important;
+  border-radius: 999px !important;
+  background: var(--valet-admin-gold) !important;
+  color: #fff !important;
+  box-shadow: 0 5px 14px rgba(176, 141, 88, 0.22) !important;
+}
+
+.dash-layout .dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-sessions-refresh:hover:not(:disabled) {
+  border-color: var(--valet-admin-deep) !important;
+  background: var(--valet-admin-deep) !important;
+  color: #fff !important;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-status-dropdown {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 276px;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-status-trigger {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 18px;
+  border: 1px solid var(--valet-admin-border);
+  border-radius: 14px;
+  background: var(--valet-admin-page);
+  color: var(--valet-admin-purple);
+  font: 600 13px "Plus Jakarta Sans", "DM Sans", sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-status-trigger:hover,
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-status-trigger[aria-expanded="true"] {
+  border-color: var(--valet-admin-gold);
+  background: var(--valet-admin-card);
+  box-shadow: 0 0 0 3px rgba(188, 155, 106, 0.12);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-status-trigger svg {
+  flex: 0 0 auto;
+  color: var(--valet-admin-purple);
+  transition: transform 0.18s ease;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-status-trigger svg.is-open {
+  transform: rotate(180deg);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-status-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: 0;
+  display: grid;
+  gap: 3px;
+  padding: 7px;
+  border: 1px solid var(--valet-admin-border);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 14px 32px rgba(45, 20, 66, 0.16);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-status-option {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--valet-admin-purple);
+  font: 500 13px "Plus Jakarta Sans", "DM Sans", sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-status-option:hover {
+  background: var(--valet-admin-page);
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-status-option.is-selected {
+  background: var(--valet-admin-deep);
+  color: #fff;
+  font-weight: 700;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-session-actions > .reception-view-all-btn,
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-session-actions > .reception-action-btn.amber {
+  border: 1px solid var(--valet-admin-gold) !important;
+  background: var(--valet-admin-gold) !important;
+  color: #fff !important;
+  box-shadow: 0 5px 14px rgba(176, 141, 88, 0.2) !important;
+}
+
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-session-actions > .reception-view-all-btn:hover,
+.dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-session-actions > .reception-action-btn.amber:hover:not(:disabled) {
+  border-color: var(--valet-admin-gold) !important;
+  background: var(--valet-admin-gold) !important;
+  color: #fff !important;
+}
+
+@media (max-width: 760px) {
+  .dash-main--valet:not(.dash-main--dashboard) .reception-sessions-view .reception-status-dropdown {
+    flex-basis: 100%;
+  }
+}
+

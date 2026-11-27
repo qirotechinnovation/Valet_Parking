@@ -1,20 +1,76 @@
-﻿import React, { useState, useEffect, useCallback } from "react";
-import { RefreshCw, Building2, Car, Users, TrendingUp, Calendar, ShieldCheck, Award } from "lucide-react";
-import PerformanceReport from "../reports/PerformanceReport";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { RefreshCw, Search, Building2, Car, ShieldCheck, Award, FileText, Loader2, AlertCircle } from "lucide-react";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 import ValetReport from "../reports/ValetReport";
 import ManagerReport from "../reports/ManagerReport";
-import {
-  getDashboardStats,
-  getRevenuePerformance,
-  getSystemReports,
-} from "../../api/adminApi";
+import { getRevenue, getSystemReports } from "../../api/adminApi";
 import { getBuildings } from "../../api/areaApi";
-import { getParkingReports } from "../../api/parkingApi";
-import { useRealtimeSync } from "../../hooks/useRealtimeSync";
+import { getIncidents } from "../../api/parkingApi";
 import BranchSelector from "../common/BranchSelector";
 import "./Reports.css";
 
-function Reports() {
+const formatDateInput = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const getRevenueRange = (days) => {
+  const toDate = new Date();
+  const fromDate = new Date(toDate);
+  fromDate.setDate(fromDate.getDate() - days + 1);
+  return { fromDate: formatDateInput(fromDate), toDate: formatDateInput(toDate) };
+};
+
+const getInclusiveDays = ({ fromDate, toDate }) => {
+  const [fromYear, fromMonth, fromDay] = fromDate.split("-").map(Number);
+  const [toYear, toMonth, toDay] = toDate.split("-").map(Number);
+  const from = Date.UTC(fromYear, fromMonth - 1, fromDay);
+  const to = Date.UTC(toYear, toMonth - 1, toDay);
+  return Math.floor((to - from) / 86400000) + 1;
+};
+
+const formatRevenueMoney = (value) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+
+const formatRevenuePdfMoney = (value) =>
+  `Rs. ${new Intl.NumberFormat("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0)}`;
+
+const formatRevenueDateTime = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+};
+
+const formatRevenueDay = (value) => {
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+};
+
+const formatRevenueAxis = (value) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(value);
+
+function Reports({
+  hotels: controlledHotels,
+  selectedHotel: controlledHotel,
+  onHotelChange: controlledOnHotelChange,
+} = {}) {
   const currentUser = React.useMemo(() => {
     try {
       return JSON.parse(localStorage.getItem("user") || "{}");
@@ -24,215 +80,474 @@ function Reports() {
   }, []);
   const isManager = currentUser?.role === "manager" || currentUser?.role === "parking_admin";
 
-  const [range, setRange] = useState("7");
-  const [selectedHotel, setSelectedHotel] = useState("all");
-  const [hotels, setHotels] = useState([]);
-  const [reportPeriod, setReportPeriod] = useState("daily"); // "daily" | "weekly" | "monthly"
-  const [activeReportTab, setActiveReportTab] = useState("overview");
+  const [initialRevenueRange] = useState(() => getRevenueRange(30));
+  const [revenueFromDate, setRevenueFromDate] = useState(initialRevenueRange.fromDate);
+  const [revenueToDate, setRevenueToDate] = useState(initialRevenueRange.toDate);
+  const [appliedRevenueRange, setAppliedRevenueRange] = useState(initialRevenueRange);
+  const [revenueReportData, setRevenueReportData] = useState(null);
+  const [revenueReportLoading, setRevenueReportLoading] = useState(true);
+  const [revenueReportError, setRevenueReportError] = useState("");
+  const revenueRequestId = useRef(0);
+  const revenueAbortRef = useRef(null);
+  const systemRequestId = useRef(0);
+  const systemAbortRef = useRef(null);
 
-  const [stats, setStats] = useState({
-    totalStaff: 0,
-    activeStaff: 0,
-    totalCustomers: 0,
-    activeParkingSessions: 0,
-    openIncidents: 0,
-    todayRevenue: 0,
-  });
+  const [internalSelectedHotel, setInternalSelectedHotel] = useState("all");
+  const [internalHotels, setInternalHotels] = useState([]);
+  const isControlledBranch = !isManager && controlledHotel !== undefined && typeof controlledOnHotelChange === "function";
+  const selectedHotel = isControlledBranch ? controlledHotel : internalSelectedHotel;
+  const setSelectedHotel = isControlledBranch ? controlledOnHotelChange : setInternalSelectedHotel;
+  const hotels = !isManager && Array.isArray(controlledHotels) && controlledHotels.length > 0
+    ? controlledHotels
+    : internalHotels;
+
+  const reportPeriod = "daily";
+  const [activeReportTab, setActiveReportTab] = useState(() => isManager ? "managerReport" : "overview");
+  const [subTabRefreshKey, setSubTabRefreshKey] = useState(0);
+  const [vehiclePdfStatus, setVehiclePdfStatus] = useState(null);
+  const [revenuePdfStatus, setRevenuePdfStatus] = useState(null);
 
   const [systemReports, setSystemReports] = useState(null);
-  const [parkingReports, setParkingReports] = useState({
-    dailyCheckIns: 0,
-    dailyCheckOuts: 0,
-    totalSlots: 0,
-    occupiedSlots: 0,
-    occupancyRate: 0,
-  });
-  const [revenueData, setRevenueData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [vehicleIncidents, setVehicleIncidents] = useState([]);
+  const [vehicleIncidentsLoading, setVehicleIncidentsLoading] = useState(false);
+  const [vehicleIncidentsError, setVehicleIncidentsError] = useState("");
 
-  // Load buildings on mount
+  // Load buildings on mount when not supplied by parent
   useEffect(() => {
+    if (!isManager && Array.isArray(controlledHotels) && controlledHotels.length > 0) {
+      setInternalHotels(controlledHotels);
+      return undefined;
+    }
+
+    let active = true;
     getBuildings()
       .then((res) => {
+        if (!active) return;
         if (res?.buildings && Array.isArray(res.buildings)) {
           if (isManager) {
             const myHotel = currentUser?.assigned_hotel_id
               ? res.buildings.find((b) => b.id === currentUser.assigned_hotel_id) || res.buildings[0]
               : res.buildings[0];
-            setHotels(myHotel ? [myHotel] : res.buildings);
+            setInternalHotels(myHotel ? [myHotel] : res.buildings);
             if (myHotel) {
-              setSelectedHotel(myHotel.id);
+              setInternalSelectedHotel(myHotel.id);
             }
           } else {
-            setHotels(res.buildings);
+            setInternalHotels(res.buildings);
           }
         }
       })
-      .catch((err) => console.error("Error loading hotels in reports:", err));
-  }, [isManager, currentUser?.assigned_hotel_id]);
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("Error loading hotels in reports:", err);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [isManager, currentUser?.assigned_hotel_id, controlledHotels]);
 
   const loadData = useCallback(async () => {
+    systemAbortRef.current?.abort();
+    const controller = new AbortController();
+    systemAbortRef.current = controller;
+    const requestId = ++systemRequestId.current;
+
     try {
       setLoading(true);
       setError("");
-
-      const [adminRes, parkingRes, revenueRes, systemRes] = await Promise.allSettled([
-        getDashboardStats(selectedHotel),
-        getParkingReports(),
-        getRevenuePerformance(Number(range), selectedHotel),
-        getSystemReports({ hotelId: selectedHotel, period: reportPeriod }),
-      ]);
-
-      if (adminRes.status === "fulfilled" && adminRes.value?.success && adminRes.value.stats) {
-        setStats(adminRes.value.stats);
+      const systemRes = await getSystemReports(
+        { hotelId: selectedHotel, period: reportPeriod },
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted || requestId !== systemRequestId.current) return;
+      if (!systemRes?.success) {
+        throw new Error(systemRes?.message || "Failed to load reporting data.");
       }
-      if (parkingRes.status === "fulfilled" && parkingRes.value?.success && parkingRes.value.reports) {
-        setParkingReports(parkingRes.value.reports);
-      }
-      if (revenueRes.status === "fulfilled" && revenueRes.value?.success && Array.isArray(revenueRes.value.revenue)) {
-        setRevenueData(revenueRes.value.revenue);
-      }
-      if (systemRes.status === "fulfilled" && systemRes.value?.success) {
-        setSystemReports(systemRes.value);
-      }
+      setSystemReports(systemRes);
     } catch (err) {
+      if (err?.name === "AbortError" || requestId !== systemRequestId.current) return;
       console.error("Load reports data error:", err);
       setError(err?.message || "Failed to load reporting data.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted && requestId === systemRequestId.current) {
+        setLoading(false);
+      }
     }
-  }, [range, selectedHotel, reportPeriod]);
+  }, [selectedHotel, reportPeriod]);
+
+  const loadRevenueReport = useCallback(async (dateRange, hotelId) => {
+    revenueAbortRef.current?.abort();
+    const controller = new AbortController();
+    revenueAbortRef.current = controller;
+    const requestId = ++revenueRequestId.current;
+    if (!dateRange?.fromDate || !dateRange?.toDate || dateRange.fromDate > dateRange.toDate) {
+      setRevenueReportError("Choose a valid date range.");
+      setRevenueReportLoading(false);
+      return;
+    }
+
+    try {
+      setRevenueReportLoading(true);
+      setRevenueReportError("");
+      const response = await getRevenue(
+        getInclusiveDays(dateRange),
+        hotelId,
+        dateRange,
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted || requestId !== revenueRequestId.current) return;
+      if (!response?.success) {
+        throw new Error(response?.message || "Unable to load revenue report.");
+      }
+      setRevenueReportData(response);
+    } catch (err) {
+      if (err?.name !== "AbortError" && requestId === revenueRequestId.current) {
+        setRevenueReportError(err?.message || "Unable to load revenue report.");
+      }
+    } finally {
+      if (!controller.signal.aborted && requestId === revenueRequestId.current) {
+        setRevenueReportLoading(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     loadData();
+    return () => {
+      systemAbortRef.current?.abort();
+    };
   }, [loadData]);
 
-  useRealtimeSync({
-    tables: ["payments", "parking_sessions"],
-    onUpdate: loadData,
-    interval: 30000,
-  });
+  useEffect(() => {
+    if (activeReportTab === "overview") {
+      loadRevenueReport(appliedRevenueRange, selectedHotel);
+    }
+    return () => {
+      revenueAbortRef.current?.abort();
+    };
+  }, [activeReportTab, appliedRevenueRange, selectedHotel, loadRevenueReport]);
 
-  const formattedRevenue = Number(stats.todayRevenue || 0).toLocaleString("en-IN");
-  const periodRevenue = revenueData.reduce(
-    (total, item) => total + Number(item.value || 0),
-    0
-  );
-  const highestRevenue = Math.max(
-    0,
-    ...revenueData.map((item) => Number(item.value || 0))
-  );
-  const axisMaximum =
-    highestRevenue === 0
-      ? 1000
-      : Math.ceil(highestRevenue / 4000) * 4000;
-  const chartCoordinates = revenueData.map((item, index) => {
-    const x =
-      revenueData.length === 1
-        ? 350
-        : (index / (revenueData.length - 1)) * 700;
-    const y = 205 - (Number(item.value || 0) / axisMaximum) * 185;
+  useEffect(() => {
+    if (activeReportTab !== "vehicles") return undefined;
+    const controller = new AbortController();
+    let isCurrentRequest = true;
+    setVehicleIncidentsLoading(true);
+    setVehicleIncidentsError("");
+    setVehicleIncidents([]);
 
-    return { ...item, x, y };
-  });
-  const chartLinePoints = chartCoordinates
-    .map(({ x, y }) => `${x},${y}`)
-    .join(" ");
+    getIncidents(
+      selectedHotel && selectedHotel !== "all" ? { hotelId: selectedHotel } : {},
+      { signal: controller.signal }
+    )
+      .then((response) => {
+        if (!response?.success) {
+          throw new Error(response?.message || "Unable to load vehicle incident counts.");
+        }
+        if (isCurrentRequest) {
+          setVehicleIncidents(Array.isArray(response.incidents) ? response.incidents : []);
+        }
+      })
+      .catch((incidentError) => {
+        if (incidentError?.name !== "AbortError" && isCurrentRequest) {
+          setVehicleIncidentsError(incidentError?.message || "Unable to load vehicle incident counts.");
+        }
+      })
+      .finally(() => {
+        if (isCurrentRequest && !controller.signal.aborted) setVehicleIncidentsLoading(false);
+      });
 
-  const formatChartDate = (date) => {
-    const [year, month, day] = date.split("-").map(Number);
-    const parsedDate = new Date(Date.UTC(year, month - 1, day));
-    return parsedDate.toLocaleDateString("en-IN", {
-      timeZone: "UTC",
-      ...(revenueData.length <= 7
-        ? { weekday: "short" }
-        : { day: "numeric", month: "short" }),
-    });
+    return () => {
+      isCurrentRequest = false;
+      controller.abort();
+    };
+  }, [activeReportTab, selectedHotel, subTabRefreshKey]);
+
+  const revenueSummary = revenueReportData?.summary;
+  const revenueDaily = revenueReportData?.daily || [];
+  const revenueTransactions = revenueReportData?.transactions || [];
+  const revenuePeak = Math.max(0, ...revenueDaily.map((item) => Number(item.value || 0)));
+  const revenueAxisTicks = [1, 0.75, 0.5, 0.25, 0].map((fraction) => revenuePeak * fraction);
+  const isReportsRefreshing = loading || (activeReportTab === "overview" && revenueReportLoading);
+  const vehicleLinkedIncidents = vehicleIncidents.filter((incident) => Boolean(
+    incident?.parking_session_id || incident?.vehicle_plate || incident?.session?.vehicle?.license_plate
+  ));
+  const vehicleIncidentStatusCounts = vehicleLinkedIncidents.reduce((counts, incident) => {
+    const status = String(incident?.status || "").toLowerCase().replace(/[\s-]+/g, "_");
+    if (Object.prototype.hasOwnProperty.call(counts, status)) counts[status] += 1;
+    return counts;
+  }, { open: 0, in_review: 0, resolved: 0, closed: 0 });
+
+  const downloadVehicleReportPdf = () => {
+    if (loading) return;
+    setVehiclePdfStatus(null);
+
+    try {
+      const categories = systemReports?.vehicleCategories || [];
+      const generatedAt = new Date();
+      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const branchName = selectedHotel === "all"
+        ? "All Branches"
+        : hotels.find((hotel) => hotel.id === selectedHotel)?.building_name || "Selected Branch";
+      const generatedLabel = generatedAt.toLocaleString("en-IN", {
+        day: "2-digit", month: "short", year: "numeric",
+        hour: "2-digit", minute: "2-digit", hour12: true,
+      });
+      const display = (value) => value === null || value === undefined || value === "" ? "—" : String(value);
+      doc.setFillColor(50, 22, 77);
+      doc.rect(0, 0, pageWidth, 34, "F");
+      doc.setFillColor(197, 161, 90);
+      doc.rect(0, 34, pageWidth, 1.2, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(15);
+      doc.setTextColor(255, 255, 255);
+      doc.text("CONRAD PUNE", 14, 12);
+      doc.setFontSize(12);
+      doc.text("Visiting Vehicle Categories", 14, 22);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(245, 238, 225);
+      doc.text(`Branch: ${branchName}  |  Period: ${reportPeriod}`, 14, 29);
+      doc.text(`Generated: ${generatedLabel}`, pageWidth - 14, 17, { align: "right" });
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(50, 22, 77);
+      doc.text("A. Visiting Vehicle Categories", 14, 44);
+      autoTable(doc, {
+        head: [["Vehicle Category", "Total Vehicles", "Share", "Category Progress"]],
+        body: categories.length
+          ? categories.map((category) => [display(category.category), display(category.count), `${Number(category.percentage) || 0}%`, ""])
+          : [["No category records for this selection", "—", "—", ""]],
+        startY: 48,
+        margin: { left: 14, right: 14, bottom: 14 },
+        styles: { font: "helvetica", fontSize: 9, cellPadding: { top: 3, right: 4, bottom: 4, left: 4 }, textColor: [59, 49, 65], lineColor: [229, 221, 206], lineWidth: 0.2 },
+        headStyles: { fillColor: [241, 238, 229], textColor: [50, 22, 77], fontStyle: "bold" },
+        alternateRowStyles: { fillColor: [250, 248, 243] },
+        columnStyles: { 0: { cellWidth: 65 }, 1: { cellWidth: 45 }, 2: { cellWidth: 35 }, 3: { cellWidth: "auto" } },
+        didDrawCell: ({ section, column, row, cell }) => {
+          if (section !== "body" || column.index !== 3 || !categories[row.index]) return;
+          const percent = Math.min(100, Math.max(0, Number(categories[row.index].percentage) || 0));
+          const barX = cell.x + 4;
+          const barY = cell.y + cell.height - 2.5;
+          const barWidth = Math.max(0, cell.width - 8);
+          doc.setFillColor(237, 232, 221);
+          doc.roundedRect(barX, barY, barWidth, 1.6, 0.8, 0.8, "F");
+          if (percent > 0 && barWidth > 0) {
+            doc.setFillColor(197, 161, 90);
+            doc.roundedRect(barX, barY, barWidth * percent / 100, 1.6, 0.8, 0.8, "F");
+          }
+        },
+      });
+
+      const pageCount = doc.internal.getNumberOfPages();
+      for (let page = 1; page <= pageCount; page += 1) {
+        doc.setPage(page);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(115, 103, 123);
+        doc.text(`Page ${page} of ${pageCount}`, pageWidth - 14, pageHeight - 7, { align: "right" });
+      }
+
+      doc.save(`vehicle-categories-report-${generatedAt.toISOString().slice(0, 10)}.pdf`);
+      setVehiclePdfStatus({ type: "success", message: "Vehicle categories PDF downloaded." });
+    } catch (exportError) {
+      console.error("Vehicle report PDF export failed:", exportError);
+      setVehiclePdfStatus({ type: "error", message: exportError?.message || "Unable to generate the vehicle report PDF." });
+    }
   };
 
-  const formatAxisValue = (value) => {
-    if (value >= 100000) return `₹${(value / 100000).toFixed(1)}L`;
-    if (value >= 1000) return `₹${(value / 1000).toFixed(1)}k`;
-    return `₹${Math.round(value)}`;
+  const downloadRevenueReportPdf = () => {
+    if (revenueReportLoading || !revenueReportData) return;
+    setRevenuePdfStatus(null);
+
+    try {
+      const generatedAt = new Date();
+      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const branchName = selectedHotel === "all"
+        ? "All Branches"
+        : hotels.find((hotel) => hotel.id === selectedHotel)?.building_name || "Selected Branch";
+      const rangeLabel = `${appliedRevenueRange.fromDate} to ${appliedRevenueRange.toDate}`;
+      const generatedLabel = generatedAt.toLocaleString("en-IN", {
+        day: "2-digit", month: "short", year: "numeric",
+        hour: "2-digit", minute: "2-digit", hour12: true,
+      });
+      const display = (value) => value === null || value === undefined || value === "" ? "—" : String(value);
+      const drawHeader = () => {
+        doc.setFillColor(50, 22, 77);
+        doc.rect(0, 0, pageWidth, 41, "F");
+        doc.setFont("times", "bold");
+        doc.setFontSize(13);
+        doc.setTextColor(197, 161, 90);
+        doc.text("CONRAD PUNE", 14, 10);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(17);
+        doc.setTextColor(255, 255, 255);
+        doc.text("Revenue Report", 14, 21);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(248, 245, 237);
+        doc.text(`Branch: ${branchName}`, 14, 28);
+        doc.text(`Range: ${rangeLabel}`, 14, 32);
+        doc.text(`Generated: ${generatedLabel}`, 14, 36);
+      };
+      const tableOptions = {
+        margin: { left: 14, right: 14, top: 48, bottom: 14 },
+        styles: { font: "helvetica", fontSize: 8, cellPadding: 3, overflow: "linebreak", textColor: [59, 49, 65], lineColor: [229, 221, 206], lineWidth: 0.2 },
+        headStyles: { fillColor: [241, 238, 229], textColor: [50, 22, 77], fontStyle: "bold" },
+        alternateRowStyles: { fillColor: [250, 248, 243] },
+        didDrawPage: drawHeader,
+      };
+
+      drawHeader();
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(50, 22, 77);
+      doc.text("Revenue Summary", 14, 49);
+      autoTable(doc, {
+        ...tableOptions,
+        startY: 52,
+        head: [["Total Revenue", "Payments", "Average Daily Revenue", "Average Payment"]],
+        body: [[
+          formatRevenuePdfMoney(revenueSummary?.period),
+          display(revenueSummary?.count || 0),
+          formatRevenuePdfMoney(revenueReportData?.days ? (revenueSummary?.period || 0) / revenueReportData.days : 0),
+          formatRevenuePdfMoney(revenueSummary?.average),
+        ]],
+      });
+
+      let nextY = (doc.lastAutoTable?.finalY || 58) + 9;
+      if (nextY > pageHeight - 25) {
+        doc.addPage();
+        drawHeader();
+        nextY = 49;
+      }
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(50, 22, 77);
+      doc.text("Payments by method", 14, nextY);
+      autoTable(doc, {
+        ...tableOptions,
+        startY: nextY + 3,
+        head: [["Payment Method", "Payment Count", "Amount"]],
+        body: revenueSummary?.by_method?.length
+          ? revenueSummary.by_method.map((method) => [display(method.method), display(method.count), formatRevenuePdfMoney(method.amount)])
+          : [["No payment methods in this range", "—", "—"]],
+        columnStyles: { 0: { cellWidth: 109 }, 1: { cellWidth: 80 }, 2: { cellWidth: 80 } },
+      });
+
+      nextY = (doc.lastAutoTable?.finalY || nextY + 15) + 9;
+      if (nextY > pageHeight - 35) {
+        doc.addPage();
+        drawHeader();
+        nextY = 49;
+      }
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(50, 22, 77);
+      doc.text("Payments in selected range", 14, nextY);
+      autoTable(doc, {
+        ...tableOptions,
+        startY: nextY + 3,
+        head: [["Paid", "Invoice", "Ticket", "Vehicle", "Valet", "Slot", "Method", "Amount"]],
+        body: revenueTransactions.length
+          ? revenueTransactions.map((payment) => [
+              formatRevenueDateTime(payment.paid_at),
+              display(payment.invoice_number),
+              display(payment.ticket_code),
+              display(payment.vehicle_number),
+              display(payment.valet_name),
+              display(payment.parking_slot),
+              display(payment.payment_method),
+              formatRevenuePdfMoney(payment.amount),
+            ])
+          : [["No payments in this range", "—", "—", "—", "—", "—", "—", "—"]],
+        columnStyles: {
+          0: { cellWidth: 38 }, 1: { cellWidth: 35 }, 2: { cellWidth: 34 }, 3: { cellWidth: 38 },
+          4: { cellWidth: 38 }, 5: { cellWidth: 26 }, 6: { cellWidth: 30 }, 7: { cellWidth: 30 },
+        },
+      });
+
+      const pageCount = doc.internal.getNumberOfPages();
+      for (let page = 1; page <= pageCount; page += 1) {
+        doc.setPage(page);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(115, 103, 123);
+        doc.text(`Page ${page} of ${pageCount}`, pageWidth - 14, pageHeight - 7, { align: "right" });
+      }
+
+      doc.save(`revenue-report-${appliedRevenueRange.fromDate}-to-${appliedRevenueRange.toDate}.pdf`);
+    } catch (exportError) {
+      console.error("Revenue report PDF export failed:", exportError);
+      setRevenuePdfStatus({ type: "error", message: exportError?.message || "Unable to generate the revenue report PDF." });
+    }
   };
 
   return (
     <div className="reports-page">
       {/* HEADER WITH HOTEL & PERIOD FILTERS */}
-      <section className="reports-header" style={{ flexDirection: "column", alignItems: "flex-start", gap: "14px" }}>
-        <div>
-          <p className="reports-eyebrow">ANALYTICS & REPORTING</p>
-          <h2 style={{ whiteSpace: "nowrap" }}>
-            {isManager
-              ? `${hotels[0]?.building_name || "Hotel Branch"} Performance & Reports`
-              : "Multi-Hotel Performance & Reports"}
-          </h2>
+      <section className="reports-header">
+        <div className="reports-heading-row">
+          <div className="reports-title-block">
+            <div className="reports-title-section">
+              <span className="reports-title-accent" aria-hidden="true" />
+              <div className="reports-title-copy">
+                <h2 className="admin-page-title">
+                  Reports
+                </h2>
+              </div>
+            </div>
+          </div>
+
+          <div className="reports-controls">
+            <button
+              type="button"
+              className="act-btn primary admin-report-refresh-action"
+              onClick={() => {
+                loadData();
+                if (activeReportTab === "overview") {
+                  loadRevenueReport(appliedRevenueRange, selectedHotel);
+                } else {
+                  setSubTabRefreshKey((k) => k + 1);
+                }
+              }}
+              disabled={isReportsRefreshing}
+            >
+              <RefreshCw size={13} className={isReportsRefreshing ? "refresh-spinning" : ""} />
+              <span>{isReportsRefreshing ? "Refreshing..." : "Refresh"}</span>
+            </button>
+          </div>
         </div>
 
-        {/* Dedicated Hotel Branch Filter Row */}
+        {/* Keep branch selection on its own row directly below the heading. */}
         {hotels.length > 0 && (
-          <div style={{ background: "#ffffff", padding: "14px 20px", borderRadius: "14px", border: "1px solid #f1e4e6", margin: "16px 0", width: "100%" }}>
+          <div className="reports-branch-filter">
             <BranchSelector
               hotels={hotels}
               selectedHotel={selectedHotel}
               onSelectHotel={setSelectedHotel}
               label="Hotel Branch:"
-              allLabel="All Hotels Combined"
+              allLabel="All Hotels"
               size="sm"
             />
           </div>
         )}
-
-        <div className="reports-controls" style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap", width: "100%" }}>
-          {/* Period selector */}
-          <div className="date-range">
-            <span className="range-icon">◷</span>
-            <select
-              value={reportPeriod}
-              onChange={(e) => setReportPeriod(e.target.value)}
-            >
-              <option value="daily">Daily Report</option>
-              <option value="weekly">Weekly Report</option>
-              <option value="monthly">Monthly Report</option>
-            </select>
-          </div>
-
-          <button
-            type="button"
-            className="act-btn primary"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              height: "36px",
-              padding: "0 14px",
-              borderRadius: "8px",
-              background: "#42235e",
-              color: "#ffffff",
-              border: "none",
-              cursor: "pointer",
-              fontWeight: "600",
-              fontSize: "12px",
-            }}
-            onClick={loadData}
-            disabled={loading}
-          >
-            <RefreshCw size={13} className={loading ? "refresh-spinning" : ""} />
-            <span>{loading ? "Refreshing..." : "Refresh"}</span>
-          </button>
-        </div>
       </section>
 
       {/* SUB-NAV REPORT SECTIONS */}
-      <div role="tablist" aria-label="Performance report sections" style={{ display: "flex", gap: "8px", margin: "16px 0", borderBottom: "1px solid #e5e7eb", paddingBottom: "10px", flexWrap: "wrap" }}>
+      <div className="reports-tabs" role="tablist" aria-label="Performance report sections">
         {[
-          { id: "overview", label: "Executive Overview" },
-          { id: "hotels", label: isManager ? "Branch Occupancy & Details" : "Hotel-Wise Comparison" },
-          { id: "valets", label: isManager ? "Valet Staff Performance" : "Staff & Valet Performance" },
-          { id: "vehicles", label: "Vehicle Categories & Top Visitors" },
-          { id: "valetReport", label: "Valet Report" },
+          ...(!isManager ? [{ id: "overview", label: "Revenue Report" }] : []),
           { id: "managerReport", label: "Manager Report" },
+          { id: "valetReport", label: "Valet Report" },
+          { id: "vehicles", label: "Car Report" },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -240,17 +555,7 @@ function Reports() {
             role="tab"
             aria-selected={activeReportTab === tab.id}
             onClick={() => setActiveReportTab(tab.id)}
-            style={{
-              padding: "7px 13px",
-              borderRadius: "999px",
-              border: activeReportTab === tab.id ? "1px solid #42235e" : "1px solid #e5e7eb",
-              fontSize: "13px",
-              fontWeight: "700",
-              background: activeReportTab === tab.id ? "#42235e" : "#f3f4f6",
-              color: activeReportTab === tab.id ? "#ffffff" : "#4b5563",
-              cursor: "pointer",
-              transition: "all 0.15s ease",
-            }}
+            className={`reports-tab${activeReportTab === tab.id ? " is-active" : ""}`}
           >
             {tab.label}
           </button>
@@ -258,152 +563,163 @@ function Reports() {
       </div>
 
       {error && (
-        <div style={{ background: "#fef2f2", color: "#b91c1c", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px", fontWeight: "600", fontSize: "13px" }}>
+        <div className="reports-error">
           ⚠️ {error}
         </div>
       )}
 
-      {/* TAB 1: EXECUTIVE OVERVIEW */}
+      {/* Revenue Report */}
       {activeReportTab === "overview" && (
         <>
-          {/* KPI CARDS */}
-          <section className="report-kpi-grid">
-            <div className="report-kpi-card">
-              <div className="report-kpi-top">
-                <div className="report-kpi-icon revenue">₹</div>
-                <span className="kpi-trend positive">Total</span>
+          <div className="reports-revenue-shell">
+            <header className="reports-revenue-header">
+              <h2>Revenue Report</h2>
+              <button
+                type="button"
+                className="vr-btn vr-btn-ghost reports-revenue-pdf-button"
+                onClick={downloadRevenueReportPdf}
+                disabled={revenueReportLoading || !revenueReportData}
+              >
+                <FileText size={16} />
+                Download PDF
+              </button>
+            </header>
+          <section className="reports-revenue-content" aria-label="Revenue report details">
+            <div className="reports-revenue-date-filters">
+              <label className="reports-revenue-date-field">
+                <span>From Date</span>
+                <input
+                  type="date"
+                  value={revenueFromDate}
+                  max={revenueToDate || formatDateInput(new Date())}
+                  onChange={(event) => {
+                    setRevenueFromDate(event.target.value);
+                    setRevenueReportError("");
+                  }}
+                />
+              </label>
+              <label className="reports-revenue-date-field">
+                <span>To Date</span>
+                <input
+                  type="date"
+                  value={revenueToDate}
+                  min={revenueFromDate || undefined}
+                  max={formatDateInput(new Date())}
+                  onChange={(event) => {
+                    setRevenueToDate(event.target.value);
+                    setRevenueReportError("");
+                  }}
+                />
+              </label>
+              <div className="reports-revenue-actions">
+                <button
+                  type="button"
+                  className="reports-revenue-search"
+                  disabled={revenueReportLoading}
+                  onClick={() => {
+                    if (!revenueFromDate || !revenueToDate) {
+                      setRevenueReportError("Select both a From Date and a To Date.");
+                      return;
+                    }
+                    if (revenueFromDate > revenueToDate) {
+                      setRevenueReportError("From Date cannot be later than To Date.");
+                      return;
+                    }
+                    setRevenueReportError("");
+                    setAppliedRevenueRange({ fromDate: revenueFromDate, toDate: revenueToDate });
+                  }}
+                >
+                  <Search size={17} />
+                  Search
+                </button>
               </div>
-              <p>Period Revenue</p>
-              <h3>₹ {loading ? "--" : (systemReports?.summary?.totalRevenue ?? stats.todayRevenue).toLocaleString("en-IN")}</h3>
-              <span>{reportPeriod.toUpperCase()} earnings across selected branch</span>
             </div>
 
-            <div className="report-kpi-card">
-              <div className="report-kpi-top">
-                <div className="report-kpi-icon parking">P</div>
-                <span className="kpi-trend positive">Total Vehicles</span>
+            {revenueReportError && (
+              <div className="reports-revenue-error" role="alert">{revenueReportError}</div>
+            )}
+            {revenuePdfStatus?.type === "error" && (
+              <div className={`reports-vehicle-pdf-status is-${revenuePdfStatus.type}`} role={revenuePdfStatus.type === "error" ? "alert" : "status"}>
+                {revenuePdfStatus.message}
               </div>
-              <p>Total Vehicles Parked</p>
-              <h3>{loading ? "--" : (systemReports?.summary?.totalVehiclesParked ?? stats.totalVehicles ?? 0)}</h3>
-              <span>Cumulative vehicles served</span>
+            )}
+
+            <div className="reports-revenue-summary-grid">
+              <article className="reports-revenue-card">
+                <span>Total Revenue</span><strong>{revenueReportLoading ? "—" : formatRevenueMoney(revenueSummary?.period)}</strong>
+              </article>
+              <article className="reports-revenue-card">
+                <span>Payments</span><strong>{revenueReportLoading ? "—" : (revenueSummary?.count || 0)}</strong>
+              </article>
+              <article className="reports-revenue-card">
+                <span>Average Daily Revenue</span><strong>{revenueReportLoading ? "—" : formatRevenueMoney(revenueReportData?.days ? (revenueSummary?.period || 0) / revenueReportData.days : 0)}</strong>
+              </article>
+              <article className="reports-revenue-card">
+                <span>Average Payment</span><strong>{revenueReportLoading ? "—" : formatRevenueMoney(revenueSummary?.average)}</strong>
+              </article>
             </div>
 
-            <div className="report-kpi-card">
-              <div className="report-kpi-top">
-                <div className="report-kpi-icon customers">C</div>
-                <span className="kpi-trend positive">Active</span>
-              </div>
-              <p>Active Parked Vehicles</p>
-              <h3>{loading ? "--" : (systemReports?.summary?.activeSessions ?? stats.activeParkingSessions ?? 0)}</h3>
-              <span>Currently in slots</span>
-            </div>
-
-            <div className="report-kpi-card">
-              <div className="report-kpi-top">
-                <div className="report-kpi-icon staff">✓</div>
-                <span className="kpi-trend positive">Completed</span>
-              </div>
-              <p>Completed Returns</p>
-              <h3>{loading ? "--" : (systemReports?.summary?.totalCheckouts ?? stats.todayCheckouts ?? 0)}</h3>
-              <span>Returned to guests</span>
-            </div>
-          </section>
-
-          {/* REVENUE CHART & UTILIZATION */}
-          <section className="reports-middle-grid">
-            <div className="report-panel revenue-panel">
-              <div className="report-panel-header">
-                <div>
-                  <h3>Revenue Trend ({range} Days)</h3>
-                  <p>Daily parking fee intake</p>
+            <section className="reports-revenue-panel">
+              <h3>Revenue per day</h3>
+              {revenueReportLoading && <p className="reports-revenue-loading"><Loader2 size={16} /> Loading revenue...</p>}
+              <div className="reports-revenue-chart">
+                <div className="reports-revenue-y-axis" aria-hidden="true">
+                  {revenueAxisTicks.map((tick, index) => <span key={index}>{formatRevenueAxis(tick)}</span>)}
                 </div>
-                <div className="panel-summary">
-                  <span className="summary-label">Total in window:</span>
-                  <strong className="summary-value">₹ {periodRevenue.toLocaleString("en-IN")}</strong>
-                </div>
-              </div>
-
-              <div className="chart-wrapper">
-                <div className="chart-y-axis">
-                  {[1, 0.75, 0.5, 0.25, 0].map((step, idx) => (
-                    <span key={idx}>{formatAxisValue(axisMaximum * step)}</span>
-                  ))}
-                </div>
-
-                <div className="chart-container">
-                  <svg viewBox="0 0 700 220" className="revenue-svg" preserveAspectRatio="none">
-                    <defs>
-                      <linearGradient id="reportsGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#42235e" stopOpacity="0.25" />
-                        <stop offset="100%" stopColor="#42235e" stopOpacity="0.01" />
-                      </linearGradient>
-                    </defs>
-
-                    {[20, 66, 112, 159, 205].map((yVal, i) => (
-                      <line key={i} x1="0" y1={yVal} x2="700" y2={yVal} stroke="#f0e4e6" strokeDasharray="3 3" />
+                <div className="reports-revenue-plot" role="group" aria-label="Revenue per day chart">
+                  <div className="reports-revenue-gridlines" aria-hidden="true">
+                    {revenueAxisTicks.map((tick, index) => <span key={index} />)}
+                  </div>
+                  <div className="reports-revenue-bars">
+                    {revenueDaily.map((item) => (
+                      <div className="reports-revenue-bar" key={item.date} tabIndex={0} aria-label={`${formatRevenueDay(item.date)}: ${formatRevenueMoney(item.value)}`}>
+                        <div className="reports-revenue-bar-fill" style={{ height: `${revenuePeak ? Math.max(2, Number(item.value || 0) / revenuePeak * 100) : 2}%` }}>
+                          <span className="reports-revenue-tooltip"><strong>{formatRevenueMoney(item.value)}</strong><small>{formatRevenueDay(item.date)}</small></span>
+                        </div>
+                      </div>
                     ))}
-
-                    {revenueData.length > 0 && (
-                      <>
-                        <polygon
-                          points={`0,205 ${chartLinePoints} 700,205`}
-                          fill="url(#reportsGrad)"
-                        />
-                        <polyline
-                          points={chartLinePoints}
-                          fill="none"
-                          stroke="#42235e"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                        />
-                      </>
-                    )}
-                  </svg>
+                  </div>
                 </div>
               </div>
-            </div>
-
-            {/* Facility Utilization */}
-            <div className="report-panel parking-activity-panel">
-              <div className="report-panel-header">
-                <div>
-                  <h3>Slot Occupancy</h3>
-                  <p>Real-time capacity utilization</p>
-                </div>
+              <div className="reports-revenue-chart-axis">
+                <span>{revenueDaily.length ? formatRevenueDay(revenueDaily[0].date) : ""}</span>
+                <span>{revenueDaily.length ? formatRevenueDay(revenueDaily[revenueDaily.length - 1].date) : ""}</span>
               </div>
+            </section>
 
-              <div className="parking-circle">
-                <div className="circle-inner">
-                  <strong>{loading ? "--" : `${parkingReports.occupancyRate}%`}</strong>
-                  <span>Occupancy</span>
+            <section className="reports-revenue-panel reports-revenue-payments">
+              <h3>Payments in selected range</h3>
+              {revenueReportLoading ? (
+                <p className="reports-revenue-loading"><Loader2 size={16} /> Loading payments...</p>
+              ) : revenueTransactions.length === 0 ? (
+                <p className="reports-revenue-empty">No payments in this period.</p>
+              ) : (
+                <div className="reports-revenue-table-wrap" role="region" aria-label="Payments in selected range" tabIndex={0}>
+                  <table>
+                    <caption>Up to 100 most recent payments within the selected date range</caption>
+                    <thead><tr>
+                      <th>Paid</th><th>Hotel Branch</th><th>Invoice</th><th>Ticket</th><th>Vehicle</th><th>Valet</th><th>Slot</th><th>Method</th><th>Amount</th>
+                    </tr></thead>
+                    <tbody>{revenueTransactions.map((payment) => (
+                      <tr key={payment.id}>
+                        <td>{formatRevenueDateTime(payment.paid_at)}</td>
+                        <td>{payment.hotel_name || "General"}</td>
+                        <td>{payment.invoice_number || "—"}</td>
+                        <td>{payment.ticket_code || "—"}</td>
+                        <td>{payment.vehicle_number || "—"}</td>
+                        <td>{payment.valet_name || "—"}</td>
+                        <td>{payment.parking_slot || "—"}</td>
+                        <td>{payment.payment_method || "—"}</td>
+                        <td>{formatRevenueMoney(payment.amount)}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
                 </div>
-              </div>
-
-              <div className="parking-legend">
-                <div>
-                  <span className="legend-dot completed"></span>
-                  Occupied Slots
-                  <strong>{loading ? "--" : parkingReports.occupiedSlots}</strong>
-                </div>
-                <div>
-                  <span className="legend-dot active"></span>
-                  Total Capacity
-                  <strong>{loading ? "--" : parkingReports.totalSlots}</strong>
-                </div>
-                <div>
-                  <span className="legend-dot cancelled"></span>
-                  Daily Check-ins
-                  <strong>{loading ? "--" : parkingReports.dailyCheckIns}</strong>
-                </div>
-              </div>
-            </div>
+              )}
+            </section>
           </section>
-
-          {/* VALET REPORT DOWNLOAD */}
-          <div style={{ marginTop: "24px", display: "flex", flexDirection: "column", gap: "24px" }}>
-            <ValetReport />
-            <ManagerReport />
           </div>
+
         </>
       )}
 
@@ -557,16 +873,50 @@ function Reports() {
         </div>
       )}
 
-      {/* TAB 4: VEHICLE STATS & TOP VISITORS */}
+      {/* Car Report: vehicle categories */}
       {activeReportTab === "vehicles" && (
-        <div>
-          <div style={{ marginBottom: "16px" }}>
+        <div className="reports-vehicle-tab">
+          <div className="reports-vehicle-tab-header">
             <h3 style={{ margin: 0, fontSize: "16px", fontWeight: "700", color: "#1f2937" }}>
-              Vehicle Categories &amp; Top Visitors
+              Car Report
             </h3>
+            <button
+              type="button"
+              className="vr-btn vr-btn-ghost"
+              onClick={downloadVehicleReportPdf}
+              disabled={loading}
+            >
+              <FileText size={16} />
+              Download PDF
+            </button>
           </div>
+          {vehiclePdfStatus && (
+            <div className={`reports-vehicle-pdf-status is-${vehiclePdfStatus.type}`} role={vehiclePdfStatus.type === "error" ? "alert" : "status"}>
+              {vehiclePdfStatus.message}
+            </div>
+          )}
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
+          <section className="reports-vehicle-incident-summary" aria-label="Vehicle incident summary">
+            <div className="reports-vehicle-incident-icon"><AlertCircle size={21} /></div>
+            <div className="reports-vehicle-incident-content">
+              <div className="reports-vehicle-incident-title">
+                <h4>Vehicle Incidents</h4>
+                <strong>{vehicleIncidentsLoading ? "—" : vehicleIncidentsError ? "—" : vehicleLinkedIncidents.length}</strong>
+              </div>
+              {vehicleIncidentsError ? (
+                <p role="alert">Incident counts are currently unavailable.</p>
+              ) : (
+                <div className="reports-vehicle-incident-statuses" aria-label="Incident statuses">
+                  <span>Open <strong>{vehicleIncidentsLoading ? "—" : vehicleIncidentStatusCounts.open}</strong></span>
+                  <span>In Review <strong>{vehicleIncidentsLoading ? "—" : vehicleIncidentStatusCounts.in_review}</strong></span>
+                  <span>Resolved <strong>{vehicleIncidentsLoading ? "—" : vehicleIncidentStatusCounts.resolved}</strong></span>
+                  <span>Closed <strong>{vehicleIncidentsLoading ? "—" : vehicleIncidentStatusCounts.closed}</strong></span>
+                </div>
+              )}
+            </div>
+          </section>
+
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "20px" }}>
           {/* Vehicle Categories */}
           <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid #e5e7eb", padding: "20px" }}>
             <h3 style={{ margin: "0 0 4px 0", fontSize: "16px", fontWeight: "700", color: "#1f2937", display: "flex", alignItems: "center", gap: "6px" }}>
@@ -574,7 +924,7 @@ function Reports() {
               Visiting Vehicle Categories
             </h3>
             <p style={{ margin: "0 0 16px 0", fontSize: "12.5px", color: "#6b7280" }}>
-              Most frequently visiting vehicle types (SUV, Sedan, Hatchback, EV, Luxury).
+              Vehicle counts by category across the selected branch.
             </p>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
@@ -598,56 +948,15 @@ function Reports() {
             </div>
           </div>
 
-          {/* Top Frequent Vehicles */}
-          <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid #e5e7eb", padding: "20px" }}>
-            <h3 style={{ margin: "0 0 4px 0", fontSize: "16px", fontWeight: "700", color: "#1f2937" }}>
-              Top Frequent Visiting Vehicles
-            </h3>
-            <p style={{ margin: "0 0 14px 0", fontSize: "12.5px", color: "#6b7280" }}>
-              Vehicles with the highest parking frequency across hotels.
-            </p>
-
-            <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
-              <thead>
-                <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
-                  <th style={{ padding: "8px 10px", fontSize: "11.5px", fontWeight: "700", color: "#475569" }}>PLATE NUMBER</th>
-                  <th style={{ padding: "8px 10px", fontSize: "11.5px", fontWeight: "700", color: "#475569" }}>VEHICLE MODEL</th>
-                  <th style={{ padding: "8px 10px", fontSize: "11.5px", fontWeight: "700", color: "#475569" }}>CUSTOMER</th>
-                  <th style={{ padding: "8px 10px", fontSize: "11.5px", fontWeight: "700", color: "#475569" }}>VISITS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(!systemReports?.topFrequentVehicles || systemReports.topFrequentVehicles.length === 0) ? (
-                  <tr>
-                    <td colSpan="4" style={{ textAlign: "center", padding: "24px", color: "#6b7280" }}>
-                      No frequent visitor history found.
-                    </td>
-                  </tr>
-                ) : (
-                  systemReports.topFrequentVehicles.map((v, i) => (
-                    <tr key={i} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                      <td style={{ padding: "10px", fontWeight: "700", color: "#42235e" }}>{v.license_plate}</td>
-                      <td style={{ padding: "10px", fontSize: "12.5px" }}>{v.model}</td>
-                      <td style={{ padding: "10px", fontSize: "12.5px", color: "#4b5563" }}>{v.customer_name}</td>
-                      <td style={{ padding: "10px", fontWeight: "700", color: "#15803d" }}>{v.visits} visits</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
         </div>
         </div>
       )}
-      {["valetReport", "managerReport"].includes(activeReportTab) && (
-        <PerformanceReport
-          type={activeReportTab === "valetReport" ? "valet" : "manager"}
-          report={systemReports}
-          hotelName={selectedHotel === "all" ? "All Hotels" : hotels.find((hotel) => hotel.id === selectedHotel)?.building_name || "Selected Hotel"}
-          period={reportPeriod}
-          loading={loading}
-          selectedHotel={selectedHotel}
-        />
+      {activeReportTab === "valetReport" && (
+        <ValetReport selectedHotel={selectedHotel} refreshKey={subTabRefreshKey} />
+      )}
+
+      {activeReportTab === "managerReport" && (
+        <ManagerReport selectedHotel={selectedHotel} hotels={hotels} refreshKey={subTabRefreshKey} managerView={isManager} />
       )}
     </div>
   );

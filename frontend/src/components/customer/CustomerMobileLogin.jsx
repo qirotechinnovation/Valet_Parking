@@ -1,31 +1,32 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 /**
- * /customer-mobile/:phone
+ * /customer-mobile/:phone?token=...
  *
  * Auto-login page for customers arriving from a WhatsApp link.
- * Uses phone number as the sole credential (no password needed).
+ * Uses a signed customer-specific access token issued by an authenticated staff member.
  */
 function CustomerMobileLogin() {
-  const { phone } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get("token");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!phone) {
-      setError("No phone number provided.");
+    if (!token) {
+      setError("This customer portal link is missing its secure access token.");
       return;
     }
 
-    const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
+    const apiUrl = import.meta.env.VITE_API_URL || "";
 
     (async () => {
       try {
-        const res = await fetch(`${apiUrl}/api/auth/customer-phone-login`, {
+        const res = await fetch(`${apiUrl}/api/auth/customer-token-login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone: phone.trim() }),
+          body: JSON.stringify({ token }),
         });
 
         const data = await res.json();
@@ -44,7 +45,7 @@ function CustomerMobileLogin() {
         setError("Unable to connect to the server.");
       }
     })();
-  }, [phone, navigate]);
+  }, [token, navigate]);
 
   if (error) {
     return (

@@ -124,7 +124,7 @@ const apiClient = async (endpoint, options = {}, hasRetried = false) => {
 
     return parseResponse(response, options);
   } catch (error) {
-    if (error?.message !== "Your session expired. Please log in again.") {
+    if (error?.name !== "AbortError" && error?.message !== "Your session expired. Please log in again.") {
       console.error(`API Error [${endpoint}]:`, error);
     }
 

@@ -214,22 +214,18 @@ function CustomerFeedback() {
     <main className="customer-page customer-feedback-page">
       <header className="customer-page-header">
         <div>
-          <span className="customer-eyebrow">
-            CUSTOMER PORTAL
-          </span>
-
           <h1>Feedback</h1>
 
         </div>
 
         <button
           type="button"
-          className="customer-action-button secondary"
+          className="customer-action-button secondary customer-module-refresh"
           onClick={() => loadFeedback()}
           disabled={refreshing}
         >
           <RefreshCw
-            size={15}
+            size={14}
             className={
               refreshing ? "customer-spin" : ""
             }

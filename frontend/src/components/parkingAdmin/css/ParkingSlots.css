@@ -1,23 +1,25 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    PARKING SPACE OVERVIEW — PROFESSIONAL DASHBOARD STYLING
    High-end luxury smart-facility management interface matching executive spec
    ========================================================================== */
 
-:root {
-  --parking-accent: #42235e;
-  --parking-accent-dark: #6e0d25;
-  --parking-accent-light: #fff1f4;
-  --parking-indigo: #dfa94c;
-  --parking-indigo-light: #fcf8f1;
+.professional-parking-overview {
+  --admin-control-background: #F8F9FA;
+  --conrad-admin-control-background: #F8F9FA;
+  --parking-accent: #32164d;
+  --parking-accent-dark: #24152f;
+  --parking-accent-light: #f7f3ea;
+  --parking-indigo: #c5a15a;
+  --parking-indigo-light: #f7f3ea;
   --parking-green: #10b981;
   --parking-green-light: #ecfdf5;
   --parking-amber: #f59e0b;
   --parking-amber-light: #fffbeb;
-  --parking-dark: #2a0f16;
-  --parking-slate: #50383e;
-  --parking-muted: #856a71;
-  --parking-border: #f0e2e5;
-  --parking-bg: #fcf8f9;
+  --parking-dark: #24152f;
+  --parking-slate: #32164d;
+  --parking-muted: #7b7281;
+  --parking-border: #e5ddce;
+  --parking-bg: #F8F9FA;
   --parking-card: #ffffff;
 }
 
@@ -25,9 +27,9 @@
   width: 100%;
   max-width: 1680px;
   margin: 0 auto;
-  padding: 24px 32px 48px;
+  padding: 0 32px 48px;
   box-sizing: border-box;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: 'Plus Jakarta Sans', sans-serif;
   color: var(--parking-dark);
 }
 
@@ -1805,7 +1807,7 @@
 
 @media (max-width: 580px) {
   .professional-parking-overview {
-    padding: 16px 14px 32px;
+    padding: 6px 14px 32px;
   }
 
   .facility-kpi-grid {
@@ -1814,5 +1816,999 @@
 
   .row-bays-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Keep the requested Parking Slots controls on the global cool off-white. */
+.professional-parking-overview .zone-pill-btn:not(.active),
+.professional-parking-overview .zone-pill-btn:not(.active):hover,
+.professional-parking-overview .zone-pill-btn:not(.active) .pill-count-bubble {
+  background: #F8F9FA;
+}
+
+.professional-parking-overview .parking-filter-select,
+.professional-parking-overview .parking-filter-select:hover,
+.professional-parking-overview .custom-select-box.is-open .parking-filter-select,
+.professional-parking-overview .facility-search-field,
+.professional-parking-overview .facility-search-field:focus-within {
+  background: #F8F9FA;
+}
+
+.professional-parking-overview .facility-branch-filter,
+.professional-parking-overview .facility-controls-container {
+  background: #F8F9FA;
+}
+
+.professional-parking-overview .facility-controls-container {
+  justify-content: flex-start;
+  margin-bottom: 0;
+}
+
+.professional-parking-overview .facility-filter-toolbar {
+  width: 100%;
+  margin: 12px 0 20px;
+}
+
+/* Conrad Pune warm purple and gold treatment for the Parking Slots page. */
+.professional-parking-overview {
+  color: #30283a;
+}
+
+.facility-dashboard-header {
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.facility-heading-accent {
+  width: 6px;
+  height: 62px;
+  flex: 0 0 6px;
+  border-radius: 99px;
+  background: #c5a15a;
+}
+
+.facility-header-brand {
+  flex: 1 1 auto;
+}
+
+.facility-header-brand h1 {
+  color: #32164d;
+}
+
+.facility-eyebrow-chip {
+  background: #f7f3ea;
+  border-color: #e5ddce;
+  color: #6f6476;
+}
+
+.facility-header-actions .action-btn-secondary {
+  min-height: 44px;
+  padding: 0 19px;
+  border: 1px solid #c5a15a;
+  border-radius: 12px;
+  background: #c5a15a;
+  color: #ffffff;
+  box-shadow: 0 7px 16px rgba(66, 35, 94, 0.12);
+}
+
+.facility-header-actions .action-btn-secondary:hover:not(:disabled) {
+  border-color: #32164d;
+  background: #32164d;
+  color: #ffffff;
+}
+
+.facility-view-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  padding: 4px;
+  border: 1px solid #e5ddce;
+  border-radius: 11px;
+  background: #f7f3ea;
+}
+
+.facility-view-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #6f6476;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.facility-view-toggle-btn:hover:not(.active) {
+  border-color: #e5ddce;
+  background: #fffdf9;
+  color: #32164d;
+}
+
+.facility-view-toggle-btn.active {
+  border-color: #32164d;
+  background: #32164d;
+  color: #ffffff;
+  box-shadow: 0 3px 8px rgba(50, 22, 77, 0.16);
+}
+
+.facility-branch-filter {
+  margin: 0 0 20px;
+  padding: 14px 18px;
+  border: 1px solid #e5ddce;
+  border-radius: 16px;
+  background: #f7f3ea;
+  box-shadow: 0 3px 12px rgba(48, 40, 58, 0.035);
+}
+
+.facility-branch-filter .branch-selector-title,
+.facility-branch-filter .branch-selector-icon {
+  color: #32164d;
+}
+
+.facility-branch-filter .branch-pill:not(.active) {
+  border-color: #e5ddce;
+  background: #fffdf9;
+  color: #32164d;
+  box-shadow: 0 2px 6px rgba(48, 40, 58, 0.04);
+}
+
+.facility-branch-filter .branch-pill:not(.active):hover {
+  border-color: #c5a15a;
+  background: #ffffff;
+  color: #32164d;
+}
+
+.facility-branch-filter .branch-pill.active {
+  border-color: #c5a15a;
+  background: #32164d;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(50, 22, 77, 0.18);
+}
+
+.facility-branch-filter .branch-pill.active .branch-pill-icon,
+.facility-branch-filter .branch-status-dot.active {
+  color: #e3c781;
+  background: #c5a15a;
+}
+
+.facility-branch-filter .branch-pill-count {
+  background: #f1eee5;
+  color: #32164d;
+}
+
+.facility-branch-filter .branch-pill.active .branch-pill-count {
+  background: #c5a15a;
+  color: #24152f;
+}
+
+.facility-kpi-grid {
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.facility-kpi-card {
+  min-height: 112px;
+  padding: 18px 19px;
+  border: 1px solid #e8e1d6;
+  border-left: 4px solid #c5a15a;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 6px 18px rgba(48, 40, 58, 0.055);
+}
+
+.facility-kpi-card:hover {
+  box-shadow: 0 9px 22px rgba(48, 40, 58, 0.09);
+}
+
+.professional-parking-overview .infra-summary-icon {
+  z-index: 1;
+  display: grid;
+  width: 50px;
+  height: 50px;
+  flex: 0 0 50px;
+  place-items: center;
+  border-radius: 50%;
+  background: #42235e;
+  color: #ffffff;
+}
+
+.professional-parking-overview .infra-summary-icon svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2;
+}
+
+.professional-parking-overview .kpi-label {
+  margin: 0 0 5px;
+  color: #42235e;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.professional-parking-overview .kpi-number-row h3 {
+  color: #42235e;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.kpi-icon-wrap {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+}
+
+.kpi-icon-wrap.total {
+  background: #f7f3ea;
+  color: #32164d;
+}
+
+.kpi-icon-wrap.occupied {
+  background: #f7f3ea;
+  color: #c5a15a;
+}
+
+.kpi-icon-wrap.available {
+  background: #eaf7ef;
+  color: #198754;
+}
+
+.kpi-icon-wrap.maintenance {
+  background: #fff7e7;
+  color: #b3832c;
+}
+
+.kpi-label {
+  color: #766b7e;
+}
+
+.kpi-number-row h3 {
+  color: #32164d;
+}
+
+.facility-controls-container {
+  align-items: stretch;
+  gap: 14px;
+  padding: 14px 16px;
+  border-color: #e5ddce;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(48, 40, 58, 0.035);
+}
+
+.facility-zone-pills-bar {
+  gap: 8px;
+}
+
+.zone-pill-btn {
+  border-color: #e5ddce;
+  background: #f7f3ea;
+  color: #32164d;
+}
+
+.zone-pill-btn:hover {
+  border-color: #c5a15a;
+  background: #fffdf9;
+}
+
+.zone-pill-btn.active {
+  border-color: #c5a15a;
+  background: #32164d;
+  color: #ffffff;
+  box-shadow: 0 4px 11px rgba(50, 22, 77, 0.18);
+}
+
+.zone-pill-btn.active .pill-count-bubble {
+  background: #c5a15a;
+  color: #24152f;
+}
+
+.facility-filter-toolbar {
+  flex-wrap: wrap;
+}
+
+.facility-search-field,
+.parking-filter-select {
+  border-color: #e5ddce;
+  background: #f7f3ea;
+  color: #32164d;
+}
+
+.facility-search-field:focus-within,
+.parking-filter-select:focus-visible {
+  border-color: #c5a15a;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(197, 161, 90, 0.16);
+}
+
+.facility-filter-toolbar .custom-select-box {
+  z-index: 2;
+}
+
+.facility-filter-toolbar .custom-select-box.is-open {
+  z-index: 30;
+}
+
+.parking-filter-select {
+  display: flex;
+  min-width: 136px;
+  height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 38px 0 14px;
+  border: 1px solid #e5ddce;
+  border-radius: 12px;
+  color: #32164d;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.parking-filter-select:hover,
+.custom-select-box.is-open .parking-filter-select {
+  border-color: #c5a15a;
+  background: #ffffff;
+}
+
+.parking-filter-select svg {
+  right: 13px;
+  top: 50%;
+  color: #766b7e;
+  transform: translateY(-50%);
+  transition: transform 0.16s ease;
+}
+
+.custom-select-box.is-open .parking-filter-select svg {
+  transform: translateY(-50%) rotate(180deg);
+}
+
+.parking-filter-options {
+  position: absolute;
+  z-index: 31;
+  top: calc(100% + 7px);
+  right: 0;
+  width: max-content;
+  min-width: 100%;
+  max-width: min(280px, calc(100vw - 32px));
+  max-height: min(320px, 55vh);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid #e5ddce;
+  border-radius: 13px;
+  background: #ffffff;
+  box-shadow: 0 14px 32px rgba(36, 21, 47, 0.18), 0 3px 9px rgba(36, 21, 47, 0.08);
+}
+
+.parking-filter-option {
+  display: flex;
+  width: 100%;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 8px 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #4f435b;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.parking-filter-option:hover,
+.parking-filter-option:focus-visible {
+  outline: none;
+  border-color: #e5ddce;
+  background: #f7f3ea;
+  color: #32164d;
+}
+
+.parking-filter-option.selected {
+  border-color: #c5a15a;
+  background: #32164d;
+  color: #ffffff;
+  font-weight: 650;
+}
+
+.parking-filter-option.selected svg {
+  position: static;
+  color: #e6c979;
+  transform: none;
+}
+
+.facility-search-field input {
+  color: #32164d;
+}
+
+.map-view-card {
+  border-color: #e5ddce;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 7px 22px rgba(48, 40, 58, 0.055);
+}
+
+.map-card-header {
+  flex-wrap: wrap;
+  gap: 14px;
+  border-bottom-color: #e8e1d6;
+  background: #ffffff;
+}
+
+.map-title-wrap {
+  flex-wrap: wrap;
+}
+
+.map-title-wrap h2 {
+  color: #32164d;
+}
+
+.bays-counter-pill {
+  background: #f7f3ea;
+  color: #6f6476;
+}
+
+.map-status-legend .legend-chip {
+  color: #5d5365;
+}
+
+.status-dot.purple,
+.bay-status-pulse.occupied {
+  background: #dc2626;
+}
+
+.bay-status-pulse.occupied {
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18);
+}
+
+.parking-asphalt-floor {
+  background: #f7f3ea;
+}
+
+.lane-arrow-box {
+  color: #766b7e;
+}
+
+.lane-stripe-dashed {
+  background-image: repeating-linear-gradient(90deg, #c5a15a, #c5a15a 14px, transparent 14px, transparent 28px);
+}
+
+.row-tag-badge {
+  background: #f1eee5;
+  color: #32164d;
+}
+
+.bay-empty-filler {
+  border-color: #d9d0c2;
+  background: rgba(247, 243, 234, 0.72);
+}
+
+.driveway-dash-line {
+  background-image: repeating-linear-gradient(90deg, #c5a15a, #c5a15a 16px, transparent 16px, transparent 32px);
+}
+
+.driveway-text {
+  color: #82798a;
+}
+
+.luxury-parking-bay {
+  border-color: #e5ddce;
+  border-radius: 12px;
+  box-shadow: 0 3px 9px rgba(48, 40, 58, 0.05);
+}
+
+.luxury-parking-bay:hover {
+  border-color: #c5a15a;
+  box-shadow: 0 7px 17px rgba(48, 40, 58, 0.1);
+}
+
+.luxury-parking-bay.is-selected {
+  background: #fff7df !important;
+  border-color: #eab308 !important;
+}
+
+.bay-open-target {
+  border-color: #d9d0c2;
+  background: #faf8f2;
+}
+
+.bay-available-hint {
+  color: #7b7281;
+}
+
+.bay-license-pill {
+  background: #24152f;
+  border-color: #32164d;
+}
+
+.plate-country-code,
+.plate-band-country {
+  background: #c5a15a;
+}
+
+.facility-inspector-column {
+  position: sticky;
+  top: 18px;
+  min-width: 0;
+}
+
+.space-inspector-card,
+.space-inspector-placeholder {
+  border-color: #e5ddce;
+  border-left: 4px solid #c5a15a;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 7px 22px rgba(48, 40, 58, 0.06);
+}
+
+.space-inspector-card {
+  max-height: calc(100vh - 150px);
+}
+
+.inspector-card-header {
+  border-bottom-color: #e8e1d6;
+  background: #ffffff;
+}
+
+.inspector-eyebrow,
+.section-mini-heading {
+  color: #766b7e;
+}
+
+.inspector-title-area h2 {
+  color: #32164d;
+}
+
+.status-chip.occupied {
+  background: #fff0ef;
+  color: #c62828;
+}
+
+.status-chip.available {
+  background: #eaf7ef;
+  color: #198754;
+}
+
+.status-chip.maintenance {
+  background: #f7f3ea;
+  color: #766b7e;
+}
+
+.inspector-scrollable-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  padding: 16px 18px 20px;
+  scrollbar-color: #c5a15a #f7f3ea;
+  scrollbar-width: thin;
+}
+
+.inspector-scrollable-body::-webkit-scrollbar {
+  width: 10px;
+}
+
+.inspector-scrollable-body::-webkit-scrollbar-track {
+  background: #f7f3ea;
+}
+
+.inspector-scrollable-body::-webkit-scrollbar-thumb {
+  border: 2px solid #f7f3ea;
+  border-radius: 999px;
+  background: #c5a15a;
+}
+
+.inspector-section {
+  border-bottom-color: #eee8df;
+}
+
+.vehicle-showcase {
+  border-color: #e5ddce;
+  background: #F8F9FA;
+}
+
+.vehicle-primary-details {
+  padding: 10px 12px;
+  border: 1px solid #e5ddce;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.vehicle-make-row h3,
+.inspector-empty-bay-banner h4,
+.incharge-meta h4 {
+  color: #32164d;
+}
+
+.vehicle-year-pill {
+  background: #f1eee5;
+  color: #6f6476;
+}
+
+.official-plate-box {
+  border-color: #32164d;
+}
+
+.plate-band-country {
+  border-right-color: #32164d;
+}
+
+.plate-alphanumeric {
+  color: #24152f;
+}
+
+.live-parked-timer-badge {
+  background: #32164d;
+  color: #f3d27c;
+}
+
+.timer-icon {
+  color: #f3d27c;
+}
+
+.inspector-empty-bay-banner {
+  border-color: #d9d0c2;
+  background: #f7f3ea;
+  color: #766b7e;
+}
+
+.incharge-valet-showcase {
+  border-color: #e5ddce;
+  background: #ffffff;
+}
+
+.incharge-avatar-box {
+  background: #32164d;
+  box-shadow: 0 4px 12px rgba(50, 22, 77, 0.18);
+}
+
+.incharge-kicker {
+  color: #8b6a2b;
+}
+
+.incharge-contact-row {
+  border-top-color: #eee8df;
+}
+
+.incharge-direct-call-pill {
+  background: #168653;
+}
+
+.incharge-direct-call-pill:hover {
+  background: #0f7043;
+}
+
+.customer-details-box {
+  padding: 14px;
+  border: 1px solid #e5ddce;
+  border-radius: 14px;
+  background: #f7f3ea;
+}
+
+.customer-details-box .card-value {
+  min-width: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.customer-details-box .card-value.contact-number-value {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.key-value-card {
+  border: 1px solid #e8e1d6;
+  border-left: 3px solid #c5a15a;
+  border-radius: 11px;
+  background: #ffffff;
+}
+
+.card-key {
+  color: #766b7e;
+}
+
+.card-value {
+  color: #32164d;
+  overflow-wrap: anywhere;
+}
+
+.card-value.highlight-ticket {
+  color: #32164d;
+}
+
+.status-controls-section {
+  padding: 14px;
+  border: 1px solid #e5ddce;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.status-btn {
+  border-color: #e5ddce;
+  color: #51465d;
+}
+
+.status-btn:hover:not(:disabled) {
+  border-color: #c5a15a;
+  background: #faf8f2;
+}
+
+.status-btn.active.available {
+  background: #eaf7ef;
+  border-color: #9bd5b1;
+  color: #168653;
+}
+
+.status-btn.active.occupied {
+  background: #fff0ef;
+  border-color: #efb8b4;
+  color: #c62828;
+}
+
+.status-btn.active.maintenance {
+  background: #f7f3ea;
+  border-color: #c5a15a;
+  color: #6f6476;
+}
+
+.save-status-action-btn {
+  background: #32164d;
+  border-radius: 11px;
+}
+
+.save-status-action-btn:hover:not(:disabled) {
+  background: #24152f;
+}
+
+.space-inspector-placeholder {
+  border-style: dashed;
+  padding: 42px 24px;
+  color: #7b7281;
+}
+
+.space-inspector-placeholder h3 {
+  color: #32164d;
+}
+
+/* Dark purple seat matrix. Bay state colors remain operationally meaningful. */
+.cinema-seat-matrix {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 22px 18px 18px;
+  border: 1px solid rgba(197, 161, 90, 0.28);
+  border-radius: 16px;
+  background: #24152f;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+.cinema-matrix-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 0 auto 20px;
+  text-align: center;
+}
+
+.cinema-matrix-heading-rule {
+  width: min(65%, 520px);
+  height: 3px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent, #c5a15a, transparent);
+}
+
+.cinema-matrix-heading-label {
+  color: #e6c979;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.cinema-matrix-rows {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+}
+
+.cinema-matrix-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: max-content;
+  min-width: 100%;
+  justify-content: center;
+}
+
+.cinema-row-label {
+  width: 18px;
+  flex: 0 0 18px;
+  color: #d3c7d9;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.cinema-row-label-left { text-align: right; }
+.cinema-row-label-right { text-align: left; }
+
+.cinema-row-bays {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.cinema-seat-bay {
+  display: flex;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 5px;
+  color: #ffffff;
+  font-size: 8px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cinema-seat-bay:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 9px rgba(0, 0, 0, 0.32);
+}
+
+.cinema-seat-bay.is-selected {
+  border: 2px solid #fff5cc;
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.45), 0 0 12px rgba(234, 179, 8, 0.48);
+}
+
+.cinema-matrix-legend {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-top: 22px;
+  padding-top: 15px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.cinema-matrix-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #e7e0ec;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cinema-matrix-legend-swatch {
+  width: 14px;
+  height: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 4px;
+}
+
+.cinema-matrix-legend-swatch.available { background: #16a34a; }
+.cinema-matrix-legend-swatch.occupied { background: #dc2626; }
+.cinema-matrix-legend-swatch.selected { background: #eab308; }
+
+@media (max-width: 700px) {
+  .professional-parking-overview .kpi-label {
+    font-size: 10px;
+  }
+
+  .professional-parking-overview .kpi-number-row h3 {
+    font-size: 23px;
+  }
+}
+
+@media (max-width: 1240px) {
+  .space-inspector-card {
+    max-height: none;
+  }
+
+  .inspector-scrollable-body {
+    max-height: min(62vh, 620px);
+  }
+}
+
+@media (max-width: 900px) {
+  .facility-dashboard-header {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .facility-branch-filter {
+    padding: 13px 14px;
+  }
+
+  .facility-controls-container {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .facility-filter-toolbar {
+    width: 100%;
+  }
+
+  .facility-search-field {
+    flex: 1 1 220px;
+    width: auto;
+  }
+}
+
+@media (max-width: 580px) {
+  .facility-dashboard-header {
+    gap: 11px;
+  }
+
+  .facility-heading-accent {
+    height: 62px;
+  }
+
+  .facility-header-actions .action-btn-secondary {
+    min-height: 40px;
+    padding: 0 13px;
+  }
+
+  .facility-branch-filter .branch-selector-wrapper {
+    align-items: flex-start;
+  }
+
+  .facility-filter-toolbar {
+    align-items: stretch;
+  }
+
+  .facility-filter-toolbar .custom-select-box {
+    flex: 1 1 135px;
+  }
+
+  .facility-filter-toolbar .parking-filter-select {
+    width: 100%;
+  }
+
+  .cinema-seat-matrix {
+    padding: 18px 12px 15px;
+  }
+
+  .cinema-matrix-legend {
+    gap: 12px 18px;
+  }
+
+  .inspector-scrollable-body {
+    max-height: none;
+  }
+
+  .detail-key-value-grid {
+    grid-template-columns: 1fr;
   }
 }

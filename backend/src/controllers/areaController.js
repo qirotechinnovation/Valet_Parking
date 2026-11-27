@@ -180,10 +180,158 @@ const getBuildings = handle("fetch buildings", async (req, res) => {
   return res.json({ success: true, buildings: enriched });
 });
 
+const getBuildingById = handle("fetch building details", async (req, res) => {
+  const { id } = req.params;
+
+  const { data: building, error: bErr } = await supabase
+    .from("parking_buildings")
+    .select("*")
+    .eq("id", id)
+    .single();
+
+  if (bErr || !building) {
+    return fail(res, 404, "Hotel branch not found.");
+  }
+
+  // Check role authorization for managers
+  if (req.user?.role === "manager" || req.user?.role === "parking_admin") {
+    const scope = await getAreaScope(req.user);
+    if (!scope.buildingIds || !scope.buildingIds.includes(building.id)) {
+      return fail(res, 403, "You are not authorized to view this branch.");
+    }
+  }
+
+  // 1. Fetch floors for this building
+  const { data: floors, error: fErr } = await supabase
+    .from("parking_floors")
+    .select("id, floor_name, floor_number, status, building_id")
+    .eq("building_id", id)
+    .order("floor_number", { ascending: true });
+
+  if (fErr) throw fErr;
+
+  const floorList = floors || [];
+  const floorIds = floorList.map((f) => f.id);
+
+  // 2. Fetch slots for these floors
+  let allSlots = [];
+  if (floorIds.length > 0) {
+    const { data: slots, error: sErr } = await supabase
+      .from("parking_slots")
+      .select("id, floor_id, slot_number, parking_type, status, is_active")
+      .in("floor_id", floorIds);
+
+    if (sErr) throw sErr;
+    allSlots = slots || [];
+  }
+
+  // 3. Map slot counts per floor
+  const floorDetails = floorList.map((fl) => {
+    const flSlots = allSlots.filter((s) => s.floor_id === fl.id);
+    const total = flSlots.length;
+    const occupied = flSlots.filter((s) => s.status === "occupied").length;
+    const available = flSlots.filter((s) => s.status === "available").length;
+    return {
+      id: fl.id,
+      floor_name: fl.floor_name,
+      floor_number: fl.floor_number,
+      status: fl.status || "active",
+      total_slots: total,
+      occupied_slots: occupied,
+      available_slots: available,
+    };
+  });
+
+  // 4. Fetch staff assigned to this building
+  // A) Manager assignments
+  let assignedManagers = [];
+  if (floorIds.length > 0) {
+    const { data: mgrAssigns } = await supabase
+      .from("manager_assignments")
+      .select("id, floor_id, is_active, manager:users!manager_assignments_manager_id_fkey ( id, name, email, phone, role, is_active, created_at )")
+      .in("floor_id", floorIds);
+
+    assignedManagers = (mgrAssigns || [])
+      .filter((ma) => ma.manager)
+      .map((ma) => ({
+        id: ma.manager.id,
+        name: ma.manager.name,
+        email: ma.manager.email,
+        phone: ma.manager.phone || "—",
+        role: ma.manager.role,
+        is_active: ma.manager.is_active,
+        created_at: ma.manager.created_at,
+        assignment_active: ma.is_active,
+      }));
+  }
+
+  // B) Valet assignments
+  let assignedValets = [];
+  if (floorIds.length > 0) {
+    const { data: valAssigns } = await supabase
+      .from("valet_assignments")
+      .select("id, floor_id, is_active, valet:employees!valet_assignments_valet_id_fkey ( id, name, email, phone, role, is_active, created_at )")
+      .in("floor_id", floorIds);
+
+    assignedValets = (valAssigns || [])
+      .filter((va) => va.valet)
+      .map((va) => ({
+        id: va.valet.id,
+        name: va.valet.name,
+        email: va.valet.email,
+        phone: va.valet.phone || "—",
+        role: va.valet.role || "valet",
+        is_active: va.valet.is_active,
+        created_at: va.valet.created_at,
+        assignment_active: va.is_active,
+      }));
+  }
+
+  // Combine staff and deduplicate by email or id
+  const staffMap = new Map();
+  for (const m of assignedManagers) {
+    if (!staffMap.has(m.id)) staffMap.set(m.id, m);
+  }
+  for (const v of assignedValets) {
+    if (!staffMap.has(v.id)) staffMap.set(v.id, v);
+  }
+  const assignedStaff = Array.from(staffMap.values());
+
+  const primaryManager = assignedManagers[0] || null;
+
+  // Address parsing
+  const { address: cleanAddress, location: parsedLocation } = parseAddressAndLocation(building.address);
+
+  // Totals
+  const totalSlots = allSlots.length;
+  const occupiedSlots = allSlots.filter((s) => s.status === "occupied").length;
+  const availableSlots = allSlots.filter((s) => s.status === "available").length;
+
+  return res.json({
+    success: true,
+    branch: {
+      ...building,
+      location: parsedLocation || cleanAddress,
+      display_address: cleanAddress,
+      manager: primaryManager,
+      summary: {
+        total_levels: floorList.length,
+        total_slots: totalSlots,
+        available_slots: availableSlots,
+        occupied_slots: occupiedSlots,
+        total_staff: assignedStaff.length,
+      },
+      floors: floorDetails,
+      staff: assignedStaff,
+    },
+  });
+});
+
 const createBuilding = handle("create building", async (req, res) => {
   const building_name = String(req.body.building_name || req.body.hotel_name || "").trim();
   const rawAddress = String(req.body.address || "").trim();
   const rawLocation = String(req.body.location || "").trim();
+  const image_url = req.body.image_url ? String(req.body.image_url).trim() : null;
 
   if (!building_name) return fail(res, 400, "Hotel / Building name is required.");
 
@@ -196,7 +344,7 @@ const createBuilding = handle("create building", async (req, res) => {
 
   const { data, error } = await supabase
     .from("parking_buildings")
-    .insert([{ building_name, address: address || null }])
+    .insert([{ building_name, address: address || null, image_url: image_url || null }])
     .select()
     .single();
 
@@ -283,6 +431,11 @@ const updateBuilding = handle("update building", async (req, res) => {
   const updateData = {};
   if (building_name) updateData.building_name = building_name;
   if (status) updateData.status = status;
+
+  // Handle image_url: allow explicit null to clear, allow new value to update
+  if (req.body.image_url !== undefined) {
+    updateData.image_url = req.body.image_url ? String(req.body.image_url).trim() : null;
+  }
 
   if (rawAddress !== undefined || rawLocation !== undefined) {
     const addr = rawAddress || "";
@@ -470,14 +623,15 @@ const configureHotel = handle("configure hotel infrastructure", async (req, res)
       const currentSlots = existingSlots || [];
       const currentCount = currentSlots.length;
 
-      // Find or create area
+      // Find or create area — always update block_code to the user-configured value
       let { data: area } = await supabase
         .from("parking_areas")
-        .select("id")
+        .select("id, block_code")
         .eq("floor_id", floor.id)
         .maybeSingle();
 
       if (!area) {
+        // No area yet — create one with the configured block_code
         const { data: newArea, error: aErr } = await supabase
           .from("parking_areas")
           .insert([{
@@ -491,6 +645,22 @@ const configureHotel = handle("configure hotel infrastructure", async (req, res)
           .select()
           .single();
         if (!aErr && newArea) area = newArea;
+      } else if (area.block_code !== block_code) {
+        // Area exists but block_code changed — update it to the new user-configured value
+        const { data: updatedArea } = await supabase
+          .from("parking_areas")
+          .update({ block_code, end_number: slot_count })
+          .eq("id", area.id)
+          .select()
+          .single();
+        if (updatedArea) area = updatedArea;
+
+        // Also update the area_id on ALL existing slots for this floor so they
+        // inherit the refreshed area record (keeps area_id FK consistent)
+        await supabase
+          .from("parking_slots")
+          .update({ area_id: area.id })
+          .eq("floor_id", floor.id);
       }
 
       if (slot_count > currentCount) {
@@ -630,6 +800,36 @@ const getFloors = handle("fetch floors", async (req, res) => {
 
   if (assignRes.error) throw assignRes.error;
 
+  // Also query active valet assignments for these floors
+  let valetAssignments = [];
+  if (floorIds.length > 0) {
+    try {
+      const { data: vData } = await supabase
+        .from("valet_assignments")
+        .select("id, floor_id, valet_id, is_active")
+        .in("floor_id", floorIds)
+        .eq("is_active", true);
+
+      if (vData && vData.length > 0) {
+        const valetIds = [...new Set(vData.map((v) => v.valet_id).filter(Boolean))];
+        let empMap = new Map();
+        if (valetIds.length > 0) {
+          const { data: emps } = await supabase
+            .from("employees")
+            .select("id, name, email, phone, user_id, is_active")
+            .in("id", valetIds);
+          (emps || []).forEach((e) => empMap.set(e.id, e));
+        }
+        valetAssignments = vData.map((v) => ({
+          ...v,
+          valet: empMap.get(v.valet_id) || null,
+        }));
+      }
+    } catch (vErr) {
+      console.warn("Valet assignments fetch warning in getFloors:", vErr.message);
+    }
+  }
+
   const byFloor = new Map((assignRes.data || []).map((a) => [a.floor_id, a]));
   const slotsList = slotsRes.data || [];
 
@@ -637,10 +837,13 @@ const getFloors = handle("fetch floors", async (req, res) => {
     success: true,
     floors: (floors || []).map((floor) => {
       const fSlots = slotsList.filter((s) => s.floor_id === floor.id);
+      const activeValet = valetAssignments.find((v) => v.floor_id === floor.id && v.is_active && (v.valet ? v.valet.is_active !== false : true));
       return {
         ...floor,
         assignment_id: byFloor.get(floor.id)?.id || null,
         manager: byFloor.get(floor.id)?.manager || null,
+        is_assigned: Boolean(activeValet),
+        assigned_valet: activeValet?.valet || (activeValet ? { id: activeValet.valet_id } : null),
         total_slots: fSlots.length,
         occupied_slots: fSlots.filter((s) => s.status === "occupied").length,
         available_slots: fSlots.filter((s) => s.status === "available").length,
@@ -1396,8 +1599,77 @@ const getMyPost = handle("fetch my post", async (req, res) => {
   });
 });
 
+/* Manager-accessible: get blocks (parking_areas) for a floor */
+const getBlocksByFloor = handle("fetch blocks by floor", async (req, res) => {
+  const floorId = req.query.floor_id;
+  if (!floorId) return fail(res, 400, "floor_id is required.");
+
+  const scope = await getAreaScope(req.user);
+  if (!floorInScope(scope, floorId)) {
+    return fail(res, 403, "This floor is outside your assigned area.");
+  }
+
+  const { data: areas, error } = await supabase
+    .from("parking_areas")
+    .select("id, floor_id, block_code, start_number, end_number, parking_type")
+    .eq("floor_id", floorId)
+    .order("block_code", { ascending: true });
+
+  if (error) throw error;
+
+  // Check which blocks have active valet assignments (via valet_assignments on the same floor)
+  const { data: valetAssigns } = await supabase
+    .from("valet_assignments")
+    .select("id, valet_id, floor_id, is_active")
+    .eq("floor_id", floorId)
+    .eq("is_active", true);
+
+  return res.json({
+    success: true,
+    blocks: (areas || []).map((area) => ({
+      ...area,
+      is_assigned: false, // blocks themselves are not individually assigned in current schema
+    })),
+    floor_has_active_valet: (valetAssigns || []).length > 0,
+  });
+});
+
+/* Manager-accessible: get parking slots for a floor, optionally filtered by block (area_id) */
+const getSlotsByFloor = handle("fetch slots by floor", async (req, res) => {
+  const floorId = req.query.floor_id;
+  const areaId = req.query.area_id;
+  if (!floorId) return fail(res, 400, "floor_id is required.");
+
+  const scope = await getAreaScope(req.user);
+  if (!floorInScope(scope, floorId)) {
+    return fail(res, 403, "This floor is outside your assigned area.");
+  }
+
+  let query = supabase
+    .from("parking_slots")
+    .select("id, slot_number, parking_type, status, floor_id, area_id")
+    .eq("floor_id", floorId)
+    .order("slot_number", { ascending: true });
+
+  if (areaId) {
+    query = query.eq("area_id", areaId);
+  }
+
+  const { data: slots, error } = await query;
+  if (error) throw error;
+
+  return res.json({
+    success: true,
+    slots: (slots || []).map((slot) => ({
+      ...slot,
+      is_assigned: slot.status === "occupied" || slot.status === "assigned" || slot.status === "maintenance",
+    })),
+  });
+});
+
 module.exports = {
   getBuildings,
+  getBuildingById,
   createBuilding,
   updateBuilding,
   deleteBuilding,
@@ -1423,5 +1695,7 @@ module.exports = {
   getAssignableValets,
   assignValetToPost,
   removeValetAssignment,
-  getMyPost
+  getMyPost,
+  getBlocksByFloor,
+  getSlotsByFloor
 };

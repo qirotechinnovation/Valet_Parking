@@ -25,6 +25,7 @@ export default function BranchSelector({
   label = "",
   size = "md",
   variant = "pills",
+  showLocation = false,
 }) {
   const currentUser = React.useMemo(() => {
     try {
@@ -103,7 +104,7 @@ export default function BranchSelector({
             >
               <span className={`branch-status-dot ${isSelected ? "active" : ""}`} />
               <span className="branch-pill-name">{name}</span>
-              {!isManager && loc ? (
+              {(showLocation || !isManager) && loc ? (
                 <span className="branch-pill-location">{loc}</span>
               ) : null}
             </button>

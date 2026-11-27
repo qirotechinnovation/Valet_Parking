@@ -38,6 +38,7 @@ import {
   updateVehicle,
 } from "../../api/receptionApi";
 import HandoverPhotos from "./HandoverPhotos";
+import DashboardHero from "../layout/DashboardHero";
 
 import { useRealtimeSync } from "../../hooks/useRealtimeSync";
 import "./css/ValetDashboard.css";
@@ -90,9 +91,9 @@ const getKey = (session) =>
 
 const greeting = () => {
   const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
+  if (hour < 12) return "Good Morning";
+  if (hour < 17) return "Good Afternoon";
+  return "Good Evening";
 };
 
 const FILTERS = [
@@ -130,7 +131,6 @@ function ValetDashboard() {
   const [slots, setSlots] = useState([]);
 
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
 
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -183,8 +183,6 @@ function ValetDashboard() {
     try {
       if (showLoader) {
         setLoading(true);
-      } else {
-        setRefreshing(true);
       }
 
       setError("");
@@ -204,7 +202,6 @@ function ValetDashboard() {
       );
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
@@ -496,13 +493,6 @@ function ValetDashboard() {
 
     return () => clearTimeout(timer);
   }, [successMessage]);
-
-  const handleRefresh = async () => {
-    await Promise.all([
-      loadDashboard(false),
-      loadSlots(),
-    ]);
-  };
 
   const availableSlots = useMemo(() => {
     return slots.filter((slot) => {
@@ -798,34 +788,19 @@ function ValetDashboard() {
       )}
 
       <div className="vd-hero-shell">
-        <section className="vd-hero">
-          <div className="vd-hero-text">
-            <span className="vd-hero-greeting">{greeting()},</span>
-            <h1>{valet?.name || "Valet"}</h1>
+        <DashboardHero
+          greeting={`${greeting()},`}
+          title={`Welcome Back, ${valet?.name || currentUser?.name || "Valet"}!`}
+        >
+          <div className="lux-branch-selector">
             {hotelName && (
-              <div className="vd-hotel-badge">
-                <MapPin size={13} />
+              <span className="lux-branch-all-button valet-dashboard-location">
+                <MapPin size={14} />
                 <span>{hotelName}</span>
-              </div>
+              </span>
             )}
-            <div className="vd-gold-line" />
           </div>
-
-          <button
-            className="vd-refresh"
-            onClick={handleRefresh}
-            disabled={refreshing}
-            title="Refresh dashboard"
-          >
-            <RefreshCw size={15} className={refreshing ? "spin" : ""} />
-            {refreshing ? "Refreshing" : "Refresh"}
-          </button>
-
-          <div className="vd-hero-visual" aria-hidden="true">
-            <img src="/welcome-hero-banner.jpg" alt="" />
-            <div className="vd-hero-fade dashboard-hero-feather" />
-          </div>
-        </section>
+        </DashboardHero>
 
         <section className="vd-kpis" aria-label="Today at a glance">
           {stats.map((stat) => {
@@ -905,10 +880,10 @@ function ValetDashboard() {
         </section>
       )}
 
-      <section className="vd-panel">
+      <section className="vd-panel vd-vehicles-panel">
         <div className="vd-panel-head">
           <div>
-            <h2>My vehicles</h2>
+            <h2>My Vehicles</h2>
             <p>Cars you are parking or bringing out.</p>
           </div>
 
@@ -1241,6 +1216,7 @@ function ValetDashboard() {
           >
             <div className="modal-header">
               <div>
+                <p className="details-modal-eyebrow">VEHICLE INFORMATION</p>
                 <h2>Vehicle Details</h2>
                 <p>
                   Complete information for the assigned

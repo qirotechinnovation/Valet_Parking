@@ -1,13 +1,13 @@
-﻿/* Keep the existing navigation shell; apply the reference palette to page UI. */
+/* Keep the existing navigation shell; apply the reference palette to page UI. */
 .dash-layout {
   --primary: #42235e;
   --primary-strong: #341a4a;
   --gold: #bc9b6a;
-  --bg-app: linear-gradient(135deg, #f3e8f9 0%, #fbf8f9 50%, #ffffff 100%);
-  --bg-card: #ffffff;
+  --bg-app: var(--page-background, #F8F9FA);
+  --bg-card: #FFFFFF;
   --text-main: #171324;
   --text-muted: #6b647b;
-  --border-color: rgba(139, 18, 48, 0.12);
+  --border-color: #E5E1D7;
   --accent-purple: #42235e;
   font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
 }
@@ -16,14 +16,15 @@
   --primary: #2d1442;
   --primary-strong: #200c30;
   --gold: #bc9b6a;
-  --bg-app: #f7f1e8;
-  --bg-card: #fffaf2;
-  --bg-card-secondary: #fbf4e9;
+  --bg-app: var(--page-background, #F8F9FA);
+  --bg-card: #FFFFFF;
+  --bg-card-secondary: #F1EEE5;
   --text-main: #38261f;
   --text-muted: #76665c;
-  --border-color: rgba(91, 10, 30, 0.14);
+  --border-color: #E5E1D7;
   --accent-purple: #bc9b6a;
-  background: linear-gradient(135deg, #f1e5d6 0%, #fbf7f0 52%, #fffaf2 100%);
+  background-color: var(--page-background, #F8F9FA);
+  background-image: none;
   color: #38261f;
 }
 
@@ -45,7 +46,7 @@
 }
 
 .dash-main.dash-main--dashboard {
-  background: #f8f9fa;
+  background: var(--admin-page-background, #faf7f0);
 }
 
 .dash-main.dash-main--dashboard > .dash-topbar.lux-topbar {
@@ -65,11 +66,11 @@
 
 .dash-main > .dash-topbar.lux-topbar.is-scrolled,
 .dash-main.dash-main--dashboard > .dash-topbar.lux-topbar.is-scrolled {
-  background: rgba(255, 250, 242, 0.84) !important;
+  background: #fffaf2 !important;
   border-bottom: 1px solid rgba(66, 35, 94, 0.12) !important;
   box-shadow: 0 5px 18px rgba(45, 20, 66, 0.1) !important;
-  backdrop-filter: blur(14px) !important;
-  -webkit-backdrop-filter: blur(14px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .dash-main .lux-topbar-menu-btn,
@@ -127,6 +128,41 @@ select {
   outline: none;
   border-color: #bc9b6a;
   box-shadow: 0 0 0 3px rgba(202, 160, 96, 0.2);
+}
+
+.dash-layout :is(
+  .topbar-search,
+  .search-bar,
+  .staff-search,
+  .infra-search-box,
+  .facility-search-field,
+  .incident-search,
+  .parking-staff-search,
+  .parking-history-search,
+  .sessions-search,
+  .admin-notifications-search
+) input,
+.dash-layout :is(
+  .topbar-search,
+  .search-bar,
+  .staff-search,
+  .infra-search-box,
+  .facility-search-field,
+  .incident-search,
+  .parking-staff-search,
+  .parking-history-search,
+  .sessions-search,
+  .admin-notifications-search
+) input:is(:focus, :focus-visible) {
+  border: 0 !important;
+  background: transparent !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.dash-layout input[placeholder*="search" i]:is(:focus, :focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 .dash-page-content :is(
@@ -191,5 +227,384 @@ select {
 .dash-page-content :is(.lux-kpi-card, .lux-card):hover {
   border-color: #bc9b6a;
   box-shadow: 0 12px 28px rgba(45, 10, 18, 0.1);
+}
+
+:root {
+  --conrad-admin-page-background: var(--page-background, #F8F9FA);
+  --conrad-admin-card-background: #FFFFFF;
+  --conrad-admin-control-background: #F1EEE5;
+  --conrad-admin-border-color: #E5E1D7;
+}
+
+body:has(.dash-layout--admin),
+body:has(.dash-layout--admin) #root {
+  background-color: var(--conrad-admin-page-background) !important;
+  background-image: none !important;
+}
+
+.dash-layout.dash-layout--admin {
+  --admin-page-background: var(--conrad-admin-page-background);
+  --admin-card-background: var(--conrad-admin-card-background);
+  --admin-control-background: var(--conrad-admin-control-background);
+  --admin-border-color: var(--conrad-admin-border-color);
+  --bg-app: var(--admin-page-background);
+  --bg-card: var(--admin-card-background);
+  --bg-card-secondary: var(--admin-control-background);
+  --border-color: var(--admin-border-color);
+  background-color: var(--admin-page-background) !important;
+  background-image: none !important;
+}
+
+.dash-layout--admin .dash-main,
+.dash-layout--admin .dash-page-content,
+.dash-layout--admin .dashboard-content,
+.dash-layout--admin .lux-dashboard,
+.dash-layout--admin .infra-container,
+.dash-layout--admin .parking-page,
+.dash-layout--admin .professional-parking-overview,
+.dash-layout--admin .incident-page,
+.dash-layout--admin .reports-page,
+.dash-layout--admin .revenue-page,
+.dash-layout--admin .profile-page,
+.dash-layout--admin .parking-admin-body {
+  --bg-app: var(--admin-page-background);
+  --bg-card: var(--admin-card-background);
+  --bg-card-secondary: var(--admin-control-background);
+  --border-color: var(--admin-border-color);
+  background-color: var(--admin-page-background) !important;
+  background-image: none !important;
+}
+
+.dash-layout--admin .dash-page-content :is(
+  [class*="-card"],
+  [class$="card"],
+  [class*="-panel"],
+  [class$="panel"],
+  .infra-modal,
+  .parking-modal,
+  .incident-notification
+) {
+  background-color: var(--admin-card-background) !important;
+  background-image: none !important;
+}
+
+.dash-layout--admin .dash-page-content :is(
+  input,
+  select,
+  textarea,
+  .parking-status-trigger,
+  .parking-filter,
+  .admin-notifications-search,
+  .custom-select-box select,
+  [class*="search-box"],
+  [class*="search-field"],
+  [class*="search-input"]
+) {
+  background-color: var(--admin-control-background) !important;
+}
+
+.dash-layout--admin .dash-page-content :is(
+  .topbar-search,
+  .search-bar,
+  .staff-search,
+  .infra-search-box,
+  .facility-search-field,
+  .incident-search,
+  .parking-staff-search,
+  .parking-history-search,
+  .sessions-search,
+  .admin-notifications-search
+) input,
+.dash-layout--admin .dash-page-content :is(
+  .topbar-search,
+  .search-bar,
+  .staff-search,
+  .infra-search-box,
+  .facility-search-field,
+  .incident-search,
+  .parking-staff-search,
+  .parking-history-search,
+  .sessions-search,
+  .admin-notifications-search
+) input:is(:focus, :focus-visible) {
+  background-color: var(--admin-control-background) !important;
+}
+
+.dash-layout--admin .dash-page-content :is(
+  thead th,
+  .report-panel-header,
+  .parking-branch-card,
+  .facility-controls-container,
+  .facility-zone-pills-bar
+) {
+  background-color: var(--admin-control-background) !important;
+  background-image: none !important;
+}
+
+.dash-layout--admin .dash-page-content .branch-pill:not(.active) {
+  background-color: var(--admin-control-background) !important;
+}
+
+.dash-layout--admin .dash-page-content :is(input, select, textarea, .parking-status-trigger) {
+  border-color: var(--admin-border-color);
+}
+
+.dash-layout--admin .dash-page-content {
+  padding-top: 10px;
+}
+
+.dash-layout--admin .dash-main--dashboard > .dash-page-content {
+  padding-top: 0 !important;
+}
+
+.dash-layout--admin .dash-page-content .admin-page-title {
+  font-family: "Playfair Display", Georgia, serif !important;
+  font-weight: 700 !important;
+}
+
+/* Module page titles: black for all pages except Dashboard */
+.dash-layout .dash-main .dash-page-content .admin-page-title:not(.lux-welcome-title) {
+  color: #000000 !important;
+}
+
+.dash-layout--infra .dashboard-content {
+  padding-top: 0 !important;
+}
+
+.dash-layout--admin .dash-main > .dash-topbar.lux-topbar,
+.dash-layout--admin .dash-main > .dash-topbar.lux-topbar.is-scrolled {
+  background: #F8F9FA !important;
+}
+
+.dash-layout--admin .dash-topbar.lux-topbar {
+  height: 56px !important;
+  min-height: 56px !important;
+  box-sizing: border-box !important;
+  padding: 6px 20px !important;
+}
+
+.dash-layout--admin .dash-main--dashboard > .dash-topbar.lux-topbar {
+  margin-bottom: -56px !important;
+}
+
+.dash-layout--admin .dash-main--dashboard > .dash-topbar.lux-topbar:not(.is-scrolled) {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.dash-layout--admin .dash-main--dashboard > .dash-topbar.lux-topbar.is-scrolled {
+  background-color: rgba(248, 249, 250, 0.94) !important;
+  background-image: none !important;
+  border-bottom: 1px solid rgba(66, 35, 94, 0.12) !important;
+  box-shadow: 0 5px 18px rgba(45, 20, 66, 0.1) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+@media (max-width: 600px) {
+  .dash-layout--admin .dash-topbar.lux-topbar {
+    padding-right: 16px !important;
+    padding-left: 16px !important;
+  }
+}
+
+/* Keep admin page headings at the same inset as Infra Management. The shared
+   dashboard-content wrapper has its own padding, so page-level insets should
+   determine the heading position instead of stacking both values. */
+.dash-layout--admin {
+  --admin-heading-reference-inset: 10px;
+}
+
+.dash-layout--admin .dashboard-content {
+  padding-top: 0 !important;
+}
+
+.dash-layout--admin .parking-admin-body--dashboard {
+  padding: 0 6px 24px !important;
+  padding-top: 0 !important;
+}
+
+@media (max-width: 900px) {
+  .dash-layout--admin .parking-admin-body--dashboard {
+    padding: 0 22px 36px !important;
+  }
+}
+
+@media (max-width: 650px) {
+  .dash-layout--admin .parking-admin-body--dashboard {
+    padding: 0 15px 32px !important;
+  }
+}
+
+.dash-layout--admin .dashboard-content--parking-layout > .parking-page,
+.dash-layout--admin .professional-parking-overview,
+.dash-layout--admin .parking-admin-body:not(.parking-admin-body--dashboard) {
+  padding-top: var(--admin-heading-reference-inset) !important;
+}
+
+.dash-layout--admin .parking-admin-body--dashboard .lux-welcome-banner {
+  padding-top: 60px;
+  padding-bottom: 88px;
+}
+
+.dash-layout--admin .parking-admin-body--parking-operations > .parking-page {
+  padding-right: 6px !important;
+  padding-left: 6px !important;
+}
+
+.dash-layout--admin .parking-admin-body--parking-slots > .professional-parking-overview,
+.dash-layout--admin .parking-admin-body--reports > .reports-page {
+  padding-right: 6px !important;
+  padding-left: 6px !important;
+}
+
+.dash-layout--admin .parking-admin-body--reports > .reports-page {
+  max-width: none;
+  margin-right: 0;
+  margin-left: 0;
+}
+
+.dash-layout--admin .parking-admin-body--incidents > .incident-page {
+  padding-right: 6px !important;
+  padding-left: 6px !important;
+}
+
+@media (max-width: 900px) {
+  .dash-layout--admin .parking-admin-body--parking-operations > .parking-page {
+    padding-right: 22px !important;
+    padding-left: 22px !important;
+  }
+
+  .dash-layout--admin .parking-admin-body--parking-slots > .professional-parking-overview,
+  .dash-layout--admin .parking-admin-body--reports > .reports-page,
+  .dash-layout--admin .parking-admin-body--incidents > .incident-page {
+    padding-right: 22px !important;
+    padding-left: 22px !important;
+  }
+}
+
+@media (max-width: 650px) {
+  .dash-layout--admin .parking-admin-body--parking-operations > .parking-page {
+    padding-right: 15px !important;
+    padding-left: 15px !important;
+  }
+
+  .dash-layout--admin .parking-admin-body--parking-slots > .professional-parking-overview,
+  .dash-layout--admin .parking-admin-body--reports > .reports-page,
+  .dash-layout--admin .parking-admin-body--incidents > .incident-page {
+    padding-right: 15px !important;
+    padding-left: 15px !important;
+  }
+}
+
+.dash-layout--admin :is(
+  .reports-page,
+  .revenue-page,
+  .admin-notifications-page,
+  .superadmin-profile-page
+) {
+  padding-top: var(--admin-heading-reference-inset) !important;
+}
+
+.dash-layout--admin .incident-page {
+  padding-top: 4px !important;
+}
+
+/* Dashboard home surface colors, scoped so the rest of the admin pages retain
+   their existing warm cream palette. */
+.dash-layout--admin .dash-main--dashboard {
+  --admin-page-background: #F8F9FA;
+  --admin-card-background: #FFFDFB;
+  background-color: var(--admin-page-background) !important;
+}
+
+.dash-layout--admin .dash-main--dashboard .lux-welcome-banner,
+.dash-main--valet.dash-main--dashboard .lux-welcome-banner {
+  background-color: #F8F9FA !important;
+  background-image: none !important;
+}
+
+.dash-layout--admin .dash-main--dashboard .lux-welcome-banner .dashboard-hero-feather,
+.dash-main--valet.dash-main--dashboard .lux-welcome-banner .dashboard-hero-feather {
+  background:
+    linear-gradient(
+      180deg,
+      transparent 28%,
+      rgba(248, 249, 250, .18) 48%,
+      rgba(248, 249, 250, .62) 76%,
+      #F8F9FA 100%
+    ),
+    linear-gradient(
+      90deg,
+      #F8F9FA 0%,
+      rgba(248, 249, 250, .97) 16%,
+      rgba(248, 249, 250, .82) 36%,
+      rgba(248, 249, 250, .38) 62%,
+      transparent 90%
+    ) !important;
+}
+
+.dash-layout--admin .dash-page-content .infra-container .infra-search-box,
+.dash-layout--admin .dash-page-content .infra-container .infra-hotel-table thead th,
+.dash-layout--admin .dash-page-content .infra-container .infra-branch-image,
+.dash-layout--admin .dash-page-content .infra-container .infra-hotel-icon {
+  background-color: #F8F9FA !important;
+}
+
+.dash-layout--admin .dash-page-content .infra-container .infra-filter-select .infra-select-trigger {
+  background-color: #F8F9FA !important;
+}
+
+.dash-layout--admin .dash-page-content .infra-container .infra-search-box input,
+.dash-layout--admin .dash-page-content .infra-container .infra-search-box input:is(:focus, :focus-visible) {
+  background-color: transparent !important;
+}
+
+.dash-layout--admin .dash-main--dashboard .lux-profile-chip,
+.dash-layout--admin .dash-main--dashboard .lux-profile-chip:hover,
+.dash-layout--admin .dash-main--dashboard .lux-profile-chip:focus-visible,
+.dash-layout--admin .dash-main--dashboard .lux-profile-chip.is-open,
+.dash-main--valet.dash-main--dashboard .lux-profile-chip,
+.dash-main--valet.dash-main--dashboard .lux-profile-chip:hover,
+.dash-main--valet.dash-main--dashboard .lux-profile-chip:focus-visible,
+.dash-main--valet.dash-main--dashboard .lux-profile-chip.is-open {
+  background: #fbf8f6 !important;
+}
+
+/* Match page heading offsets to Staff Management: one 10px inset below the navbar. */
+.dash-layout--admin .dashboard-content > :is(
+  .infra-container,
+  .parking-page,
+  .professional-parking-overview,
+  .revenue-page,
+  .incident-page,
+  .reports-page,
+  .admin-notifications-page,
+  .superadmin-profile-page
+) {
+  padding-top: 10px !important;
+}
+
+.dash-layout--admin .parking-admin-body:not(.parking-admin-body--dashboard) > * {
+  padding-top: 0 !important;
+}
+
+.dash-layout--admin :is(
+  .reports-title-accent,
+  .admin-notifications-title-accent,
+  .superadmin-profile-page .profile-title-accent,
+  .manager-profile-page .manager-profile-heading-accent
+) {
+  width: 6px !important;
+  min-width: 6px !important;
+  max-width: 6px !important;
+  flex: 0 0 6px !important;
+}
+
+.dash-layout--admin .parking-page .parking-page-title-copy h1 {
+  color: #42235e !important;
 }
 

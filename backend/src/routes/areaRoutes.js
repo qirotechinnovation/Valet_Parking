@@ -12,6 +12,7 @@ const valet = [authenticate, authorizeRoles("valet")];
 
 /* Super admin: buildings/hotels, floors, who manages what */
 router.get("/buildings", ...manager, area.getBuildings);
+router.get("/buildings/:id", ...manager, area.getBuildingById);
 router.post("/buildings", ...superAdmin, area.createBuilding);
 router.put("/buildings/:id", ...superAdmin, area.updateBuilding);
 router.delete("/buildings/:id", ...superAdmin, area.deleteBuilding);
@@ -44,6 +45,10 @@ router.delete("/posts/:id", ...manager, area.deletePost);
 router.get("/valets", ...manager, area.getAssignableValets);
 router.post("/valet-assignments", ...manager, area.assignValetToPost);
 router.delete("/valet-assignments/:id", ...manager, area.removeValetAssignment);
+
+/* Manager: blocks & slots for staff assignment */
+router.get("/blocks", ...manager, area.getBlocksByFloor);
+router.get("/slots-by-floor", ...manager, area.getSlotsByFloor);
 
 /* Valet: my current post */
 router.get("/my-post", ...valet, area.getMyPost);

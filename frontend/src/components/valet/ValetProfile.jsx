@@ -40,7 +40,7 @@ const ValetProfile = () => {
       try {
         const email = JSON.parse(localStorage.getItem("user") || "{}").email || "valet";
         localStorage.setItem(`profile_photo_${email}`, dataUrl);
-      } catch {}
+      } catch { }
     };
     reader.readAsDataURL(file);
   };
@@ -58,7 +58,7 @@ const ValetProfile = () => {
       } catch (err) {
         setError(
           err?.message ||
-            "Unable to load profile."
+          "Unable to load profile."
         );
       } finally {
         setLoading(false);
@@ -87,11 +87,7 @@ const ValetProfile = () => {
   return (
     <section className="valet-profile-page">
       <div className="profile-header">
-        <span className="page-eyebrow">
-          ACCOUNT
-        </span>
-
-        <h1>Profile</h1>
+        <h1 className="admin-page-title">Profile</h1>
 
       </div>
 
@@ -108,11 +104,11 @@ const ValetProfile = () => {
               {photo
                 ? <img src={photo} alt="Profile" style={{ width: 68, height: 68, borderRadius: "50%", objectFit: "cover", border: "3px solid #8b1230" }} />
                 : <div className="profile-avatar">
-                    {(valet.name || "V").split(" ").slice(0, 2).map((part) => part[0]).join("").toUpperCase()}
-                  </div>
+                  {(valet.name || "V").split(" ").slice(0, 2).map((part) => part[0]).join("").toUpperCase()}
+                </div>
               }
               <div style={{ position: "absolute", bottom: 0, right: 0, background: "#8b1230", borderRadius: "50%", width: 20, height: 20, display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #fff" }}>
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg>
               </div>
             </div>
             <input ref={fileInputRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handlePhotoChange} />

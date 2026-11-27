@@ -1,5 +1,5 @@
-﻿
-import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./css/VehicleOperations.css";
 import apiClient from "../../api/apiClient";
 import { getBuildings } from "../../api/areaApi";
@@ -14,6 +14,11 @@ import {
   Clock,
   User,
   Shield,
+  Search,
+  LogIn,
+  BadgeCheck,
+  RefreshCw,
+  ChevronDown,
 } from 'lucide-react';
 
 // ============================================================
@@ -44,6 +49,15 @@ const getStatusLabel = (status) => {
       return status || "Unknown";
   }
 };
+
+const VEHICLE_STATUS_OPTIONS = [
+  { value: "all", label: "All Status" },
+  { value: "checked_in", label: "Checked In" },
+  { value: "parked", label: "Parked" },
+  { value: "retrieval_requested", label: "Retrieval Requested" },
+  { value: "retrieving", label: "Retrieving" },
+  { value: "ready_for_pickup", label: "Ready for Pickup" },
+];
 
 const getStatusClass = (status) => {
   switch (status) {
@@ -117,20 +131,31 @@ const formatTime = (dateString) => {
 // COMPONENT
 // ============================================================
 
-function VehiclesOperations({ scope = "manager" }) {
+function VehiclesOperations({
+  scope = "manager",
+  hotels: controlledHotels,
+  selectedHotel: controlledHotel,
+  onHotelChange: controlledOnHotelChange,
+}) {
   // ==========================================================
   // STATE
   // ==========================================================
 
   const [vehicles, setVehicles] = useState([]);
-  const [hotels, setHotels] = useState([]);
-  const [selectedHotel, setSelectedHotel] = useState("all");
+  const [internalHotels, setInternalHotels] = useState([]);
+  const [internalSelectedHotel, setInternalSelectedHotel] = useState("all");
+  const isControlledBranch = controlledHotel !== undefined && typeof controlledOnHotelChange === "function";
+  const selectedHotel = isControlledBranch ? controlledHotel : internalSelectedHotel;
+  const setSelectedHotel = isControlledBranch ? controlledOnHotelChange : setInternalSelectedHotel;
+  const hotels = Array.isArray(controlledHotels) && controlledHotels.length > 0 ? controlledHotels : internalHotels;
 
   const [searchTerm, setSearchTerm] = useState("");
 
   const [statusFilter, setStatusFilter] = useState("all");
+  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
 
   const [selectedVehicle, setSelectedVehicle] = useState(null);
+  const [operationMenuOpen, setOperationMenuOpen] = useState(false);
 
   const [assigningVehicle, setAssigningVehicle] = useState(null);
 
@@ -147,20 +172,39 @@ function VehiclesOperations({ scope = "manager" }) {
     useState("");
 
   const [error, setError] = useState("");
+  const vehiclesAbortRef = useRef(null);
+  const vehiclesRequestId = useRef(0);
 
   useEffect(() => {
+    if (Array.isArray(controlledHotels) && controlledHotels.length > 0) {
+      setInternalHotels(controlledHotels);
+      return undefined;
+    }
+    let active = true;
     getBuildings()
       .then((res) => {
-        if (res?.buildings) setHotels(res.buildings);
+        if (active && res?.buildings) setInternalHotels(res.buildings);
       })
-      .catch((err) => console.error("Error loading buildings for vehicles:", err));
-  }, []);
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("Error loading buildings for vehicles:", err);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [controlledHotels]);
 
   // ==========================================================
   // FETCH PARKING SESSIONS
   // ==========================================================
 
   const fetchVehicles = useCallback(async () => {
+    vehiclesAbortRef.current?.abort();
+    const controller = new AbortController();
+    vehiclesAbortRef.current = controller;
+    const requestId = ++vehiclesRequestId.current;
+
     try {
       setLoading(true);
       setError("");
@@ -170,11 +214,15 @@ function VehiclesOperations({ scope = "manager" }) {
         : "";
 
       const data = await apiClient(
-        `/api/parking-admin/sessions${hotelQuery}`
+        `/api/parking-admin/sessions${hotelQuery}`,
+        { signal: controller.signal }
       );
+
+      if (controller.signal.aborted || requestId !== vehiclesRequestId.current) return;
 
       setVehicles(data.sessions || []);
     } catch (err) {
+      if (err?.name === "AbortError" || requestId !== vehiclesRequestId.current) return;
       console.error("Fetch parking sessions error:", err);
 
       setError(
@@ -182,7 +230,9 @@ function VehiclesOperations({ scope = "manager" }) {
           "Failed to load vehicles and parking sessions."
       );
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted && requestId === vehiclesRequestId.current) {
+        setLoading(false);
+      }
     }
   }, [selectedHotel]);
 
@@ -219,8 +269,14 @@ function VehiclesOperations({ scope = "manager" }) {
 
   useEffect(() => {
     fetchVehicles();
+    return () => {
+      vehiclesAbortRef.current?.abort();
+    };
+  }, [fetchVehicles]);
+
+  useEffect(() => {
     fetchValets();
-  }, [fetchVehicles, fetchValets]);
+  }, [fetchValets]);
 
   // ==========================================================
   // CLEAR SUCCESS MESSAGE
@@ -495,6 +551,7 @@ function VehiclesOperations({ scope = "manager" }) {
   // ==========================================================
 
   const closeViewModal = () => {
+    setOperationMenuOpen(false);
     setSelectedVehicle(null);
   };
 
@@ -578,27 +635,22 @@ function VehiclesOperations({ scope = "manager" }) {
       ====================================================== */}
 
       <div className="parking-page-header">
-
-        <div>
-
-          <p className="parking-eyebrow">
-            PARKING OPERATIONS
-          </p>
-
-          <h1>
-            Vehicles & Operations
-          </h1>
-
+        <div className="parking-page-heading">
+          <span className="parking-page-title-accent" aria-hidden="true" />
+          <div className="parking-page-title-copy">
+            <h1 className="admin-page-title">Parking Operations</h1>
+          </div>
         </div>
 
         <button
-          className="create-staff-btn"
+          className="parking-refresh-btn"
           onClick={() => {
             fetchVehicles();
             fetchValets();
           }}
           disabled={loading}
         >
+          <RefreshCw size={15} className={loading ? "parking-refresh-spin" : ""} aria-hidden="true" />
           {loading ? "Refreshing..." : "Refresh"}
         </button>
 
@@ -616,7 +668,7 @@ function VehiclesOperations({ scope = "manager" }) {
             <Car />
           </div>
 
-          <div>
+          <div className="parking-summary-copy">
             <span>
               Vehicles Inside
             </span>
@@ -634,7 +686,7 @@ function VehiclesOperations({ scope = "manager" }) {
             <Check />
           </div>
 
-          <div>
+          <div className="parking-summary-copy">
             <span>
               Currently Parked
             </span>
@@ -652,7 +704,7 @@ function VehiclesOperations({ scope = "manager" }) {
             <Wrench />
           </div>
 
-          <div>
+          <div className="parking-summary-copy">
             <span>
               Retrieval Requests
             </span>
@@ -670,7 +722,7 @@ function VehiclesOperations({ scope = "manager" }) {
             <MoveUpRight />
           </div>
 
-          <div>
+          <div className="parking-summary-copy">
             <span>
               Currently Retrieving
             </span>
@@ -689,33 +741,30 @@ function VehiclesOperations({ scope = "manager" }) {
       ====================================================== */}
 
       <div
-        style={{
-          display: "flex",
-          gap: "12px",
-          marginBottom: "20px",
-          flexWrap: "wrap",
-        }}
+        className="parking-quick-status"
       >
-        <span>
-          Checked In:{" "}
-          <strong>
-            {checkedInVehicles}
-          </strong>
-        </span>
-
-        <span>
-          Ready for Pickup:{" "}
-          <strong>
-            {readyForPickupVehicles}
-          </strong>
-        </span>
+        <div className="parking-quick-stat">
+          <span className="parking-quick-icon"><LogIn size={18} aria-hidden="true" /></span>
+          <span className="parking-quick-copy">
+            <span>Checked In</span>
+            <strong>{checkedInVehicles}</strong>
+          </span>
+        </div>
+        <span className="parking-quick-divider" aria-hidden="true" />
+        <div className="parking-quick-stat">
+          <span className="parking-quick-icon"><BadgeCheck size={18} aria-hidden="true" /></span>
+          <span className="parking-quick-copy">
+            <span>Ready for Pickup</span>
+            <strong>{readyForPickupVehicles}</strong>
+          </span>
+        </div>
       </div>
 
       {/* ======================================================
           DEDICATED HOTEL BRANCH FILTER ROW
       ====================================================== */}
       {hotels.length > 0 && (
-        <div style={{ background: "#ffffff", padding: "14px 20px", borderRadius: "14px", border: "1px solid #f1e4e6", margin: "16px 0" }}>
+        <div className="parking-branch-card">
           <BranchSelector
             hotels={hotels}
             selectedHotel={selectedHotel}
@@ -723,6 +772,7 @@ function VehiclesOperations({ scope = "manager" }) {
             label="Hotel Branch:"
             allLabel="All Branches"
             size="sm"
+            showLocation
           />
         </div>
       )}
@@ -737,9 +787,7 @@ function VehiclesOperations({ scope = "manager" }) {
 
           <div className="parking-search">
 
-            <span>
-              ⌕
-            </span>
+            <Search size={16} aria-hidden="true" />
 
             <input
               type="text"
@@ -756,41 +804,56 @@ function VehiclesOperations({ scope = "manager" }) {
 
           <div className="parking-filters">
 
-            <select
-              className="parking-filter"
-              value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(
-                  e.target.value
-                )
-              }
+            <div
+              className="parking-status-dropdown"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setStatusMenuOpen(false);
+              }}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) {
+                  setStatusMenuOpen(false);
+                }
+              }}
             >
-
-              <option value="all">
-                All Status
-              </option>
-
-              <option value="checked_in">
-                Checked In
-              </option>
-
-              <option value="parked">
-                Parked
-              </option>
-
-              <option value="retrieval_requested">
-                Retrieval Requested
-              </option>
-
-              <option value="retrieving">
-                Retrieving
-              </option>
-
-              <option value="ready_for_pickup">
-                Ready for Pickup
-              </option>
-
-            </select>
+              <button
+                type="button"
+                className="parking-status-trigger"
+                aria-label="Filter vehicles by status"
+                aria-haspopup="menu"
+                aria-expanded={statusMenuOpen}
+                onClick={() => setStatusMenuOpen((open) => !open)}
+              >
+                <span>{VEHICLE_STATUS_OPTIONS.find((option) => option.value === statusFilter)?.label}</span>
+                <ChevronDown
+                  size={17}
+                  aria-hidden="true"
+                  className={statusMenuOpen ? "is-open" : ""}
+                />
+              </button>
+              {statusMenuOpen && (
+                <div className="parking-status-menu" role="menu" aria-label="Vehicle status">
+                  {VEHICLE_STATUS_OPTIONS.map((option) => {
+                    const isSelected = option.value === statusFilter;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={isSelected}
+                        className={isSelected ? "parking-status-option is-selected" : "parking-status-option"}
+                        onClick={() => {
+                          setStatusFilter(option.value);
+                          setStatusMenuOpen(false);
+                        }}
+                      >
+                        <span>{option.label}</span>
+                        {isSelected && <Check size={16} aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
           </div>
 
@@ -1195,7 +1258,7 @@ function VehiclesOperations({ scope = "manager" }) {
             <div className="vehicle-profile">
 
               <div className="large-vehicle-icon">
-                🚗
+                <Car size={24} strokeWidth={1.8} aria-hidden="true" />
               </div>
 
               <div>
@@ -1332,6 +1395,20 @@ function VehiclesOperations({ scope = "manager" }) {
               <div className="vehicle-detail-item">
 
                 <span>
+                  Check-out Time
+                </span>
+
+                <strong>
+                  {selectedVehicle.completed_at
+                    ? formatDateTime(selectedVehicle.completed_at)
+                    : "Not Checked Out"}
+                </strong>
+
+              </div>
+
+              <div className="vehicle-detail-item">
+
+                <span>
                   Assigned Valet
                 </span>
 
@@ -1397,77 +1474,79 @@ function VehiclesOperations({ scope = "manager" }) {
 
             {/* OPERATIONS */}
 
-            <div className="form-group">
+            {(() => {
+              const operationOptions = [
+                { value: "request-retrieval", label: "Request Retrieval", visible: selectedVehicle.status === "parked" },
+                { value: "start-retrieval", label: "Start Retrieval", visible: selectedVehicle.status === "retrieval_requested" },
+                { value: "ready", label: "Mark Ready for Pickup", visible: selectedVehicle.status === "retrieving" },
+                { value: "complete", label: "Complete Return", visible: selectedVehicle.status === "ready_for_pickup" },
+              ].filter((option) => option.visible);
 
-              <label>
-                Parking Operation
-              </label>
+              return (
+                <div
+                  className="form-group"
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") setOperationMenuOpen(false);
+                  }}
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) {
+                      setOperationMenuOpen(false);
+                    }
+                  }}
+                >
+                  <label id="parking-operation-label">Parking Operation</label>
+                  <div className="parking-operation-dropdown">
+                    <button
+                      type="button"
+                      className="parking-operation-trigger"
+                      aria-haspopup="listbox"
+                      aria-expanded={operationMenuOpen}
+                      aria-labelledby="parking-operation-label parking-operation-value"
+                      onClick={() => setOperationMenuOpen((open) => !open)}
+                      disabled={operationLoading}
+                    >
+                      <span id="parking-operation-value">
+                        {operationLoading
+                          ? "Updating operation..."
+                          : operationOptions.length === 0
+                            ? "No operations available"
+                            : "Select an operation"}
+                      </span>
+                      <ChevronDown
+                        size={17}
+                        aria-hidden="true"
+                        className={operationMenuOpen ? "is-open" : ""}
+                      />
+                    </button>
 
-              <select
-                value=""
-                onChange={(e) => {
-
-                  const action =
-                    e.target.value;
-
-                  if (!action) {
-                    return;
-                  }
-
-                  updateVehicleStatus(
-                    selectedVehicle.id,
-                    action
-                  );
-
-                }}
-                disabled={
-                  operationLoading
-                }
-              >
-
-                <option value="">
-                  Select an operation
-                </option>
-
-                {selectedVehicle.status ===
-                  "parked" && (
-
-                  <option value="request-retrieval">
-                    Request Retrieval
-                  </option>
-
-                )}
-
-                {selectedVehicle.status ===
-                  "retrieval_requested" && (
-
-                  <option value="start-retrieval">
-                    Start Retrieval
-                  </option>
-
-                )}
-
-                {selectedVehicle.status ===
-                  "retrieving" && (
-
-                  <option value="ready">
-                    Mark Ready for Pickup
-                  </option>
-
-                )}
-
-                {selectedVehicle.status ===
-                  "ready_for_pickup" && (
-
-                  <option value="complete">
-                    Complete Return
-                  </option>
-
-                )}
-
-              </select>
-
-            </div>
+                    {operationMenuOpen && (
+                      <div
+                        className="parking-operation-menu"
+                        role="listbox"
+                        aria-labelledby="parking-operation-label"
+                      >
+                        {operationOptions.map((option) => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            role="option"
+                            aria-selected="false"
+                            className="parking-operation-option"
+                            onClick={() => {
+                              setOperationMenuOpen(false);
+                              updateVehicleStatus(selectedVehicle.id, option.value);
+                            }}
+                          >
+                            <span>{option.label}</span>
+                            <MoveUpRight size={16} aria-hidden="true" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* FOOTER */}
 
@@ -1490,7 +1569,7 @@ function VehiclesOperations({ scope = "manager" }) {
                     closeViewModal();
                     handleOpenAssign(selectedVehicle);
                   }}
-                  disabled={operationLoading}
+                      disabled={operationLoading || operationOptions.length === 0}
                 >
                   Assign Valet
                 </button>

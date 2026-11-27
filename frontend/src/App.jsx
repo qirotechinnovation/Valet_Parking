@@ -53,7 +53,7 @@ function App() {
           element={<CustomerRegister />}
         />
 
-        {/* Customer Mobile Auto-Login via WhatsApp link */}
+        {/* Customer Mobile Auto-Login via signed WhatsApp portal link */}
         <Route
           path="/customer-mobile/:phone"
           element={<CustomerMobileLogin />}
@@ -63,7 +63,7 @@ function App() {
         <Route path="/admin-dashboard" element={<Dashboard />} />
         <Route path="/parking-admin-dashboard" element={<ParkingAdminDashboard />} />
         <Route
-          path="/valet-dashboard"
+          path="/valet-dashboard/*"
           element={<ValetLayout />}
         />
         <Route

@@ -195,7 +195,7 @@ function ReceptionSessionDetailsModal({ session, onClose }) {
     return () => {
       active = false;
     };
-  }, [session]);
+  }, [session.id, session.vehicle?.id]);
 
   const initialInspection = inspections.find(
     (item) => item.inspection_stage === "initial"

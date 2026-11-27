@@ -4,12 +4,14 @@ const {
   login,
   refreshSession,
   registerCustomer,
-  customerPhoneLogin,
+  createCustomerPortalToken,
+  customerTokenLogin,
   getPublicBranches,
   registerStaff
 } = require("../controllers/authController");
 
 const authenticate = require("../middleware/authMiddleware");
+const authorizeRoles = require("../middleware/roleMiddleware");
 
 const router = express.Router();
 
@@ -38,10 +40,16 @@ router.post("/customer-register", registerCustomer);
 
 /*
 |--------------------------------------------------------------------------
-| Customer Phone Login (WhatsApp dashboard access – no password)
+| Secure Customer Portal Access
 |--------------------------------------------------------------------------
 */
-router.post("/customer-phone-login", customerPhoneLogin);
+router.post(
+  "/customer-portal-token",
+  authenticate,
+  authorizeRoles("parking_admin", "super_admin", "valet", "valet_attendant"),
+  createCustomerPortalToken
+);
+router.post("/customer-token-login", customerTokenLogin);
 
 /*
 |--------------------------------------------------------------------------

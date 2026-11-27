@@ -18,6 +18,7 @@ import {
 import { useRealtimeSync } from "../../hooks/useRealtimeSync";
 import { openRetrievalRequestOnWhatsApp } from "../../utils/whatsappDraft";
 import "./css/CustomerPortal.css";
+import DashboardHero from "../layout/DashboardHero";
 
 const labels = {
   checked_in: "Checked In",
@@ -42,7 +43,6 @@ const dateTime = (value) =>
 function CustomerDashboard({ onNavigate, onCustomerLoaded }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [action, setAction] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -52,8 +52,6 @@ function CustomerDashboard({ onNavigate, onCustomerLoaded }) {
       try {
         if (initial) {
           setLoading(true);
-        } else {
-          setRefreshing(true);
         }
 
         setError("");
@@ -66,7 +64,6 @@ function CustomerDashboard({ onNavigate, onCustomerLoaded }) {
         setError("Unable to load your parking information.");
       } finally {
         setLoading(false);
-        setRefreshing(false);
       }
     },
     [onCustomerLoaded]
@@ -153,38 +150,10 @@ function CustomerDashboard({ onNavigate, onCustomerLoaded }) {
 
   return (
     <main className="customer-page customer-dashboard-page">
-      {/* PAGE HEADER */}
-      <header className="customer-page-header customer-dashboard-hero">
-        <div
-          className="customer-dashboard-hero-visual"
-          aria-hidden="true"
-        >
-          <img src="/welcome-hero-banner.jpg" alt="" />
-          <div className="customer-dashboard-hero-fade dashboard-hero-feather" />
-        </div>
-
-        <div className="customer-page-heading">
-          <span className="customer-eyebrow">CUSTOMER PORTAL</span>
-
-          <h1>
-            Welcome, <span>{customer?.name || "Customer"}</span>
-          </h1>
-
-        </div>
-
-        <button
-          type="button"
-          className="customer-action-button secondary customer-refresh-button"
-          onClick={() => load()}
-          disabled={refreshing}
-        >
-          <RefreshCw
-            size={15}
-            className={refreshing ? "customer-spin" : ""}
-          />
-          {refreshing ? "Refreshing..." : "Refresh"}
-        </button>
-      </header>
+      <DashboardHero
+        greeting="CUSTOMER PORTAL"
+        title={`Welcome, ${customer?.name || "Customer"}`}
+      />
 
       {/* ALERTS */}
       {error && (
@@ -226,8 +195,6 @@ function CustomerDashboard({ onNavigate, onCustomerLoaded }) {
             </span>
 
             <h2>Current Parking Session</h2>
-
-            <p>Your latest active vehicle session.</p>
           </div>
         </div>
 

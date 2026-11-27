@@ -200,7 +200,8 @@ const getParkingStaff = async (req, res) => {
         return {
           ...member,
           id: employee.id,
-          user_id: member.id
+          user_id: member.id,
+          phone: employee.phone || null
         };
       })
     );
@@ -214,25 +215,51 @@ const getParkingStaff = async (req, res) => {
       const { data: posted } = await applyFloorScope(
         supabase
           .from("valet_assignments")
-          .select("valet_id, is_active, post:valet_posts ( post_name )"),
+          .select(`
+            valet_id,
+            is_active,
+            floor_id,
+            post_id,
+            post:valet_posts ( id, post_name ),
+            floor:parking_floors (
+              id,
+              floor_name,
+              floor_number,
+              building_id,
+              building:parking_buildings ( id, building_name )
+            )
+          `),
         scope
       );
 
-      const postByValet = new Map();
+      const assignmentByValet = new Map();
       (posted || [])
         .sort((a, b) => Number(b.is_active) - Number(a.is_active))
         .forEach((row) => {
-          if (!postByValet.has(row.valet_id)) {
-            postByValet.set(row.valet_id, row.post?.post_name || null);
+          if (!assignmentByValet.has(row.valet_id)) {
+            assignmentByValet.set(row.valet_id, {
+              post_name: row.post?.post_name || null,
+              floor_id: row.floor_id || null,
+              floor_name: row.floor?.floor_name || (row.floor?.floor_number !== undefined ? `Floor ${row.floor.floor_number}` : null),
+              hotel_id: row.floor?.building?.id || row.floor?.building_id || scope.buildingId || null,
+              hotel_name: row.floor?.building?.building_name || "Assigned Branch"
+            });
           }
         });
 
       filteredStaff = filteredStaff
-        .filter((member) => member.role !== "valet" || postByValet.has(member.id))
-        .map((member) => ({
-          ...member,
-          post_name: postByValet.get(member.id) || null
-        }));
+        .filter((member) => member.role !== "valet" || assignmentByValet.has(member.id))
+        .map((member) => {
+          const assign = assignmentByValet.get(member.id) || {};
+          return {
+            ...member,
+            post_name: assign.post_name || null,
+            floor_id: assign.floor_id || null,
+            floor_name: assign.floor_name || null,
+            hotel_id: assign.hotel_id || scope.buildingId || null,
+            hotel_name: assign.hotel_name || null
+          };
+        });
     }
 
     return res.status(200).json({

@@ -1,6 +1,7 @@
 const supabase = require("../config/supabase");
 const { createAuthClient } = supabase;
 const { normalizeRole } = require("../middleware/roleMiddleware");
+const { generateCustomerToken, verifyCustomerToken } = require("../utils/customerToken");
 
 /*
 |--------------------------------------------------------------------------
@@ -432,107 +433,77 @@ const registerCustomer = async (req, res) => {
 
 /*
 |--------------------------------------------------------------------------
-| CUSTOMER PHONE LOGIN (no password – used from WhatsApp dashboard link)
+| CUSTOMER PORTAL LINK ACCESS
 |--------------------------------------------------------------------------
 */
-const { generateCustomerToken } = require("../utils/customerToken");
-
-const customerPhoneLogin = async (req, res) => {
+const createCustomerPortalToken = async (req, res) => {
   try {
-    const { phone } = req.body;
-
-    if (!phone) {
+    const { session_id: sessionId } = req.body;
+    if (!sessionId) {
       return res.status(400).json({
         success: false,
-        message: "Phone number is required."
+        message: "Parking session is required."
       });
     }
 
-    const raw = String(phone).trim();
-    const digits = raw.replace(/\D/g, "");
-    const last10 = digits.slice(-10);
-
-    const candidatePhones = [
-      raw,
-      digits,
-      last10,
-      `+91${last10}`,
-      `91${last10}`,
-      `0${last10}`,
-      `+${digits}`
-    ].filter(Boolean);
-
-    const uniqueCandidates = [...new Set(candidatePhones)];
-
-    const { data: customer, error: customerError } = await supabase
-      .from("customers")
-      .select("id, name, phone, email, created_at")
-      .in("phone", uniqueCandidates)
-      .limit(1)
+    const { data: session, error } = await supabase
+      .from("parking_sessions")
+      .select("id, vehicle:vehicles(customer:customers(id, name, phone, email))")
+      .eq("id", sessionId)
       .maybeSingle();
-
-    let foundCustomer = customer;
-
-    // Fallback: search by last 10 digits in case formatted with dashes/spaces
-    if (!foundCustomer && last10.length === 10) {
-      const { data: allCust } = await supabase
-        .from("customers")
-        .select("id, name, phone, email, created_at");
-
-      foundCustomer = (allCust || []).find((c) => {
-        const cDigits = String(c.phone || "").replace(/\D/g, "");
-        return cDigits === digits || (last10 && cDigits.slice(-10) === last10);
-      });
-    }
-
-    // If still not found, auto-create customer record so any newly arrived customer gets access
-    if (!foundCustomer) {
-      const { data: newCust, error: newCustErr } = await supabase
-        .from("customers")
-        .insert([{
-          name: "Customer",
-          phone: last10 || raw
-        }])
-        .select("id, name, phone, email, created_at")
-        .single();
-
-      if (!newCustErr && newCust) {
-        foundCustomer = newCust;
-      }
-    }
-
-    if (!foundCustomer) {
+    if (error || !session) {
       return res.status(404).json({
         success: false,
-        message: "No customer found with this phone number."
+        message: "Parking session not found."
       });
     }
 
-    const token = generateCustomerToken(foundCustomer);
+    const vehicle = Array.isArray(session.vehicle) ? session.vehicle[0] : session.vehicle;
+    const customer = Array.isArray(vehicle?.customer) ? vehicle.customer[0] : vehicle?.customer;
+    if (!customer?.id) {
+      return res.status(404).json({ success: false, message: "Customer account not found for this session." });
+    }
+
+    const token = generateCustomerToken(customer);
 
     return res.status(200).json({
       success: true,
-      message: "Customer mobile login successful.",
-      user: {
-        id: foundCustomer.id,
-        name: foundCustomer.name,
-        email: foundCustomer.email,
-        phone: foundCustomer.phone,
-        role: "customer"
-      },
-      customer: foundCustomer,
-      session: {
-        access_token: token,
-        refresh_token: token
-      }
+      token
     });
   } catch (error) {
-    console.error("Customer phone login error:", error);
+    console.error("Customer portal token error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Internal server error."
+      message: "Unable to create customer portal link."
     });
+  }
+};
+
+const customerTokenLogin = async (req, res) => {
+  try {
+    const payload = verifyCustomerToken(req.body?.token);
+    if (!payload?.customerId) {
+      return res.status(401).json({ success: false, message: "This customer portal link is invalid or expired." });
+    }
+
+    const { data: customer, error } = await supabase
+      .from("customers")
+      .select("id, name, phone, email")
+      .eq("id", payload.customerId)
+      .maybeSingle();
+    if (error || !customer) {
+      return res.status(401).json({ success: false, message: "Customer account not found." });
+    }
+
+    return res.status(200).json({
+      success: true,
+      user: { ...customer, role: "customer" },
+      session: { access_token: req.body.token, refresh_token: req.body.token }
+    });
+  } catch (error) {
+    console.error("Customer token login error:", error);
+    return res.status(500).json({ success: false, message: "Unable to sign in to the customer portal." });
   }
 };
 
@@ -905,7 +876,8 @@ module.exports = {
   login,
   refreshSession,
   registerCustomer,
-  customerPhoneLogin,
+  createCustomerPortalToken,
+  customerTokenLogin,
   getPublicBranches,
   registerStaff
 };

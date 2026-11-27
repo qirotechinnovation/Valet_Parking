@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useCallback } from "react";
-import { RefreshCw, Search, Clock, CheckCircle2, ArrowRight, Check } from "lucide-react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
+import { RefreshCw, Search, Clock, CheckCircle2, ArrowRight, Check, ChevronDown } from "lucide-react";
 import {
   getRetrievalRequests,
   startRetrieval,
@@ -16,7 +16,38 @@ const RetrievalRequests = () => {
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
   const [message, setMessage] = useState("");
+  const statusDropdownRef = useRef(null);
+
+  const statusOptions = [
+    { value: "all", label: "All Active Requests" },
+    { value: "retrieval_requested", label: "Requested" },
+    { value: "retrieving", label: "In Retrieval" },
+    { value: "ready_for_pickup", label: "Ready for Pickup" },
+  ];
+
+  useEffect(() => {
+    if (!isStatusDropdownOpen) return undefined;
+
+    const handlePointerDown = (event) => {
+      if (!statusDropdownRef.current?.contains(event.target)) {
+        setIsStatusDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setIsStatusDropdownOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("touchstart", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("touchstart", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isStatusDropdownOpen]);
 
   const fetchRequests = useCallback(async (silent = false) => {
     try {
@@ -105,13 +136,13 @@ const RetrievalRequests = () => {
 
   return (
     <div className="retrievals-container">
-      <div className="retrievals-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-        <div>
-          <h2>Vehicle Retrieval Requests</h2>
+      <div className="retrievals-header">
+        <div className="retrievals-heading">
+          <span className="retrievals-title-accent" aria-hidden="true" />
+          <h1 className="admin-page-title">Retrieval Requests</h1>
         </div>
         <button
-          className="act-btn primary"
-          style={{ display: "inline-flex", alignItems: "center", gap: "6px", height: "36px", padding: "0 16px" }}
+          className="retrievals-refresh-btn"
           onClick={fetchRequests}
           disabled={loading}
         >
@@ -121,54 +152,77 @@ const RetrievalRequests = () => {
       </div>
 
       {message && (
-        <div style={{ background: "#ecfdf5", color: "#047857", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px", fontWeight: "600", fontSize: "13px" }}>
+        <div className="retrievals-message retrievals-message--success">
           ✓ {message}
         </div>
       )}
 
       {error && (
-        <div style={{ background: "#fef2f2", color: "#b91c1c", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px", fontWeight: "600", fontSize: "13px" }}>
+        <div className="retrievals-message retrievals-message--error">
           ⚠️ {error}
         </div>
       )}
 
-      <div style={{ display: "flex", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
-        <div style={{ position: "relative", flex: 1, minWidth: "240px" }}>
-          <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#887479" }} />
+      <div className="retrievals-controls">
+        <label className="retrievals-search">
+          <Search size={17} className="retrievals-search-icon" aria-hidden="true" />
           <input
             type="text"
+            className="retrievals-search-input"
             placeholder="Search license plate, customer, slot, valet..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            style={{ width: "100%", height: "40px", paddingLeft: "38px", paddingRight: "12px", borderRadius: "10px", border: "1px solid #ece6e7", fontSize: "13px", outline: "none" }}
           />
-        </div>
+        </label>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          style={{ height: "40px", padding: "0 16px", borderRadius: "10px", border: "1px solid #ece6e7", fontSize: "13px", background: "#ffffff", outline: "none", cursor: "pointer" }}
-        >
-          <option value="all">All Active Requests</option>
-          <option value="retrieval_requested">Requested</option>
-          <option value="retrieving">In Retrieval</option>
-          <option value="ready_for_pickup">Ready for Pickup</option>
-        </select>
+        <div className="retrievals-filter-dropdown" ref={statusDropdownRef}>
+          <button
+            type="button"
+            className={`retrievals-filter-trigger${isStatusDropdownOpen ? " is-open" : ""}`}
+            aria-haspopup="listbox"
+            aria-expanded={isStatusDropdownOpen}
+            onClick={() => setIsStatusDropdownOpen((open) => !open)}
+          >
+            <span>{statusOptions.find((option) => option.value === statusFilter)?.label || "All Active Requests"}</span>
+            <ChevronDown size={17} aria-hidden="true" />
+          </button>
+          {isStatusDropdownOpen && (
+            <div className="retrievals-filter-menu" role="listbox" aria-label="Filter retrieval requests by status">
+              {statusOptions.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="option"
+                  aria-selected={statusFilter === option.value}
+                  className={`retrievals-filter-option${statusFilter === option.value ? " is-selected" : ""}`}
+                  onClick={() => {
+                    setStatusFilter(option.value);
+                    setIsStatusDropdownOpen(false);
+                  }}
+                >
+                  <span>{option.label}</span>
+                  {statusFilter === option.value && <Check size={16} aria-hidden="true" />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="table-card">
+      <div className="retrievals-card">
         {loading && requests.length === 0 ? (
-          <div style={{ padding: "50px", textAlign: "center", color: "#887479" }}>
-            <RefreshCw size={24} className="refresh-spinning" style={{ marginBottom: "12px" }} />
-            <div>Loading retrieval requests...</div>
+          <div className="retrievals-loading">
+            <RefreshCw size={25} className="refresh-spinning" aria-hidden="true" />
+            <span>Loading retrieval requests...</span>
           </div>
         ) : requests.length === 0 ? (
-          <div style={{ padding: "50px", textAlign: "center", color: "#887479" }}>
-            <Clock size={32} style={{ marginBottom: "12px", opacity: 0.5 }} />
-            <div style={{ fontWeight: "700", fontSize: "15px", color: "#260e14" }}>No active retrieval requests</div>
-            <p style={{ margin: "6px 0 0", fontSize: "13px" }}>All requested vehicles have been picked up.</p>
+          <div className="retrievals-empty-state">
+            <span className="retrievals-empty-icon"><Clock size={28} aria-hidden="true" /></span>
+            <h2>No active retrieval requests</h2>
+            <p>All requested vehicles have been picked up.</p>
           </div>
         ) : (
+          <div className="retrievals-table-wrap">
           <table className="retrieval-table">
             <thead>
               <tr>
@@ -189,16 +243,16 @@ const RetrievalRequests = () => {
                 return (
                   <tr key={r.id}>
                     <td>
-                      <div style={{ fontWeight: "800", color: "#260e14" }}>
+                      <div className="retrievals-vehicle-title">
                         {r.vehicle?.license_plate || "N/A"}
                       </div>
-                      <span style={{ fontSize: "11px", color: "#887479" }}>
+                      <span className="retrievals-ticket">
                         Ticket #{r.ticket_code}
                       </span>
                     </td>
                     <td>
-                      <div style={{ fontWeight: "600" }}>{r.vehicle?.customer?.name || "N/A"}</div>
-                      <div style={{ fontSize: "11px", color: "#887479" }}>{r.vehicle?.customer?.phone || ""}</div>
+                      <div className="retrievals-customer-title">{r.vehicle?.customer?.name || "N/A"}</div>
+                      <div className="retrievals-customer-phone">{r.vehicle?.customer?.phone || ""}</div>
                     </td>
                     <td>
                       <span className="slot-badge">{r.parking_slot || "Unassigned"}</span>
@@ -249,6 +303,7 @@ const RetrievalRequests = () => {
               })}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>

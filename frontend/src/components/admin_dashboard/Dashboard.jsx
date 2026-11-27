@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 
 import DashboardLayout from "../layout/DashboardLayout";
 import { adminConfig } from "../layout/dashboardConfigs";
@@ -12,83 +12,154 @@ import AdminNotifications from "./AdminNotifications";
 import Profile from "./Profile";
 import LuxuryDashboardView from "./LuxuryDashboardView";
 
-import { getDashboardStats, getDashboardAnalytics } from "../../api/adminApi";
+import {
+  getDashboardStats,
+  getDashboardAnalytics,
+  getSystemReports,
+} from "../../api/adminApi";
 import { getBuildings } from "../../api/areaApi";
-import { useRealtimeSync } from "../../hooks/useRealtimeSync";
+import { getIncidents } from "../../api/parkingApi";
 
 import "./Dashboard.css";
+
+const EMPTY_STATS = {
+  totalStaff: 0,
+  activeStaff: 0,
+  totalCustomers: 0,
+  activeParkingSessions: 0,
+  openIncidents: 0,
+  todayRevenue: 0,
+  totalVehicles: 0,
+  todayCheckouts: 0,
+  availableSlots: 0,
+  revenueToday: 0,
+};
 
 function Dashboard() {
   const [activePage, setActivePage] = useState("dashboard");
 
-  // Multi-hotel state
+  // Centralized branch selection state shared across all Admin Dashboard views
   const [hotels, setHotels] = useState([]);
   const [selectedHotel, setSelectedHotel] = useState("all");
 
-  const [dashboardStats, setDashboardStats] = useState({
-    totalStaff: 0, activeStaff: 0, totalCustomers: 0,
-    activeParkingSessions: 0, openIncidents: 0,
-    todayRevenue: 0, totalVehicles: 0, todayCheckouts: 0,
-    availableSlots: 0, revenueToday: 0,
-  });
-
+  const [dashboardStats, setDashboardStats] = useState(EMPTY_STATS);
   const [analyticsData, setAnalyticsData] = useState(null);
+  const [incidentRecords, setIncidentRecords] = useState(null);
+  const [hotelReports, setHotelReports] = useState([]);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState("");
 
-  // Load hotels on mount
+  const abortControllerRef = useRef(null);
+  const requestIdRef = useRef(0);
+
+  // Load hotels once on mount
   useEffect(() => {
+    let active = true;
     getBuildings()
       .then((res) => {
-        console.log("[Dashboard] getBuildings response:", res);
+        if (!active) return;
         if (res?.buildings && Array.isArray(res.buildings)) {
           setHotels(res.buildings);
-        } else {
-          console.warn("[Dashboard] No buildings array in response:", res);
         }
       })
-      .catch((err) => console.error("[Dashboard] Error loading hotel branches:", err));
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("[Dashboard] Error loading hotel branches:", err);
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const loadDashboardStats = useCallback(async (silent = false) => {
+  const handleHotelChange = useCallback((nextHotelId) => {
+    setSelectedHotel(nextHotelId || "all");
+  }, []);
+
+  const loadDashboardStats = useCallback(async () => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const requestId = ++requestIdRef.current;
+
     try {
-      if (!silent) setDashboardLoading(true);
+      setDashboardLoading(true);
       setDashboardError("");
 
-      const [statsRes, analyticsRes] = await Promise.allSettled([
-        getDashboardStats(selectedHotel),
-        getDashboardAnalytics(selectedHotel),
+      const branchId = selectedHotel || "all";
+      const reqOptions = { signal: controller.signal };
+
+      const [statsRes, analyticsRes, incidentsRes, reportsRes] = await Promise.allSettled([
+        getDashboardStats(branchId, reqOptions),
+        getDashboardAnalytics(branchId, reqOptions),
+        getIncidents(branchId !== "all" ? { hotelId: branchId } : {}, reqOptions),
+        getSystemReports({ hotelId: branchId, period: "monthly" }, reqOptions),
       ]);
+
+      if (controller.signal.aborted || requestId !== requestIdRef.current) {
+        return;
+      }
 
       if (statsRes.status === "fulfilled" && statsRes.value?.success) {
         const stats = statsRes.value.stats || {};
-        setDashboardStats((prev) => ({
-          ...prev,
+        setDashboardStats({
           totalStaff: stats.totalStaff ?? 0,
           activeStaff: stats.activeStaff ?? 0,
           totalCustomers: stats.totalCustomers ?? 0,
           activeParkingSessions: stats.activeParkingSessions ?? 0,
           openIncidents: stats.openIncidents ?? 0,
           todayRevenue: stats.todayRevenue ?? 0,
-          totalVehicles: stats.totalVehicles ?? prev.totalVehicles,
-          todayCheckouts: stats.todayCheckouts ?? prev.todayCheckouts,
+          totalVehicles: stats.totalVehicles ?? 0,
+          todayCheckouts: stats.todayCheckouts ?? 0,
           availableSlots: stats.availableSlots ?? 0,
           revenueToday: stats.revenueToday ?? stats.todayRevenue ?? 0,
-        }));
+        });
+      } else if (statsRes.status === "rejected" && statsRes.reason?.name !== "AbortError") {
+        setDashboardStats(EMPTY_STATS);
+        setDashboardError(
+          statsRes.reason?.message || "Failed to load dashboard statistics."
+        );
       }
 
       if (analyticsRes.status === "fulfilled" && analyticsRes.value?.success) {
-        setAnalyticsData(analyticsRes.value.analytics);
+        setAnalyticsData(analyticsRes.value.analytics || null);
+      } else {
+        setAnalyticsData(null);
+      }
+
+      if (incidentsRes.status === "fulfilled" && incidentsRes.value?.success) {
+        setIncidentRecords(
+          Array.isArray(incidentsRes.value.incidents)
+            ? incidentsRes.value.incidents
+            : []
+        );
+      } else {
+        setIncidentRecords([]);
+      }
+
+      if (reportsRes.status === "fulfilled" && reportsRes.value?.success) {
+        setHotelReports(
+          Array.isArray(reportsRes.value?.reports?.hotelReports)
+            ? reportsRes.value.reports.hotelReports
+            : Array.isArray(reportsRes.value?.hotelReports)
+            ? reportsRes.value.hotelReports
+            : []
+        );
+      } else {
+        setHotelReports([]);
       }
     } catch (error) {
-      console.error("Dashboard stats error:", error);
-      if (!silent) {
-        setDashboardError(
-          error?.message || "Failed to load dashboard statistics."
-        );
+      if (error?.name === "AbortError" || requestId !== requestIdRef.current) {
+        return;
       }
+      console.error("Dashboard stats error:", error);
+      setDashboardError(
+        error?.message || "Failed to load dashboard statistics."
+      );
     } finally {
-      if (!silent) setDashboardLoading(false);
+      if (!controller.signal.aborted && requestId === requestIdRef.current) {
+        setDashboardLoading(false);
+      }
     }
   }, [selectedHotel]);
 
@@ -96,37 +167,27 @@ function Dashboard() {
     if (activePage === "dashboard") {
       loadDashboardStats();
     }
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, [activePage, loadDashboardStats]);
-
-  // Real-time synchronization on any database change
-  useRealtimeSync({
-    tables: [
-      "parking_sessions",
-      "vehicles",
-      "parking_slots",
-      "payments",
-      "feedback",
-      "users",
-      "incidents",
-    ],
-    onUpdate: () => {
-      if (activePage === "dashboard") {
-        loadDashboardStats(true);
-      }
-    },
-    interval: 3500,
-    enabled: activePage === "dashboard",
-  });
 
   return (
     <DashboardLayout
       config={adminConfig}
       activeTab={activePage}
       setActiveTab={setActivePage}
+      onNavigate={setActivePage}
     >
       <div
         className={`dashboard-content ${
+          activePage === "dashboard" ? "dashboard-content--home" : ""
+        } ${
           activePage === "revenue" ? "dashboard-content-revenue" : ""
+        } ${
+          activePage === "parking-operations"
+            ? "dashboard-content--parking-layout"
+            : ""
         }`}
       >
         {dashboardError && (
@@ -137,7 +198,7 @@ function Dashboard() {
             </div>
             <button
               type="button"
-              onClick={() => loadDashboardStats(false)}
+              onClick={loadDashboardStats}
               disabled={dashboardLoading}
             >
               {dashboardLoading ? "Retrying..." : "Retry"}
@@ -150,10 +211,12 @@ function Dashboard() {
           <LuxuryDashboardView
             stats={dashboardStats}
             analytics={analyticsData}
+            incidentRecords={incidentRecords}
+            hotelReports={hotelReports}
             loading={dashboardLoading}
             hotels={hotels}
             selectedHotel={selectedHotel}
-            onHotelChange={setSelectedHotel}
+            onHotelChange={handleHotelChange}
           />
         )}
 
@@ -162,27 +225,61 @@ function Dashboard() {
 
         {/* 3. PARKING OPERATIONS */}
         {activePage === "parking-operations" && (
-          <VehiclesOperations scope="admin" />
+          <VehiclesOperations
+            scope="admin"
+            hotels={hotels}
+            selectedHotel={selectedHotel}
+            onHotelChange={handleHotelChange}
+          />
         )}
 
         {/* 4. PARKING SLOTS */}
         {activePage === "parking-slots" && (
-          <ParkingSlots scope="admin" />
+          <ParkingSlots
+            scope="admin"
+            hotels={hotels}
+            selectedHotel={selectedHotel}
+            onHotelChange={handleHotelChange}
+          />
         )}
 
         {/* 5. REVENUE */}
-        {activePage === "revenue" && <RevenueOverview />}
+        {activePage === "revenue" && (
+          <RevenueOverview
+            hotels={hotels}
+            selectedHotel={selectedHotel}
+            onHotelChange={handleHotelChange}
+          />
+        )}
 
         {/* 6. INCIDENT MANAGEMENT (Read-only for Admin) */}
         {activePage === "incidents" && (
-          <IncidentManagement canReport={false} canUpdateStatus={false} />
+          <IncidentManagement
+            canReport={false}
+            canUpdateStatus={false}
+            hotels={hotels}
+            selectedHotel={selectedHotel}
+            onHotelChange={handleHotelChange}
+          />
         )}
 
         {/* 7. REPORTS */}
-        {activePage === "reports" && <Reports />}
+        {activePage === "reports" && (
+          <Reports
+            hotels={hotels}
+            selectedHotel={selectedHotel}
+            onHotelChange={handleHotelChange}
+          />
+        )}
 
         {/* 8. NOTIFICATIONS */}
-        {activePage === "notifications" && <AdminNotifications />}
+        {activePage === "notifications" && (
+          <AdminNotifications
+            hotels={hotels}
+            selectedHotel={selectedHotel}
+            onHotelChange={handleHotelChange}
+          />
+        )}
 
         {/* 9. SETTINGS */}
         {(activePage === "settings" || activePage === "profile") && <Profile />}

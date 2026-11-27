@@ -1500,3 +1500,809 @@
 .reports-header h2 { color: #280f15; }.reports-description { color: #78676b; }.reports-controls .act-btn { border-radius: 9999px !important; background: #42235e !important; border-color: #42235e !important; }
 .date-range, .report-panel, .report-kpi-card { border-color: rgba(139, 18, 48, 0.12); border-radius: 20px; background: #ffffff; box-shadow: 0 10px 30px -5px rgba(139, 18, 48, 0.08); }
 .date-range { border-radius: 12px; box-shadow: none; }.report-table th { color: #978489; text-transform: uppercase; letter-spacing: 0.08em; }.report-table tr:hover { background: #fefcf8; }  
+
+/* Reports page luxury dashboard alignment and palette */
+.reports-page {
+  --admin-control-background: #F8F9FA;
+  --conrad-admin-control-background: #F8F9FA;
+  max-width: 1500px;
+  padding: 10px 24px 36px 32px;
+  color: #32164d;
+}
+
+.reports-header {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  margin: 0 0 20px;
+}
+
+.reports-heading-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.reports-title-block { flex: 1 1 auto; min-width: 0; }
+.reports-title-section { display: flex; min-width: 0; align-items: center; gap: 15px; }
+.reports-title-accent { width: 6px; min-height: 62px; flex: 0 0 6px; border-radius: 99px; background: #bc9b6a; }
+.reports-title-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.reports-header h2.admin-page-title {
+  margin: 0;
+  color: #32164d !important;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: clamp(22px, 2vw, 29px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.reports-eyebrow {
+  flex: 0 0 auto;
+  color: #82758a;
+  margin: 0;
+  white-space: nowrap;
+}
+.reports-controls {
+  display: flex;
+  flex: 0 0 auto;
+  align-self: center;
+  margin-left: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: auto;
+}
+.reports-controls .act-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  height: 42px !important;
+  padding: 0 17px !important;
+  border-radius: 24px !important;
+  background: #b08d58 !important;
+  border-color: #b08d58 !important;
+  box-shadow: 0 5px 14px rgba(176, 141, 88, .22);
+}
+.reports-controls .act-btn svg { display: block; flex: 0 0 auto; }
+.reports-controls .act-btn span { line-height: 1; }
+.reports-controls .act-btn:hover:not(:disabled) { background: #9f7c49 !important; border-color: #9f7c49 !important; }
+.date-range {
+  min-width: 180px;
+  height: 42px;
+  border-color: #e5ddce !important;
+  border-radius: 12px !important;
+  background: #f1eee5 !important;
+  color: #32164d;
+}
+.date-range:hover { background: #f7f3ea !important; border-color: #c5a15a !important; }
+.range-icon { color: #8a6c37; }
+.date-range select { color: #32164d; font-size: 13px; }
+.reports-branch-filter {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  margin: 0 !important;
+  border: 1px solid #e5ddce;
+  border-radius: 16px;
+  background: #f7f3ea;
+}
+
+.reports-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid #e5ddce;
+  flex-wrap: wrap;
+}
+.reports-tab {
+  min-height: 38px;
+  padding: 8px 15px;
+  border: 1px solid #e5ddce;
+  border-radius: 999px;
+  background: #f7f3ea;
+  color: #5e4a6c;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.reports-tab:hover { border-color: #c5a15a; background: #fff; }
+.reports-tab.is-active {
+  border-color: #32164d;
+  background: #32164d;
+  color: #fff;
+  box-shadow: 0 5px 13px rgba(50, 22, 77, .15);
+}
+.reports-error {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 16px;
+  padding: 10px 15px;
+  border: 1px solid #ead6b5;
+  border-radius: 12px;
+  background: #fbf4e8;
+  color: #7b4726;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.report-kpi-grid { gap: 17px; margin-bottom: 20px; }
+.report-kpi-card {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  align-content: center;
+  align-items: center;
+  column-gap: 14px;
+  min-height: 112px;
+  padding: 16px 18px !important;
+  overflow: visible;
+  border: 1px solid #eadfd2 !important;
+  border-left: 5px solid #c5a15a !important;
+  border-radius: 18px !important;
+  background: #fff !important;
+  box-shadow: 0 7px 20px rgba(49, 34, 18, .055) !important;
+}
+.report-kpi-card:hover { transform: translateY(-2px); border-color: #d8c6a2 !important; }
+.report-kpi-top { display: contents; }
+.report-kpi-icon {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  align-self: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #32164d !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+.report-kpi-icon.revenue, .report-kpi-icon.parking, .report-kpi-icon.customers, .report-kpi-icon.staff {
+  background: #32164d !important;
+  color: #fff !important;
+}
+.report-kpi-card .kpi-trend {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  min-height: 20px;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: #f7f3ea;
+  color: #8a6c37;
+  font-size: 9px;
+}
+.report-kpi-card p {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  color: #725e7f;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.report-kpi-card h3 {
+  grid-column: 2;
+  grid-row: 2;
+  margin: 2px 0 0;
+  color: #32164d;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.report-kpi-card > span:last-child {
+  grid-column: 2;
+  grid-row: 3;
+  margin-top: 2px;
+  color: #897d8b;
+  font-size: 10px;
+}
+
+.reports-middle-grid { gap: 18px; margin-bottom: 20px; }
+.report-panel {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid #eadfd2 !important;
+  border-left: 5px solid #c5a15a !important;
+  border-radius: 18px !important;
+  background: #fff !important;
+  box-shadow: 0 7px 20px rgba(49, 34, 18, .05) !important;
+}
+.report-panel:hover { border-color: #d8c6a2 !important; box-shadow: 0 9px 24px rgba(49, 34, 18, .07) !important; }
+.report-panel-header h3,
+.reports-page > div > h3,
+.reports-page > div > div > h3 {
+  color: #32164d !important;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 19px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0;
+}
+.report-panel-header p { color: #807386; }
+.chart-y-axis { color: #776982; }
+.revenue-svg line { stroke: #e9e3da; }
+.revenue-svg polyline { stroke: #351747; }
+.parking-circle {
+  background: conic-gradient(#351747 0 74%, #c5a15a 74% 91%, #e9e3da 91% 100%) !important;
+}
+.parking-legend .legend-dot.completed { background: #351747 !important; }
+.parking-legend .legend-dot.active { background: #c5a15a !important; }
+.parking-legend .legend-dot.cancelled { background: #d8d2c7 !important; }
+
+/* Table cards and report sub-sections */
+.reports-page div:has(> table) {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 12px;
+}
+.reports-page table { width: 100%; min-width: 680px; border-collapse: collapse; }
+.reports-page thead tr { background: #f1eee5 !important; border-bottom: 1px solid #e5ddce !important; }
+.reports-page th {
+  padding: 13px 14px !important;
+  background: #f1eee5 !important;
+  color: #32164d !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  letter-spacing: .045em;
+  white-space: nowrap;
+}
+.reports-page td {
+  padding: 13px 14px !important;
+  border-bottom: 1px solid #eee8df !important;
+  color: #493b53;
+  font-size: 12.5px;
+}
+.reports-page tbody tr:hover { background: #faf8f3 !important; }
+.reports-page > div[style*="background: #fff"] {
+  border-color: #eadfd2 !important;
+  border-radius: 18px !important;
+  box-shadow: 0 7px 20px rgba(49, 34, 18, .05) !important;
+}
+.reports-page > div[style*="grid-template-columns"] { gap: 18px !important; }
+
+/* The embedded exportable Valet, Performance and Manager reports share the same palette. */
+.reports-page .valet-report,
+.reports-page .performance-report,
+.reports-page section[style*="background: #fff"] {
+  color: #32164d !important;
+  border-color: #eadfd2 !important;
+  border-radius: 18px !important;
+  background: #fff !important;
+  box-shadow: 0 7px 20px rgba(49, 34, 18, .05) !important;
+}
+.reports-page .vr-header h2,
+.reports-page .performance-report-heading h3,
+.reports-page section[style*="background: #fff"] h2 { color: #32164d !important; }
+.reports-page .vr-btn-ghost { background: #f7f3ea !important; border-color: #e5ddce !important; color: #32164d !important; }
+.reports-page .vr-btn-primary,
+.reports-page .performance-report-download { background: #32164d !important; }
+.reports-page .vr-field > label { color: #786b80 !important; }
+.reports-page .vr-field select,
+.reports-page .vr-field input[type="date"],
+.reports-page .vr-select-btn,
+.reports-page .vr-search { border-color: #e5ddce !important; background: #f7f3ea !important; color: #32164d !important; }
+.reports-page .vr-field select {
+  appearance: none;
+  padding-right: 38px !important;
+  border-radius: 12px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235e4a6c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 13px center !important;
+  background-size: 15px 15px !important;
+  cursor: pointer;
+}
+.reports-page .vr-field select option { background: #fff; color: #32164d; }
+.reports-page .vr-field select:focus-visible,
+.reports-page .vr-select-btn:focus-visible {
+  outline: none;
+  border-color: #bc9b6a !important;
+  box-shadow: 0 0 0 3px rgba(197, 161, 90, .16);
+}
+.reports-page .vr-menu {
+  padding: 10px;
+  border-color: #e5ddce !important;
+  border-radius: 14px;
+  background: #fff !important;
+  box-shadow: 0 14px 30px rgba(40, 24, 49, .14);
+}
+.reports-page .vr-menu > input {
+  border-color: #e5ddce;
+  border-radius: 9px;
+  background: #f7f3ea;
+  color: #32164d;
+}
+.reports-page .vr-menu > input:focus-visible {
+  outline: none;
+  border-color: #bc9b6a;
+  box-shadow: 0 0 0 3px rgba(197, 161, 90, .14);
+}
+.reports-page .vr-check {
+  min-height: 34px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  color: #493b53;
+  transition: background-color .15s ease, color .15s ease;
+}
+.reports-page .vr-check:hover,
+.reports-page .vr-check:has(input:checked) {
+  background: #f7f3ea;
+  color: #32164d;
+}
+.reports-page .vr-check input { accent-color: #32164d; }
+.reports-page .vr-search input,
+.reports-page .vr-search input:focus,
+.reports-page .vr-search input:focus-visible {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+.reports-page .vr-search:focus-within { border-color: #bc9b6a !important; box-shadow: 0 0 0 3px rgba(197, 161, 90, .16); }
+.reports-page .vr-filters-secondary { background: transparent !important; }
+.reports-page .vr-menu { border-color: #e5ddce !important; }
+.reports-page .vr-chip { border-color: #e5ddce !important; color: #32164d !important; }
+.reports-page .vr-chip.is-active { background: #32164d !important; color: #fff !important; border-color: #32164d !important; }
+.reports-page .vr-cards { gap: 13px; }
+.reports-page .vr-card { border-color: #eadfd2 !important; background: #f7f3ea !important; }
+.reports-page .vr-card strong { color: #32164d !important; }
+.reports-page .vr-table-wrap,
+.reports-page .performance-report-table-wrap { border-color: #e5ddce !important; }
+.reports-page .vr-table th,
+.reports-page .performance-report-table th { background: #f1eee5 !important; color: #32164d !important; }
+.reports-page .vr-table td,
+.reports-page .performance-report-table td { border-color: #eee8df !important; color: #493b53 !important; }
+.reports-page .vr-table tbody tr:nth-child(even),
+.reports-page .performance-report-table tbody tr:nth-child(even) { background: #faf8f3 !important; }
+.reports-page .performance-report-kpi { border-color: #eadfd2 !important; background: #f7f3ea !important; }
+.reports-page .performance-report-kpi strong { color: #32164d !important; }
+.reports-page .performance-report-table { min-width: 760px; }
+
+.reports-vehicle-tab {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid #eadfd2;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 6px 22px rgba(49, 34, 18, .06);
+}
+.reports-vehicle-incident-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 15px 18px;
+  border: 1px solid #eadfd2;
+  border-left: 5px solid #c5a15a;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(49, 34, 18, .05);
+}
+.reports-vehicle-incident-icon {
+  display: flex;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #32164d;
+  color: #fff;
+}
+.reports-vehicle-incident-content { display: flex; min-width: 0; flex: 1; align-items: center; justify-content: space-between; gap: 18px; }
+.reports-vehicle-incident-title { display: flex; align-items: baseline; gap: 12px; }
+.reports-vehicle-incident-title h4 { margin: 0; color: #32164d; font-size: 14px; font-weight: 700; }
+.reports-vehicle-incident-title > strong { color: #32164d; font-family: "Playfair Display", Georgia, serif; font-size: 25px; line-height: 1; }
+.reports-vehicle-incident-content p { margin: 0; color: #7b4726; font-size: 12px; font-weight: 600; }
+.reports-vehicle-incident-statuses { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.reports-vehicle-incident-statuses span { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid #e5ddce; border-radius: 999px; background: #f7f3ea; color: #5e4a6c; font-size: 11px; font-weight: 600; }
+.reports-vehicle-incident-statuses strong { color: #32164d; font-weight: 750; }
+.reports-vehicle-tab-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 16px;
+}
+.reports-vehicle-tab-header h3 { margin: 0 !important; }
+.reports-vehicle-pdf-status {
+  margin: -6px 0 14px;
+  padding: 9px 12px;
+  border: 1px solid #cde7d8;
+  border-radius: 10px;
+  background: #edf7f0;
+  color: #18764f;
+  font-size: 12px;
+  font-weight: 600;
+}
+.reports-vehicle-pdf-status.is-error {
+  border-color: #ead6b5;
+  background: #fbf4e8;
+  color: #7b4726;
+}
+
+.reports-page .manager-report-refresh {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 7px !important;
+  min-height: 40px !important;
+  padding: 0 17px !important;
+  border: 1px solid #b08d58 !important;
+  border-radius: 999px !important;
+  background: #b08d58 !important;
+  color: #fff !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  box-shadow: 0 5px 14px rgba(176, 141, 88, .22);
+  cursor: pointer;
+}
+.reports-page .manager-report-refresh:hover:not(:disabled) {
+  background: #9f7c49 !important;
+  border-color: #9f7c49 !important;
+  transform: translateY(-1px);
+}
+.reports-page .manager-report-refresh:disabled { opacity: .65; cursor: wait; }
+.reports-page .manager-report-search-row {
+  border-bottom: 0 !important;
+  background: #f1eee5 !important;
+}
+.reports-page .manager-report-search-input {
+  min-width: 0;
+  padding: 9px 0;
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #32164d !important;
+}
+.reports-page .manager-report-search-input:focus,
+.reports-page .manager-report-search-input:focus-visible {
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+.reports-page .manager-report-table-wrap {
+  margin: 10px 12px 0;
+  border: 1px solid #e5ddce;
+  border-radius: 12px;
+  background: #fff;
+}
+.reports-page .manager-report-table-wrap table { min-width: 760px; }
+
+/* Match every Reports section heading to the Valet Report heading's DM Sans face. */
+.reports-page h1,
+.reports-page h2,
+.reports-page h3,
+.reports-page h4 {
+  font-family: "DM Sans", sans-serif !important;
+}
+
+/* Revenue tab mirrors the main Revenue page while using report-page spacing. */
+.reports-revenue-shell {
+  min-width: 0;
+  margin: 0 0 24px;
+  padding: 22px;
+  border: 1px solid #eadfd2;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 6px 22px rgba(49, 34, 18, .06);
+}
+.reports-revenue-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 18px;
+}
+.reports-revenue-header h2 {
+  margin: 0;
+  color: #32164d;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.reports-revenue-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 18px;
+  margin-bottom: 0;
+}
+.reports-revenue-toolbar,
+.reports-revenue-date-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.reports-revenue-toolbar { justify-content: space-between; }
+.reports-revenue-periods {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #e5ddce;
+  border-radius: 14px;
+  background: #fff;
+}
+.reports-revenue-periods button {
+  min-height: 36px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #5e4a6c;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.reports-revenue-periods button.is-active { background: #32164d; color: #fff; }
+.reports-revenue-search {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 17px;
+  border: 1px solid #b08d58;
+  border-radius: 24px;
+  background: #b08d58;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 5px 14px rgba(176, 141, 88, .2);
+}
+.reports-revenue-search:disabled { opacity: .6; cursor: wait; }
+.reports-revenue-date-filters { align-items: flex-end; flex-wrap: wrap; }
+.reports-revenue-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.reports-revenue-actions .reports-revenue-pdf-button { width: auto; margin: 0; }
+.reports-revenue-date-field {
+  display: flex;
+  min-width: 180px;
+  flex-direction: column;
+  gap: 6px;
+  color: #786b80;
+  font-size: 12px;
+  font-weight: 600;
+}
+.reports-revenue-date-field input {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 1px solid #e5ddce;
+  border-radius: 12px;
+  background: #f1eee5;
+  color: #32164d;
+  font: inherit;
+  font-size: 13px;
+}
+.reports-revenue-search { background: #32164d; border-color: #32164d; box-shadow: 0 5px 14px rgba(50, 22, 77, .16); }
+.reports-revenue-error {
+  padding: 10px 14px;
+  border: 1px solid #ead6b5;
+  border-radius: 12px;
+  background: #fbf4e8;
+  color: #7b4726;
+  font-size: 13px;
+  font-weight: 600;
+}
+.reports-revenue-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.reports-revenue-card,
+.reports-revenue-method {
+  display: flex;
+  min-width: 0;
+  min-height: 88px;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 17px;
+  border: 1px solid #eee8e0;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(66, 35, 94, .06);
+}
+.reports-revenue-card {
+  min-height: 76px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid #eadfd2;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.reports-revenue-method > div:last-child { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
+.reports-revenue-card span { color: #786b80; font-size: 11px; font-weight: 600; }
+.reports-revenue-method span { color: #725e7f; font-size: 12px; font-weight: 650; }
+.reports-revenue-card strong { color: #32164d; font-size: 18px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.reports-revenue-method strong { color: #32164d; font-family: "Playfair Display", Georgia, serif; font-size: clamp(20px, 1.8vw, 26px); line-height: 1.15; overflow-wrap: anywhere; }
+.reports-revenue-panel {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid #eadfd2;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 7px 20px rgba(49, 34, 18, .05);
+}
+.reports-revenue-panel h3 {
+  margin: 0 0 16px;
+  color: #32164d;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 20px;
+}
+.reports-revenue-loading,
+.reports-revenue-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  color: #807386;
+  font-size: 13px;
+}
+.reports-revenue-loading svg { animation: reports-refresh-spin .9s linear infinite; }
+.reports-revenue-chart { display: grid; grid-template-columns: 64px minmax(0, 1fr); min-height: 250px; gap: 8px; }
+.reports-revenue-y-axis { display: flex; flex-direction: column; justify-content: space-between; padding: 2px 0 4px; color: #776982; font-size: 11px; text-align: right; }
+.reports-revenue-plot { position: relative; min-width: 0; min-height: 240px; border-bottom: 1px solid #e5ddce; }
+.reports-revenue-gridlines { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.reports-revenue-gridlines span { border-top: 1px dashed #e9e3da; }
+.reports-revenue-bars { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: space-around; gap: 3px; padding: 4px 2px 0; }
+.reports-revenue-bar { display: flex; min-width: 2px; height: 100%; flex: 1 1 0; align-items: flex-end; justify-content: center; outline: none; }
+.reports-revenue-bar-fill { position: relative; width: min(100%, 24px); min-height: 2px; border-radius: 5px 5px 0 0; background: #351747; transition: opacity .15s ease; }
+.reports-revenue-bar:hover .reports-revenue-bar-fill,
+.reports-revenue-bar:focus-visible .reports-revenue-bar-fill { opacity: .78; }
+.reports-revenue-tooltip { position: absolute; z-index: 2; left: 50%; bottom: calc(100% + 7px); display: none; min-width: 92px; padding: 7px 9px; transform: translateX(-50%); border: 1px solid #e5ddce; border-radius: 9px; background: #fff; color: #32164d; box-shadow: 0 5px 14px rgba(49, 34, 18, .12); text-align: center; white-space: nowrap; }
+.reports-revenue-tooltip strong,
+.reports-revenue-tooltip small { display: block; }
+.reports-revenue-tooltip strong { font-size: 11px; }
+.reports-revenue-tooltip small { margin-top: 2px; color: #807386; font-size: 10px; }
+.reports-revenue-bar:hover .reports-revenue-tooltip,
+.reports-revenue-bar:focus-visible .reports-revenue-tooltip { display: block; }
+.reports-revenue-chart-axis { display: flex; justify-content: space-between; padding: 8px 0 0 72px; color: #776982; font-size: 11px; }
+.reports-revenue-methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.reports-revenue-method { min-height: 100px; background: #fff; }
+.reports-revenue-method strong { font-size: 22px; }
+.reports-revenue-method small { color: #897d8b; font-size: 11px; }
+.reports-revenue-table-wrap { max-width: 100%; overflow: auto; border: 1px solid #e5ddce; border-radius: 12px; }
+.reports-page .reports-revenue-table-wrap table { width: 100%; min-width: 1050px; border-collapse: collapse; }
+.reports-revenue-table-wrap caption { padding: 10px 12px; color: #807386; font-size: 11px; text-align: left; }
+.reports-revenue-table-wrap th { position: sticky; top: 0; z-index: 1; background: #f1eee5 !important; }
+.reports-revenue-table-wrap td:last-child { color: #32164d; font-weight: 700; white-space: nowrap; }
+
+@media (max-width: 900px) {
+  .reports-heading-row { align-items: flex-start; flex-wrap: wrap; gap: 14px; }
+  .reports-title-copy { gap: 10px; flex-wrap: wrap; }
+  .reports-controls { justify-content: flex-end; }
+  .report-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reports-middle-grid { grid-template-columns: 1fr; }
+  .reports-revenue-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reports-revenue-date-field { flex: 1 1 180px; }
+}
+@media (max-width: 600px) {
+  .reports-page { padding: 18px 16px 30px; }
+  .reports-heading-row { flex-direction: column; align-items: stretch; }
+  .reports-title-copy { align-items: flex-start; flex-direction: column; gap: 5px; }
+  .reports-header h2.admin-page-title { font-size: 28px; white-space: normal; }
+  .reports-controls { width: 100%; justify-content: flex-end; }
+  .reports-controls .date-range { flex: 1 1 170px; }
+  .reports-controls .act-btn { flex: 0 0 auto; }
+  .reports-branch-filter { padding: 10px 12px; }
+  .reports-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 10px; }
+  .reports-tab { flex: 0 0 auto; }
+  .report-kpi-grid { grid-template-columns: 1fr; gap: 12px; }
+  .report-kpi-card { min-height: 102px; }
+  .report-panel { padding: 16px; }
+  .reports-page > div[style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
+  .reports-page .valet-report { padding: 16px; }
+  .reports-page .manager-report-table-wrap { margin: 10px 8px 0; }
+  .reports-vehicle-tab-header { align-items: flex-start; flex-direction: column; }
+  .reports-vehicle-tab { padding: 16px; }
+  .reports-vehicle-incident-content { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .reports-revenue-toolbar { align-items: stretch; flex-direction: column; }
+  .reports-revenue-periods { width: 100%; box-sizing: border-box; }
+  .reports-revenue-periods button { flex: 1 1 0; padding: 0 8px; }
+  .reports-revenue-summary-grid { grid-template-columns: 1fr; gap: 12px; }
+  .reports-revenue-date-filters { align-items: stretch; }
+  .reports-revenue-actions { flex-wrap: wrap; }
+  .reports-revenue-date-field { flex-basis: 100%; }
+  .reports-revenue-search { min-height: 40px; }
+  .reports-revenue-panel { padding: 16px; }
+  .reports-revenue-shell { padding: 16px; }
+  .reports-revenue-chart { grid-template-columns: 54px minmax(0, 1fr); min-height: 220px; gap: 6px; }
+  .reports-revenue-plot { min-height: 210px; }
+  .reports-revenue-chart-axis { padding-left: 60px; }
+}
+
+/* Revenue Report and branch filter surfaces use the shared cool off-white. */
+.reports-page .reports-branch-filter,
+.reports-page .reports-branch-filter .branch-pill:not(.active),
+.reports-page .reports-branch-filter .branch-pill:not(.active):hover,
+.reports-page .reports-revenue-date-field input {
+  background-color: #F8F9FA;
+}
+
+.reports-page .reports-revenue-pdf-button,
+.reports-page .reports-revenue-pdf-button:hover:not(:disabled) {
+  background: #F8F9FA !important;
+}
+
+.reports-page .reports-vehicle-incident-statuses span {
+  background: #F8F9FA;
+}
+
+.reports-page .reports-vehicle-tab-header .vr-btn-ghost,
+.reports-page .reports-vehicle-tab-header .vr-btn-ghost:hover:not(:disabled) {
+  background: #F8F9FA !important;
+}
+
+.reports-page .valet-report .vr-field select,
+.reports-page .valet-report .vr-field input[type="date"],
+.reports-page .valet-report .vr-select-btn,
+.reports-page .valet-report .vr-search,
+.reports-page .valet-report .vr-menu > input,
+.reports-page .valet-report .vr-select-menu,
+.reports-page .valet-report .vr-menu {
+  background: #F8F9FA !important;
+}
+
+.reports-page .valet-report .vr-btn-ghost,
+.reports-page .valet-report .vr-btn-ghost:hover:not(:disabled) {
+  background: #F8F9FA !important;
+}
+
+.reports-page .manager-report-search-row {
+  min-height: 44px;
+  margin: 0 20px 14px !important;
+  padding: 0 13px !important;
+  border: 1px solid #E5DDCE !important;
+  border-radius: 12px;
+  background: #F8F9FA !important;
+}
+
+.reports-page .manager-report-search-row > svg {
+  flex: 0 0 auto;
+  color: #7B6887 !important;
+}
+
+.reports-page .manager-report-search-input,
+.reports-page .manager-report-search-input:focus,
+.reports-page .manager-report-search-input:focus-visible {
+  min-width: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #32164D !important;
+}
+
+.reports-page .manager-report-download,
+.reports-page .manager-report-download:hover:not(:disabled) {
+  background: #F8F9FA !important;
+}

@@ -6,6 +6,10 @@ const {
 } = require("../services/whatsappNotifier");
 const { getAreaScope, floorInScope } = require("../utils/areaScope");
 const { assignAvailableValet } = require("../utils/valetDispatch");
+const {
+  createPaymentWithInvoice,
+  resolveBranchName
+} = require("../services/invoiceService");
 const QRCode = require("qrcode");
 const crypto = require("crypto");
 
@@ -154,17 +158,31 @@ const getParkingSessions = async (req, res) => {
     }
 
     // Enrich all sessions with Hotel branch and Floor information
-    const { data: slotData } = await supabase
-      .from("parking_slots")
-      .select(`
-        slot_number,
-        floor:parking_floors (
-          id,
-          floor_name,
-          floor_number,
-          building:parking_buildings ( id, building_name, address )
-        )
-      `);
+    const [{ data: slotData }, { data: valetAssignData }] = await Promise.all([
+      supabase
+        .from("parking_slots")
+        .select(`
+          slot_number,
+          floor:parking_floors (
+            id,
+            floor_name,
+            floor_number,
+            building:parking_buildings ( id, building_name, address )
+          )
+        `),
+      supabase
+        .from("valet_assignments")
+        .select(`
+          valet_id,
+          floor:parking_floors (
+            id,
+            floor_name,
+            floor_number,
+            building:parking_buildings ( id, building_name, address )
+          )
+        `)
+        .eq("is_active", true),
+    ]);
 
     const slotMap = new Map();
     (slotData || []).forEach((s) => {
@@ -180,8 +198,24 @@ const getParkingSessions = async (req, res) => {
       }
     });
 
+    const valetHotelMap = new Map();
+    (valetAssignData || []).forEach((va) => {
+      if (va.valet_id && va.floor?.building?.id && !valetHotelMap.has(va.valet_id)) {
+        valetHotelMap.set(va.valet_id, {
+          floor_id: va.floor?.id || null,
+          floor_name: va.floor?.floor_name || "Unassigned",
+          floor_number: va.floor?.floor_number ?? null,
+          hotel_id: va.floor?.building?.id || null,
+          hotel_name: va.floor?.building?.building_name || "Unassigned",
+          hotel_address: va.floor?.building?.address || ""
+        });
+      }
+    });
+
     result = result.map((session) => {
-      const slotInfo = session.parking_slot ? slotMap.get(session.parking_slot) : null;
+      const slotInfo = session.parking_slot
+        ? slotMap.get(session.parking_slot)
+        : (session.valet?.id ? valetHotelMap.get(session.valet.id) : null);
       return {
         ...session,
         hotel_id: slotInfo?.hotel_id || null,
@@ -418,11 +452,20 @@ const createParkingSession = async (req, res) => {
       }
     }
 
-    // Record the prepaid payment. If it fails, roll back the session so a
-    // vehicle is never checked in without a recorded payment.
-    const { data: payment, error: paymentError } = await supabase
-      .from("payments")
-      .insert({
+    // Record the prepaid payment with dynamically generated invoice number.
+    // If it fails, roll back the session so a vehicle is never checked in without a recorded payment.
+    let payment = null;
+    let paymentError = null;
+
+    try {
+      const branchName = await resolveBranchName({
+        branch_name: req.body.branch_name,
+        hotel_id: req.body.hotel_id || req.body.building_id,
+        parking_slot: req.body.parking_slot,
+        user: req.user
+      });
+
+      payment = await createPaymentWithInvoice({
         parking_session_id: session.id,
         parking_charge: paidAmount,
         valet_service_charge: 0,
@@ -433,12 +476,13 @@ const createParkingSession = async (req, res) => {
         payment_method,
         payment_status: "paid",
         paid_at: new Date().toISOString(),
-        invoice_number: `INV-${Date.now()}`
-      })
-      .select("*")
-      .single();
+        branch_name: branchName
+      });
+    } catch (err) {
+      paymentError = err;
+    }
 
-    if (paymentError) {
+    if (paymentError || !payment) {
       console.error("Check-in payment error:", paymentError);
 
       await supabase
@@ -453,7 +497,7 @@ const createParkingSession = async (req, res) => {
 
       return res.status(500).json({
         success: false,
-        message: "Payment could not be recorded, so check-in was cancelled."
+        message: "Failed to record payment. Please try checking in again."
       });
     }
 

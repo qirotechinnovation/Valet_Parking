@@ -68,11 +68,7 @@ const RetrievalRequests = () => {
     <section className="retrieval-page">
       <div className="retrieval-header">
         <div>
-          <span className="page-eyebrow">
-            VEHICLE RETURN
-          </span>
-
-          <h1>Retrieval Requests</h1>
+          <h1 className="admin-page-title">Retrieval Requests</h1>
 
         </div>
 

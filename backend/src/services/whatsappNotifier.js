@@ -1,5 +1,6 @@
 const QRCode = require("qrcode");
 const supabase = require("../config/supabase");
+const { generateCustomerToken } = require("../utils/customerToken");
 const {
   templatesEnabled,
   sendWhatsAppMessage,
@@ -10,26 +11,29 @@ const {
 } = require("../config/whatsapp");
 
 const BRAND = "Valet Parking";
-const FRONTEND_URL = process.env.FRONTEND_URL || process.env.VITE_APP_URL || "http://localhost:5173";
+const FRONTEND_URL = process.env.FRONTEND_URL || process.env.VITE_APP_URL ||
+  (process.env.NODE_ENV === "production" ? "" : "http://localhost:5173");
 
-const buildDashboardLinkSuffix = (phone) => {
-  if (!phone) return "";
-  const digits = String(phone).replace(/\D/g, "");
+const buildDashboardLinkSuffix = (data) => {
+  const digits = String(data?.phone || "").replace(/\D/g, "");
   const queryPhone = digits.length >= 10 ? digits.slice(-10) : digits;
-  return queryPhone ? `customer-mobile/${queryPhone}` : "";
+  return data?.portalToken && queryPhone
+    ? `${queryPhone}?token=${encodeURIComponent(data.portalToken)}`
+    : "";
 };
 
-const buildDashboardLink = (phone) => {
-  const suffix = buildDashboardLinkSuffix(phone);
-  return suffix
-    ? `${FRONTEND_URL.replace(/\/+$/, "")}/${suffix}`
+const buildDashboardLink = (data) => {
+  const suffix = buildDashboardLinkSuffix(data);
+  const path = suffix ? `customer-mobile/${suffix}` : "";
+  return path && FRONTEND_URL
+    ? `${FRONTEND_URL.replace(/\/+$/, "")}/${path}`
     : "";
 };
 
 const money = (amount) => `Rs. ${Number(amount || 0).toFixed(2)}`;
 const plateOf = (d) => d.plate || "your vehicle";
 const dashLine = (d) => {
-  const link = buildDashboardLink(d.phone);
+  const link = buildDashboardLink(d);
   return link ? `\nCustomer Portal: ${link}` : "";
 };
 
@@ -68,7 +72,7 @@ const EVENTS = {
     template: "aura_valet_parked",
     params: (d) => [plateOf(d), d.location || "-", d.ticketCode],
     text: (d) => {
-      const link = buildDashboardLink(d.phone);
+      const link = buildDashboardLink(d);
       return (
         `Hello ${d.customerName || "Customer"},\n\n` +
         `Your car ${plateOf(d)} has been parked safely at slot ${d.location || "-"}.\n` +
@@ -189,7 +193,7 @@ const deliver = async ({ phone, event, data, media }) => {
       name: def.template,
       params: def.params(data),
       header,
-      urlButton: buildDashboardLinkSuffix(data.phone)
+      urlButton: buildDashboardLinkSuffix(data)
     });
     return;
   }
@@ -239,10 +243,10 @@ const notifyCustomer = async ({ event, sessionId, customer, data = {} }) => {
 
   // Ensure phone is in data so dashboard link helpers can use it
   if (!data.phone) data.phone = customer.phone;
-
-  const message = EVENTS[event].text(data);
-
+  let message = "";
   try {
+    if (customer?.id && !data.portalToken) data.portalToken = generateCustomerToken(customer);
+    message = EVENTS[event].text(data);
     const media = await buildMedia(event, data);
     await deliver({ phone: customer.phone, event, data, media });
     await logNotification({ sessionId, customer, message, status: "sent" });

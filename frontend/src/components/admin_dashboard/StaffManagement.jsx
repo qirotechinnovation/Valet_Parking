@@ -304,6 +304,8 @@ function StaffManagement() {
         statusFilter === "all" ||
         (statusFilter === "active" &&
           staffMember.is_active === true) ||
+        (statusFilter === "pending" &&
+          staffMember.is_active === false) ||
         (statusFilter === "inactive" &&
           staffMember.is_active === false);
 
@@ -320,6 +322,10 @@ function StaffManagement() {
     statusFilter,
   ]);
 
+  const pendingStaff = useMemo(() => {
+    return staff.filter((member) => member.is_active === false);
+  }, [staff]);
+
   const totalStaff = staff.length;
 
   const activeStaff = staff.filter(
@@ -329,6 +335,34 @@ function StaffManagement() {
   const inactiveStaff = staff.filter(
     (member) => member.is_active === false
   ).length;
+
+  const handleApproveStaff = async (staffMember) => {
+    try {
+      setStatusUpdating(true);
+      setError("");
+
+      const response = await updateStaffStatus(staffMember.id, true);
+
+      if (!response?.success) {
+        throw new Error(response?.message || "Failed to approve staff request.");
+      }
+
+      setSuccessMessage(
+        response?.message || `Approved ${staffMember.name} successfully.`
+      );
+
+      if (selectedStaff?.id === staffMember.id) {
+        setSelectedStaff((prev) => (prev ? { ...prev, is_active: true } : null));
+      }
+
+      await loadStaff();
+    } catch (error) {
+      console.error("Approve staff error:", error);
+      setError(error?.message || "Failed to approve staff request.");
+    } finally {
+      setStatusUpdating(false);
+    }
+  };
 
   const handleViewStaff = (staffMember) => {
     setSelectedStaff(staffMember);
@@ -542,6 +576,14 @@ function StaffManagement() {
           </strong>
         </div>
 
+        <div className="staff-summary-item pending-summary-card">
+          <span>Pending Requests</span>
+
+          <strong className="pending-count">
+            {loading ? "--" : pendingStaff.length}
+          </strong>
+        </div>
+
         <div className="staff-summary-item">
           <span>Inactive</span>
 
@@ -550,6 +592,116 @@ function StaffManagement() {
           </strong>
         </div>
       </div>
+
+      {/* ============================================================
+          PENDING STAFF REQUESTS SECTION
+          ============================================================ */}
+      <section className="pending-requests-card">
+        <div className="pending-requests-header">
+          <div className="pending-requests-title-wrap">
+            <div className="pending-requests-icon">
+              <span>⏳</span>
+            </div>
+            <div>
+              <div className="pending-requests-title-row">
+                <h2>Pending Staff Requests</h2>
+                <span className={`pending-counter-badge ${pendingStaff.length > 0 ? "has-pending" : ""}`}>
+                  {pendingStaff.length} {pendingStaff.length === 1 ? "Request" : "Requests"}
+                </span>
+              </div>
+              <p className="pending-requests-subtitle">
+                Staff registration and join requests awaiting approval across hotel branches.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {pendingStaff.length === 0 ? (
+          <div className="pending-empty-state">
+            <span className="pending-empty-icon">✓</span>
+            <div className="pending-empty-text">
+              <strong>All Caught Up</strong>
+              <p>There are no pending staff registration requests at this time.</p>
+            </div>
+          </div>
+        ) : (
+          <div className="pending-table-wrapper">
+            <table className="staff-table pending-table">
+              <thead>
+                <tr>
+                  <th>STAFF NAME</th>
+                  <th>EMAIL ADDRESS</th>
+                  <th>PHONE NUMBER</th>
+                  <th>REQUESTED ROLE</th>
+                  <th>BRANCH NAME</th>
+                  <th>REQUEST DATE</th>
+                  <th>APPROVAL STATUS</th>
+                  <th className="actions-column">ACTIONS</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingStaff.map((member) => (
+                  <tr key={member.id} className="pending-staff-row">
+                    <td>
+                      <div className="staff-member">
+                        <div className="staff-avatar">{getInitials(member.name)}</div>
+                        <div className="staff-member-info">
+                          <strong>{member.name}</strong>
+                          <span>Staff #{String(member.id).slice(0, 8)}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <span className="staff-email-cell">{member.email}</span>
+                    </td>
+                    <td>
+                      <span className="staff-phone-cell">{member.phone || "Not available"}</span>
+                    </td>
+                    <td>
+                      <span className={`role-badge ${getRoleClass(member.role)}`}>
+                        {getRoleLabel(member.role)}
+                      </span>
+                    </td>
+                    <td>
+                      <span className="staff-branch-cell">
+                        {member.hotel_name || "Unassigned"}
+                      </span>
+                    </td>
+                    <td>
+                      <span className="created-date">{formatDate(member.created_at)}</span>
+                    </td>
+                    <td>
+                      <span className="status-badge status-pending">
+                        <span className="status-dot"></span>
+                        Pending Approval
+                      </span>
+                    </td>
+                    <td>
+                      <div className="staff-actions pending-actions">
+                        <button
+                          type="button"
+                          className="table-action accept"
+                          disabled={statusUpdating}
+                          onClick={() => handleApproveStaff(member)}
+                        >
+                          ✓ Accept Request
+                        </button>
+                        <button
+                          type="button"
+                          className="table-action view"
+                          onClick={() => handleViewStaff(member)}
+                        >
+                          View
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="staff-table-card">
         <div className="staff-toolbar">
@@ -602,6 +754,10 @@ function StaffManagement() {
 
               <option value="active">
                 Active
+              </option>
+
+              <option value="pending">
+                Pending Approval
               </option>
 
               <option value="inactive">
@@ -712,14 +868,14 @@ function StaffManagement() {
                           className={`status-badge ${
                             staffMember.is_active
                               ? "status-active"
-                              : "status-inactive"
+                              : "status-pending"
                           }`}
                         >
                           <span className="status-dot"></span>
 
                           {staffMember.is_active
                             ? "Active"
-                            : "Inactive"}
+                            : "Pending Approval"}
                         </span>
                       </td>
 
@@ -733,6 +889,21 @@ function StaffManagement() {
 
                       <td>
                         <div className="staff-actions">
+                          {!staffMember.is_active && (
+                            <button
+                              type="button"
+                              className="table-action accept"
+                              disabled={statusUpdating}
+                              onClick={() =>
+                                handleApproveStaff(
+                                  staffMember
+                                )
+                              }
+                            >
+                              ✓ Accept
+                            </button>
+                          )}
+
                           <button
                             className="table-action view"
                             onClick={() =>
@@ -1054,14 +1225,14 @@ function StaffManagement() {
                   className={`status-badge ${
                     selectedStaff.is_active
                       ? "status-active"
-                      : "status-inactive"
+                      : "status-pending"
                   }`}
                 >
                   <span className="status-dot"></span>
 
                   {selectedStaff.is_active
                     ? "Active"
-                    : "Inactive"}
+                    : "Pending Approval"}
                 </span>
               </div>
             </div>
@@ -1094,7 +1265,7 @@ function StaffManagement() {
 
                 <div className="detail-item">
                   <span className="detail-label">
-                    Assigned Role
+                    Requested / Assigned Role
                   </span>
 
                   <span
@@ -1108,19 +1279,26 @@ function StaffManagement() {
                   </span>
                 </div>
 
-                {selectedStaff.role ===
-                  "valet" && (
-                  <div className="detail-item">
-                    <span className="detail-label">
-                      Phone Number
-                    </span>
+                <div className="detail-item">
+                  <span className="detail-label">
+                    Branch Name
+                  </span>
 
-                    <strong>
-                      {selectedStaff.phone ||
-                        "Not available"}
-                    </strong>
-                  </div>
-                )}
+                  <strong>
+                    {selectedStaff.hotel_name || "Unassigned"}
+                  </strong>
+                </div>
+
+                <div className="detail-item">
+                  <span className="detail-label">
+                    Phone Number
+                  </span>
+
+                  <strong>
+                    {selectedStaff.phone ||
+                      "Not available"}
+                  </strong>
+                </div>
 
                 <div className="detail-item">
                   <span className="detail-label">
@@ -1131,20 +1309,20 @@ function StaffManagement() {
                     className={`status-badge ${
                       selectedStaff.is_active
                         ? "status-active"
-                        : "status-inactive"
+                        : "status-pending"
                     }`}
                   >
                     <span className="status-dot"></span>
 
                     {selectedStaff.is_active
                       ? "Active"
-                      : "Inactive"}
+                      : "Pending Approval"}
                   </span>
                 </div>
 
                 <div className="detail-item">
                   <span className="detail-label">
-                    Created Date
+                    Request / Created Date
                   </span>
 
                   <strong>
@@ -1203,6 +1381,17 @@ function StaffManagement() {
               >
                 Close
               </button>
+
+              {!selectedStaff.is_active && (
+                <button
+                  type="button"
+                  className="table-action accept details-accept-btn"
+                  disabled={statusUpdating}
+                  onClick={() => handleApproveStaff(selectedStaff)}
+                >
+                  ✓ Accept Request
+                </button>
+              )}
 
               <button
                 className="details-edit-btn"

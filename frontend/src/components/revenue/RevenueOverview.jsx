@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IndianRupee, Loader2, RefreshCw, Building2 } from "lucide-react";
+import {
+  CalendarDays,
+  CreditCard,
+  ClipboardList,
+  IndianRupee,
+  Loader2,
+  RefreshCw,
+  Search,
+  Smartphone,
+  Wallet,
+} from "lucide-react";
 
 import { getRevenue } from "../../api/adminApi";
 import { getBuildings } from "../../api/areaApi";
@@ -70,27 +80,50 @@ const formatAxisMoney = (value) =>
  * Read-only revenue page. Only mounted by the super admin and manager
  * dashboards; the /api/revenue endpoint enforces the same two roles.
  */
-const RevenueOverview = () => {
+const RevenueOverview = ({
+  hotels: controlledHotels,
+  selectedHotel: controlledHotel,
+  onHotelChange: controlledOnHotelChange,
+} = {}) => {
   const [days, setDays] = useState(30);
   const [initialDateRange] = useState(() => getDateRangeForDays(30));
   const [fromDate, setFromDate] = useState(initialDateRange.fromDate);
   const [toDate, setToDate] = useState(initialDateRange.toDate);
-  const [hotels, setHotels] = useState([]);
-  const [selectedHotel, setSelectedHotel] = useState("all");
+  const [appliedRange, setAppliedRange] = useState(initialDateRange);
+  const [internalHotels, setInternalHotels] = useState([]);
+  const [internalSelectedHotel, setInternalSelectedHotel] = useState("all");
+  const isControlledBranch = controlledHotel !== undefined && typeof controlledOnHotelChange === "function";
+  const selectedHotel = isControlledBranch ? controlledHotel : internalSelectedHotel;
+  const setSelectedHotel = isControlledBranch ? controlledOnHotelChange : setInternalSelectedHotel;
+  const hotels = Array.isArray(controlledHotels) && controlledHotels.length > 0 ? controlledHotels : internalHotels;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const requestId = useRef(0);
+  const abortRef = useRef(null);
 
   useEffect(() => {
+    if (Array.isArray(controlledHotels) && controlledHotels.length > 0) {
+      setInternalHotels(controlledHotels);
+      return undefined;
+    }
+    let active = true;
     getBuildings()
       .then((res) => {
-        if (res?.buildings) setHotels(res.buildings);
+        if (active && res?.buildings) setInternalHotels(res.buildings);
       })
-      .catch((err) => console.error("Error loading buildings for revenue:", err));
-  }, []);
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("Error loading buildings for revenue:", err);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [controlledHotels]);
 
   const load = useCallback(async (from, to, hotelId) => {
+    abortRef.current?.abort();
     if (!from || !to || from > to) {
       requestId.current += 1;
       setData(null);
@@ -99,45 +132,72 @@ const RevenueOverview = () => {
       return;
     }
 
+    const controller = new AbortController();
+    abortRef.current = controller;
     const currentRequestId = ++requestId.current;
     try {
       setLoading(true);
       setError("");
-      setData(null);
 
-      const response = await getRevenue(getRangeDays(from, to), hotelId, {
-        fromDate: from,
-        toDate: to,
-      });
+      const response = await getRevenue(
+        getRangeDays(from, to),
+        hotelId,
+        { fromDate: from, toDate: to },
+        { signal: controller.signal }
+      );
+
+      if (controller.signal.aborted || requestId.current !== currentRequestId) return;
 
       if (!response?.success) {
         throw new Error(response?.message || "Unable to load revenue.");
       }
 
-      if (requestId.current === currentRequestId) setData(response);
+      setData(response);
     } catch (err) {
-      if (requestId.current === currentRequestId) {
+      if (err?.name !== "AbortError" && requestId.current === currentRequestId) {
         setError(err?.message || "Unable to load revenue.");
       }
     } finally {
-      if (requestId.current === currentRequestId) setLoading(false);
+      if (!controller.signal.aborted && requestId.current === currentRequestId) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    load(fromDate, toDate, selectedHotel);
-  }, [fromDate, toDate, selectedHotel, load]);
+    load(appliedRange.fromDate, appliedRange.toDate, selectedHotel);
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [appliedRange, selectedHotel, load]);
 
   const selectPeriod = (period) => {
     const range = getDateRangeForDays(period);
     setDays(period);
     setFromDate(range.fromDate);
     setToDate(range.toDate);
+    setError("");
+    setAppliedRange(range);
   };
 
   const handleDateChange = (setter) => (event) => {
     setter(event.target.value);
     setDays(null);
+    setError("");
+  };
+
+  const handleSearch = () => {
+    if (!fromDate || !toDate) {
+      setError("Select both a From Date and a To Date.");
+      return;
+    }
+    if (fromDate > toDate) {
+      setError("From Date cannot be later than To Date.");
+      return;
+    }
+
+    setError("");
+    setAppliedRange({ fromDate, toDate });
   };
 
   const summary = data?.summary;
@@ -149,9 +209,11 @@ const RevenueOverview = () => {
   return (
     <div className="revenue-page">
       <div className="revenue-header">
-        <div>
-          <p className="revenue-eyebrow">Overview</p>
-          <h1>Revenue</h1>
+        <div className="revenue-title-section">
+          <span className="revenue-title-accent" aria-hidden="true" />
+          <div className="revenue-title-copy">
+            <h1 className="admin-page-title">Revenue</h1>
+          </div>
         </div>
 
         <div className="revenue-header-actions">
@@ -173,15 +235,31 @@ const RevenueOverview = () => {
           <button
             type="button"
             className="revenue-refresh"
-            onClick={() => load(fromDate, toDate, selectedHotel)}
+            onClick={() => load(appliedRange.fromDate, appliedRange.toDate, selectedHotel)}
             disabled={loading}
             aria-label="Refresh revenue"
           >
-            <RefreshCw size={16} />
+            <RefreshCw size={16} className={loading ? "revenue-spinner" : ""} />
+            <span>{loading ? "Refreshing..." : "Refresh"}</span>
           </button>
         </div>
       </div>
 
+      {/* Dedicated Hotel Branch Filter Row */}
+      {hotels.length > 0 && (
+        <div className="revenue-branch-filter">
+          <BranchSelector
+            hotels={hotels}
+            selectedHotel={selectedHotel}
+            onSelectHotel={setSelectedHotel}
+            label="Hotel Branch:"
+            allLabel="All Branches"
+            size="sm"
+          />
+        </div>
+      )}
+
+      {/* Date Filters Row */}
       <div className="revenue-date-filters">
         <label className="revenue-date-field">
           <span>From Date</span>
@@ -202,21 +280,18 @@ const RevenueOverview = () => {
             onChange={handleDateChange(setToDate)}
           />
         </label>
+        <button
+          type="button"
+          className="revenue-date-search"
+          onClick={handleSearch}
+          disabled={loading}
+          aria-label="Search revenue for selected dates"
+          title="Search"
+        >
+          <Search size={18} aria-hidden="true" />
+          <span>Search</span>
+        </button>
       </div>
-
-      {/* Dedicated Hotel Branch Filter Row */}
-      {hotels.length > 0 && (
-        <div style={{ background: "#ffffff", padding: "14px 20px", borderRadius: "14px", border: "1px solid #f1e4e6", margin: "16px 0" }}>
-          <BranchSelector
-            hotels={hotels}
-            selectedHotel={selectedHotel}
-            onSelectHotel={setSelectedHotel}
-            label="Hotel Branch:"
-            allLabel="All Branches"
-            size="sm"
-          />
-        </div>
-      )}
 
       {error && <div className="revenue-error">{error}</div>}
 
@@ -228,22 +303,34 @@ const RevenueOverview = () => {
       ) : (
         data && (
           <>
-            <div className="revenue-cards">
+            <div className="revenue-summary-grid">
               <div className="revenue-card">
-                <span>Total revenue</span>
-                <strong>{formatMoney(summary.period)}</strong>
+                <div className="revenue-summary-icon"><IndianRupee size={22} /></div>
+                <div className="revenue-card-copy">
+                  <span>Total revenue</span>
+                  <strong>{formatMoney(summary.period)}</strong>
+                </div>
               </div>
               <div className="revenue-card">
-                <span>Payments</span>
-                <strong>{summary.count}</strong>
+                <div className="revenue-summary-icon"><ClipboardList size={22} /></div>
+                <div className="revenue-card-copy">
+                  <span>Payments</span>
+                  <strong>{summary.count}</strong>
+                </div>
               </div>
               <div className="revenue-card">
-                <span>Average daily revenue</span>
-                <strong>{formatMoney(data.days ? summary.period / data.days : 0)}</strong>
+                <div className="revenue-summary-icon"><CalendarDays size={22} /></div>
+                <div className="revenue-card-copy">
+                  <span>Average daily revenue</span>
+                  <strong>{formatMoney(data.days ? summary.period / data.days : 0)}</strong>
+                </div>
               </div>
               <div className="revenue-card">
-                <span>Average payment</span>
-                <strong>{formatMoney(summary.average)}</strong>
+                <div className="revenue-summary-icon"><Wallet size={22} /></div>
+                <div className="revenue-card-copy">
+                  <span>Average payment</span>
+                  <strong>{formatMoney(summary.average)}</strong>
+                </div>
               </div>
             </div>
 
@@ -309,11 +396,20 @@ const RevenueOverview = () => {
               <div className="revenue-methods">
                 {summary.by_method.map((entry) => (
                   <div key={entry.method} className="revenue-method">
-                    <span>{entry.method}</span>
-                    <strong>{formatMoney(entry.amount)}</strong>
-                    <small>
-                      {entry.count} {entry.count === 1 ? "payment" : "payments"}
-                    </small>
+                    <div className="revenue-method-icon">
+                      {String(entry.method).toLowerCase().includes("cash") ? (
+                        <Wallet size={21} />
+                      ) : (
+                        <Smartphone size={21} />
+                      )}
+                    </div>
+                    <div className="revenue-method-copy">
+                      <span>{entry.method}</span>
+                      <strong>{formatMoney(entry.amount)}</strong>
+                      <small>
+                        {entry.count} {entry.count === 1 ? "payment" : "payments"}
+                      </small>
+                    </div>
                   </div>
                 ))}
               </div>

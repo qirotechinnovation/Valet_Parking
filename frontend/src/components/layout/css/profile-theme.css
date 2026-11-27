@@ -698,3 +698,325 @@
   }
 }
 
+/* Super-admin profile page: align to the shared admin page inset and palette. */
+.dash-page-content .superadmin-profile-page {
+  max-width: 1500px;
+  padding: 10px 24px 36px 32px;
+  color: #32164d;
+}
+.dash-page-content .superadmin-profile-page .profile-page-header {
+  align-items: center;
+  margin-bottom: 20px;
+}
+.dash-page-content .superadmin-profile-page .profile-title-section {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.dash-page-content .superadmin-profile-page .profile-title-accent {
+  width: 6px;
+  min-height: 62px;
+  flex: 0 0 6px;
+  border-radius: 99px;
+  background: #bc9b6a;
+}
+.dash-page-content .superadmin-profile-page .profile-eyebrow {
+  margin: 0 0 4px;
+  color: #82758a;
+}
+.dash-page-content .superadmin-profile-page .profile-page-header h2.admin-page-title {
+  color: #42235e;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: clamp(22px, 2vw, 29px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.dash-page-content .superadmin-profile-page .profile-overview {
+  min-height: 128px;
+  margin-bottom: 18px;
+  padding: 22px 26px;
+  border: 1px solid #eadfd2;
+  border-left: 5px solid #c5a15a;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 7px 20px rgba(49, 34, 18, .05);
+}
+.dash-page-content .superadmin-profile-page .profile-overview::after { display: none; }
+.dash-page-content .superadmin-profile-page .profile-large-avatar {
+  border-color: #c5a15a;
+  background: linear-gradient(145deg, #32164d, #42235e);
+  box-shadow: 0 6px 16px rgba(50, 22, 77, .18);
+}
+.dash-page-content .superadmin-profile-page .profile-main-info h3 {
+  padding: 0;
+  color: #32164d;
+  background: transparent;
+  box-shadow: none;
+}
+.dash-page-content .superadmin-profile-page .profile-main-info > p { color: #786b80; }
+.dash-page-content .superadmin-profile-page .profile-status {
+  border-color: #cde7d8;
+  background: #edf7f0;
+  color: #18764f;
+}
+.dash-page-content .superadmin-profile-page .profile-role {
+  border-left-color: #e5ddce;
+  background: #F8F9FA;
+}
+.dash-page-content .superadmin-profile-page .profile-role > span { color: #82758a; }
+.dash-page-content .superadmin-profile-page .profile-role strong {
+  border-color: transparent;
+  background: transparent;
+  color: #42235e;
+  box-shadow: none;
+}
+.dash-page-content .superadmin-profile-page .profile-grid { gap: 18px; margin: 0; }
+.dash-page-content .superadmin-profile-page .profile-panel {
+  border: 1px solid #eadfd2;
+  border-left: 5px solid #c5a15a;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 7px 20px rgba(49, 34, 18, .05);
+}
+.dash-page-content .superadmin-profile-page .profile-panel::before,
+.dash-page-content .superadmin-profile-page .profile-panel::after { display: none; }
+.dash-page-content .superadmin-profile-page .profile-panel-header h3 {
+  color: #32164d;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+}
+.dash-page-content .superadmin-profile-page .profile-panel-header p { color: #82758a; }
+.dash-page-content .superadmin-profile-page .profile-fields { margin-top: 17px; gap: 10px 12px; }
+.dash-page-content .superadmin-profile-page .profile-field {
+  border-color: #e5ddce;
+  border-radius: 13px;
+  background: #F8F9FA;
+}
+.dash-page-content .superadmin-profile-page .profile-field > span { color: #81745f; }
+.dash-page-content .superadmin-profile-page .profile-field > strong { color: #32164d; }
+
+@media (max-width: 900px) {
+  .dash-page-content .superadmin-profile-page { padding-right: 22px; padding-left: 26px; }
+}
+@media (max-width: 600px) {
+  .dash-page-content .superadmin-profile-page { padding: 10px 16px 28px; }
+  .dash-page-content .superadmin-profile-page .profile-overview { align-items: flex-start; flex-direction: column; gap: 18px; padding: 18px; }
+  .dash-page-content .superadmin-profile-page .profile-role { min-width: 0; width: 100%; padding: 14px 0 0; border-top: 1px solid #e5ddce; border-left: 0; }
+  .dash-page-content .superadmin-profile-page .profile-grid { grid-template-columns: 1fr; }
+  .dash-page-content .superadmin-profile-page .profile-panel { padding: 18px; }
+  .dash-page-content .superadmin-profile-page .profile-fields { grid-template-columns: 1fr; }
+}
+
+/* Manager profile cards use the same clean purple-and-gold dashboard surfaces. */
+.dash-page-content .manager-profile-page {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 6px 24px 12px !important;
+}
+.dash-page-content .manager-profile-page .profile-page-header {
+  align-items: center;
+  margin-bottom: 22px;
+}
+.dash-page-content .manager-profile-page .manager-profile-heading {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  min-width: 0;
+}
+.dash-page-content .manager-profile-page .manager-profile-heading-accent {
+  width: 6px;
+  min-height: 62px;
+  flex: 0 0 6px;
+  border-radius: 99px;
+  background: #bc9b6a;
+}
+.dash-page-content .manager-profile-page .profile-page-header h2 {
+  color: #42235e;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(22px, 2vw, 29px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.dash-page-content .manager-profile-page .profile-refresh-btn {
+  min-height: 42px;
+  height: auto;
+  padding: 9px 17px;
+  border: 1px solid #b08d58;
+  border-radius: 24px;
+  background: #b08d58;
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: 0 5px 14px rgba(176, 141, 88, .22);
+}
+.dash-page-content .manager-profile-page .profile-refresh-btn:hover:not(:disabled) {
+  border-color: #a98756;
+  background: #a98756;
+  transform: translateY(-1px);
+}
+.dash-page-content .manager-profile-page .profile-overview {
+  min-height: 140px;
+  border: 1px solid #eadfd2;
+  border-left: 5px solid #c5a15a;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 7px 20px rgba(49, 34, 18, .05);
+}
+.dash-page-content .manager-profile-page .profile-overview::after {
+  display: none;
+}
+.dash-page-content .manager-profile-page .profile-large-avatar {
+  border: 2px solid #c5a15a;
+  background: linear-gradient(145deg, #32164d, #42235e);
+  box-shadow: 0 6px 16px rgba(50, 22, 77, .18);
+}
+.dash-page-content .manager-profile-page .profile-main-info h3 {
+  color: #32164d;
+}
+.dash-page-content .manager-profile-page .profile-role {
+  border-color: #e5ddce;
+  border-radius: 12px;
+  background: #F8F9FA;
+}
+.dash-page-content .manager-profile-page .profile-role span,
+.dash-page-content .manager-profile-page .profile-panel-eyebrow,
+.dash-page-content .manager-profile-page .profile-field span {
+  color: #81745f;
+}
+.dash-page-content .manager-profile-page .profile-role strong {
+  color: #42235e;
+}
+.dash-page-content .manager-profile-page .profile-panel {
+  padding: 22px;
+  border: 1px solid #eadfd2;
+  border-left: 5px solid #c5a15a;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 7px 20px rgba(49, 34, 18, .05);
+}
+.dash-page-content .manager-profile-page .profile-panel::before {
+  display: none;
+}
+.dash-page-content .manager-profile-page .profile-panel:hover {
+  border-color: #c5a15a;
+  box-shadow: 0 10px 24px rgba(49, 34, 18, .08);
+}
+.dash-page-content .manager-profile-page .profile-panel-header {
+  border-bottom-color: #e5ddce;
+}
+.dash-page-content .manager-profile-page .profile-panel-header h3 {
+  color: #32164d;
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+}
+.dash-page-content .manager-profile-page .profile-panel-icon,
+.dash-page-content .manager-profile-page .field-icon,
+.dash-page-content .manager-profile-page .security-option-icon {
+  border-color: #e5ddce;
+  border-radius: 10px;
+  background: #F8F9FA;
+  color: #42235e;
+}
+.dash-page-content .manager-profile-page .profile-fields {
+  gap: 10px 12px;
+  margin-top: 16px;
+}
+.dash-page-content .manager-profile-page .profile-field,
+.dash-page-content .manager-profile-page .profile-field:nth-child(even),
+.dash-page-content .manager-profile-page .profile-field:nth-child(n + 3) {
+  min-height: 72px;
+  padding: 14px 15px;
+  border: 1px solid #e5ddce;
+  border-radius: 12px;
+  background: #F8F9FA;
+}
+.dash-page-content .manager-profile-page .profile-field strong {
+  color: #32164d;
+  font-size: 13px;
+}
+.dash-page-content .manager-profile-page .security-option + .security-option {
+  border-top-color: #e5ddce;
+}
+.dash-page-content .manager-profile-page .profile-access-card {
+  min-height: 96px;
+  padding: 19px 21px;
+  border: 1px solid #eadfd2;
+  border-left: 5px solid #c5a15a;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 7px 20px rgba(49, 34, 18, .05);
+}
+.dash-page-content .manager-profile-page .profile-access-card::before {
+  display: none;
+}
+.dash-page-content .manager-profile-page .profile-access-card::after {
+  display: none;
+}
+.dash-page-content .manager-profile-page .access-card-icon {
+  border-color: #e5ddce;
+  border-radius: 12px;
+  background: #F8F9FA;
+  color: #42235e;
+}
+.dash-page-content .manager-profile-page .access-card-eyebrow,
+.dash-page-content .manager-profile-page .access-card-role span {
+  color: #81745f;
+}
+.dash-page-content .manager-profile-page .access-card-content h3,
+.dash-page-content .manager-profile-page .access-card-role strong {
+  color: #32164d;
+}
+.dash-page-content .manager-profile-page .access-card-content p {
+  color: #76665c;
+}
+
+@media (max-width: 760px) {
+  .dash-page-content .manager-profile-page .profile-page-header {
+    align-items: flex-start;
+  }
+}
+@media (max-width: 900px) {
+  .dash-page-content .manager-profile-page {
+    padding-right: 22px !important;
+    padding-left: 18px !important;
+  }
+}
+@media (max-width: 650px) {
+  .dash-page-content .manager-profile-page {
+    padding-right: 15px !important;
+    padding-left: 12px !important;
+  }
+}
+@media (max-width: 600px) {
+  .dash-page-content .manager-profile-page .profile-overview {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 18px;
+    padding: 18px;
+  }
+  .dash-page-content .manager-profile-page .profile-role {
+    width: 100%;
+  }
+  .dash-page-content .manager-profile-page .profile-grid,
+  .dash-page-content .manager-profile-page .profile-fields {
+    grid-template-columns: 1fr;
+  }
+  .dash-page-content .manager-profile-page .profile-panel {
+    padding: 18px;
+  }
+  .dash-page-content .manager-profile-page .profile-field,
+  .dash-page-content .manager-profile-page .profile-field:nth-child(even),
+  .dash-page-content .manager-profile-page .profile-field:nth-child(n + 3) {
+    min-height: 64px;
+  }
+  .dash-page-content .manager-profile-page .profile-access-card {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}
+

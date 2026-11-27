@@ -91,8 +91,7 @@ const CompletedReturns = () => {
     <section className="completed-page">
       <div className="completed-header">
         <div>
-          <span className="page-eyebrow">HISTORY & RECORDS</span>
-          <h1>Completed Returns</h1>
+          <h1 className="admin-page-title">Completed Returns</h1>
         </div>
 
         <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
@@ -244,7 +243,7 @@ const CompletedReturns = () => {
                     >
                       {/* Customer Details */}
                       <div style={{ background: "#ffffff", padding: "12px 16px", borderRadius: "10px", border: "1px solid #eee7f5" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#bc9b6a", fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", marginBottom: "8px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#42235e", fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", marginBottom: "8px" }}>
                           <User size={14} /> Customer Information
                         </div>
                         <div style={{ fontSize: "0.92rem", fontWeight: "700", color: "#2d1a4a" }}>{customer?.name || "Anonymous Guest"}</div>
@@ -258,7 +257,7 @@ const CompletedReturns = () => {
 
                       {/* Vehicle & Parking Details */}
                       <div style={{ background: "#ffffff", padding: "12px 16px", borderRadius: "10px", border: "1px solid #eee7f5" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#bc9b6a", fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", marginBottom: "8px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#42235e", fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", marginBottom: "8px" }}>
                           <MapPin size={14} /> Parking & Location
                         </div>
                         <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", marginBottom: "4px" }}>
@@ -277,7 +276,7 @@ const CompletedReturns = () => {
 
                       {/* Timeline & Durations */}
                       <div style={{ background: "#ffffff", padding: "12px 16px", borderRadius: "10px", border: "1px solid #eee7f5" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#bc9b6a", fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", marginBottom: "8px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#42235e", fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", marginBottom: "8px" }}>
                           <Clock size={14} /> Timeline & Duration
                         </div>
                         <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", marginBottom: "4px" }}>
@@ -296,7 +295,7 @@ const CompletedReturns = () => {
 
                       {/* Billing & Package Status */}
                       <div style={{ background: "#ffffff", padding: "12px 16px", borderRadius: "10px", border: "1px solid #eee7f5" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#bc9b6a", fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", marginBottom: "8px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#42235e", fontSize: "0.72rem", fontWeight: "700", textTransform: "uppercase", marginBottom: "8px" }}>
                           <CreditCard size={14} /> Billing & Payment
                         </div>
                         <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", marginBottom: "4px" }}>

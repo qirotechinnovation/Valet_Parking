@@ -11,6 +11,7 @@ import CustomerFeedback from "./CustomerFeedback";
 import CustomerPayments from "./CustomerPayments";
 
 import "./css/CustomerPortal.css";
+import "./css/CustomerDesign.css";
 
 function CustomerLayout() {
   const navigate = useNavigate();
@@ -84,6 +85,7 @@ function CustomerLayout() {
       config={customerConfig}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
+      onNavigate={setActiveTab}
       onLogout={logout}
       user={customer}
     >

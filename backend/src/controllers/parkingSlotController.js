@@ -51,7 +51,8 @@ const getParkingSlots = async (req, res) => {
             floor_number,
             building_id,
             building:parking_buildings ( id, building_name, address )
-          )
+          ),
+          area:parking_areas ( id, block_code )
         `)
         .order("slot_number", { ascending: true }),
       scope
@@ -151,6 +152,7 @@ const getParkingSlots = async (req, res) => {
         floor_number: slot.floor?.floor_number ?? null,
         hotel_id: slot.floor?.building_id || null,
         hotel_name: slot.floor?.building?.building_name || "Unassigned",
+        block_code: slot.area?.block_code || null,
         status: session ? "occupied" : slot.status,
         assigned_vehicle: session?.vehicle?.license_plate || null,
         vehicle_make: session?.vehicle?.make || null,

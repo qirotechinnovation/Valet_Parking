@@ -283,11 +283,18 @@ const CheckInVehicleModal = ({
     try {
       setLoading(true);
 
+      let userObj = null;
+      try {
+        userObj = JSON.parse(localStorage.getItem("user") || "null");
+      } catch {}
+
       const res = await createReceptionSession({
         vehicle_id: vehicleId,
         parking_type: parkingType,
         payment_method: paymentMethod,
-        amount: paidAmount
+        amount: paidAmount,
+        hotel_id: userObj?.assigned_hotel_id || undefined,
+        branch_name: userObj?.assigned_hotel_name || undefined
       });
 
       if (!res || !res.success || !res.session?.id) {

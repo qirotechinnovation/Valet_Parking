@@ -1,8 +1,5 @@
 ﻿import React from "react";
-import {
-  UserRoundPen,
-  LogOut,
-} from "lucide-react";
+import { UserRoundPen } from "lucide-react";
 
 import "./css/DashboardLayout.css";
 
@@ -18,7 +15,6 @@ const DashboardSidebar = ({
   config,
   activeTab,
   setActiveTab,
-  onLogout,
   collapsed,
   mobileOpen,
 }) => {
@@ -49,16 +45,8 @@ const DashboardSidebar = ({
         ) : (
           <div className="dash-brand-full">
             <div className="dash-brand-text-block" style={{ padding: "8px 0 4px" }}>
-              <img
-                src="/conrad-logo-gold.png"
-                alt="CONRAD PUNE"
-                style={{
-                  height: "38px",
-                  maxWidth: "205px",
-                  objectFit: "contain",
-                  filter: "brightness(1.18)"
-                }}
-              />
+              <span className="dash-brand-title-gold">CONRAD</span>
+              <span className="dash-brand-pune-wordmark" role="img" aria-label="PUNE" />
             </div>
 
             <div className="dash-brand-gold-line" />
@@ -86,7 +74,7 @@ const DashboardSidebar = ({
                   aria-current={active ? "page" : undefined}
                 >
                   <span className="dash-item-icon">
-                    <Icon size={18} strokeWidth={active ? 2.2 : 1.9} />
+                    <Icon size={20} strokeWidth={active ? 2.2 : 1.9} />
                   </span>
 
                   <span className="dash-item-text">{item.label}</span>
@@ -109,7 +97,7 @@ const DashboardSidebar = ({
             >
               <span className="dash-item-icon">
                 <UserRoundPen
-                  size={18}
+                  size={20}
                   strokeWidth={activeTab === profileId ? 2.2 : 1.9}
                 />
               </span>
@@ -133,21 +121,6 @@ const DashboardSidebar = ({
           </div>
         )}
 
-        <div className="dash-footer-controls">
-
-          <button
-            type="button"
-            className="dash-logout-btn"
-            onClick={onLogout}
-            title={collapsed ? "Logout" : undefined}
-          >
-            <span className="dash-item-icon">
-              <LogOut size={16} />
-            </span>
-
-            <span className="dash-item-text">Logout</span>
-          </button>
-        </div>
       </div>
     </aside>
   );
