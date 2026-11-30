@@ -1,4 +1,5 @@
 const supabase = require("../config/supabase");
+const { notifyManagerAssigned, notifyValetAssigned } = require("../services/inAppNotificationService");
 const {
   getAreaScope,
   floorInScope,
@@ -404,18 +405,20 @@ const updateBuilding = handle("update building", async (req, res) => {
   const manager_id = req.body.manager_id;
   if (manager_id !== undefined) {
     try {
-      let { data: bFloors } = await supabase
+      const { data: bFloors, error: bFloorsError } = await supabase
         .from("parking_floors")
         .select("id")
         .eq("building_id", id);
+      if (bFloorsError) throw bFloorsError;
 
       if (bFloors && bFloors.length > 0) {
         const floorIds = bFloors.map((f) => f.id);
         // Deactivate existing manager assignments for these floors
-        await supabase
+        const { error: deactivateError } = await supabase
           .from("manager_assignments")
           .update({ is_active: false })
           .in("floor_id", floorIds);
+        if (deactivateError) throw deactivateError;
 
         // Assign new manager if one was selected
         if (manager_id) {
@@ -425,7 +428,9 @@ const updateBuilding = handle("update building", async (req, res) => {
             assigned_by: req.user?.id || null,
             is_active: true
           }));
-          await supabase.from("manager_assignments").insert(records);
+          const { error: insertError } = await supabase.from("manager_assignments").insert(records);
+          if (insertError) throw insertError;
+          await notifyManagerAssigned({ managerId: manager_id, branchId: id });
         }
       }
     } catch (assignErr) {
@@ -777,6 +782,7 @@ const configureHotel = handle("configure hotel infrastructure", async (req, res)
         if (insertAssignmentError) throw insertAssignmentError;
       }
     }
+    await notifyManagerAssigned({ managerId: manager_id, branchId: building_id });
   }
 
   return res.status(200).json({
@@ -957,7 +963,7 @@ const assignManagerToFloor = handle("assign manager", async (req, res) => {
 
   const { data: floor } = await supabase
     .from("parking_floors")
-    .select("id, status")
+    .select("id, status, building_id")
     .eq("id", floor_id)
     .maybeSingle();
 
@@ -1015,6 +1021,8 @@ const assignManagerToFloor = handle("assign manager", async (req, res) => {
     .single();
 
   if (error) return fail(res, 400, error.message);
+
+  await notifyManagerAssigned({ managerId: manager_id, branchId: floor.building_id });
 
   return res.status(201).json({
     success: true,
@@ -1552,7 +1560,7 @@ const assignValetToPost = handle("assign valet to post", async (req, res) => {
 
   const { data: valet } = await supabase
     .from("employees")
-    .select("id, is_active")
+    .select("id, name, email, is_active")
     .eq("id", valet_id)
     .eq("role", "valet")
     .maybeSingle();
@@ -1596,6 +1604,19 @@ const assignValetToPost = handle("assign valet to post", async (req, res) => {
     .single();
 
   if (error) return fail(res, 400, error.message);
+
+  if (valet.email) {
+    const { data: valetUser } = await supabase
+      .from("users")
+      .select("id, auth_user_id, name, email, role, is_active")
+      .eq("email", valet.email)
+      .in("role", ["valet", "valet_attendant"])
+      .maybeSingle();
+    if (valetUser) {
+      const { data: floor } = await supabase.from("parking_floors").select("building_id").eq("id", post.floor_id).maybeSingle();
+      await notifyValetAssigned({ valetUser, branchId: floor?.building_id });
+    }
+  }
 
   return res.status(201).json({
     success: true,

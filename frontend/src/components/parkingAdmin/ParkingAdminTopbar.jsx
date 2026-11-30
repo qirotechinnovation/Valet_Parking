@@ -81,7 +81,7 @@ const ParkingAdminTopbar = ({
           />
         </div>
 
-        <NotificationCenter />
+        <NotificationCenter user={user} onNavigate={setActiveTab} />
 
         <div
           className="profile-chip"

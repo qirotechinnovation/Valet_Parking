@@ -1,6 +1,7 @@
 
 const supabase = require("../config/supabase");
 const { getAreaScope } = require("../utils/areaScope");
+const { notifyManagerAssigned, notifyValetAssigned } = require("../services/inAppNotificationService");
 
 const allowedRoles = [
   "super_admin",
@@ -446,7 +447,8 @@ const createStaff = async (req, res) => {
               assigned_by: req.user?.id || null,
               is_active: true
             }));
-            await supabase.from("manager_assignments").insert(managerRecords);
+            const { error: managerAssignmentError } = await supabase.from("manager_assignments").insert(managerRecords);
+            if (managerAssignmentError) throw managerAssignmentError;
           } else if (role === "valet" && employee?.id) {
             const positionName = String(position_name || "").trim();
             let targetPostName = [
@@ -513,6 +515,12 @@ const createStaff = async (req, res) => {
         console.error("Auto hotel assign error:", assignErr);
         throw assignErr;
       }
+    }
+
+    if (["manager", "parking_admin"].includes(role) && targetHotelId) {
+      await notifyManagerAssigned({ managerId: user.id, branchId: targetHotelId });
+    } else if (role === "valet" && targetHotelId) {
+      await notifyValetAssigned({ valetUser: user, branchId: targetHotelId });
     }
 
     return res.status(201).json({
@@ -682,7 +690,20 @@ const getAllStaff = async (req, res) => {
             hotel_id = ma.floor.building.id;
             hotel_name = ma.floor.building.building_name;
             floor_id = ma.floor.id;
-            const floorNames = userAssignments.map((a) => a.floor?.floor_name).filter(Boolean);
+            // A manager is assigned to every level in one branch. Restrict the
+            // displayed levels to that branch and deduplicate repeated rows
+            // left by older reassignments.
+            const floorsByName = new Map();
+            userAssignments
+              .filter((assignment) => assignment.floor?.building?.id === hotel_id)
+              .forEach((assignment) => {
+                const name = String(assignment.floor?.floor_name || "").trim();
+                if (name) {
+                  const key = name.toLocaleLowerCase();
+                  if (!floorsByName.has(key)) floorsByName.set(key, name);
+                }
+              });
+            const floorNames = [...floorsByName.values()];
             floor_name = floorNames.length > 0 ? floorNames.join(", ") : ma.floor.floor_name;
           }
         } else if (user.role === "valet" && employee_id) {
@@ -1051,7 +1072,7 @@ const updateStaff = async (req, res) => {
     if (hotel_id) {
       try {
         let floorId = validatedValetFloor?.id || requestedFloorId;
-        if (!floorId) {
+        if (!floorId && role !== "manager" && role !== "parking_admin") {
           const { data: floors, error: floorsError } = await supabase
             .from("parking_floors")
             .select("id")
@@ -1062,20 +1083,34 @@ const updateStaff = async (req, res) => {
           if (floors?.length) floorId = floors[0].id;
         }
 
-        if (floorId) {
-          if (role === "manager" || role === "parking_admin") {
-            await supabase
-              .from("manager_assignments")
-              .update({ is_active: false })
-              .eq("manager_id", id);
+        if (role === "manager" || role === "parking_admin") {
+          const { data: branchFloors, error: branchFloorsError } = await supabase
+            .from("parking_floors")
+            .select("id")
+            .eq("building_id", hotel_id)
+            .order("floor_number", { ascending: true });
+          if (branchFloorsError) throw branchFloorsError;
+          if (!branchFloors?.length) {
+            throw new Error("The selected branch has no configured levels to assign.");
+          }
 
-            await supabase.from("manager_assignments").insert([{
-              manager_id: id,
-              floor_id: floorId,
-              assigned_by: req.user?.id || null,
-              is_active: true
-            }]);
-          } else if (role === "valet") {
+          const { error: deactivateError } = await supabase
+            .from("manager_assignments")
+            .update({ is_active: false })
+            .eq("manager_id", id);
+          if (deactivateError) throw deactivateError;
+
+          const assignments = branchFloors.map((floor) => ({
+            manager_id: id,
+            floor_id: floor.id,
+            assigned_by: req.user?.id || null,
+            is_active: true
+          }));
+          const { error: managerAssignmentError } = await supabase
+            .from("manager_assignments")
+            .insert(assignments);
+          if (managerAssignmentError) throw managerAssignmentError;
+        } else if (floorId && role === "valet") {
             const employee = await getEmployeeByEmail(user.email);
             if (!employee?.id) throw new Error("Valet employee record not found for this account.");
 
@@ -1168,7 +1203,6 @@ const updateStaff = async (req, res) => {
               throw assignmentError;
             }
           }
-        }
       } catch (uAssignErr) {
         console.error("Update hotel assignment error:", uAssignErr);
         return res.status(400).json({

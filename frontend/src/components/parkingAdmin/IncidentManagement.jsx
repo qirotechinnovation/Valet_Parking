@@ -533,7 +533,7 @@ const IncidentManagement = ({
                 </div>
                 <div className="incident-header-actions">
                     <button className="incident-secondary-btn" onClick={fetchIncidents} disabled={loading}>
-                        <RefreshCw size={16} className={loading ? "spin" : ""} /> Refresh
+                        <RefreshCw size={13} className={loading ? "spin" : ""} /> Refresh
                     </button>
                     {canReport && (
                         <button className="incident-primary-btn" onClick={() => setShowReport(true)}>

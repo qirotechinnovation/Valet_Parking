@@ -1,5 +1,6 @@
 const supabase = require("../config/supabase");
 const { getAreaScope, getValetAssignmentScope, sessionInValetScope } = require("../utils/areaScope");
+const { notifyIncidentCreated } = require("../services/inAppNotificationService");
 
 const valetCanAccessSessionId = async (user, sessionId) => {
   const scope = await getValetAssignmentScope(user);
@@ -95,32 +96,7 @@ const createIncident = async (req, res) => {
       });
     }
 
-    const { data: admins, error: adminError } = await supabase
-      .from("users")
-      .select("id, role")
-      .in("role", ["parking_admin", "super_admin"]);
-
-    if (adminError) {
-      console.error("Get admin users error:", adminError);
-    } else if (admins?.length) {
-      const notifications = admins.map(admin => ({
-        parking_session_id: parking_session_id || null,
-        recipient_type: admin.role,
-        recipient_id: admin.id,
-        message: `New ${incident_type.replace("_", " ")} incident reported: ${description.trim()}`,
-        channel: "in_app",
-        status: "sent",
-        sent_at: new Date().toISOString()
-      }));
-
-      const { error: notificationError } = await supabase
-        .from("notifications")
-        .insert(notifications);
-
-      if (notificationError) {
-        console.error("Incident notification error:", notificationError);
-      }
-    }
+    await notifyIncidentCreated(incident, req.user);
 
     return res.status(201).json({
       success: true,

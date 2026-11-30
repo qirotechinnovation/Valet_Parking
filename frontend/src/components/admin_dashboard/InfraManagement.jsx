@@ -1489,14 +1489,22 @@ export default function InfraManagement() {
                               : staff.is_active
                                 ? "is-active"
                                 : "is-inactive";
-                          return (
-                        <span
-                          className={`infra-staff-status-badge ${statusClass}`}
-                          aria-label={label}
-                        >
-                          {label}
-                        </span>
-                          );
+                          if (pending && staff.role === "valet") {
+                            const adminAccepted = staff.admin_approval_status === "accepted";
+                            const managerAccepted = staff.manager_approval_status === "accepted";
+                            return (
+                              <div className="infra-staff-approval-stack" aria-label={label}>
+                                <span className={`infra-staff-approval-cell ${adminAccepted ? "is-accepted" : "is-pending"}`}>
+                                  Admin · {adminAccepted ? "Accepted" : "Pending"}
+                                </span>
+                                <span className={`infra-staff-approval-cell ${managerAccepted ? "is-accepted" : "is-pending"}`}>
+                                  Manager · {managerAccepted ? "Accepted" : "Pending"}
+                                </span>
+                              </div>
+                            );
+                          }
+
+                          return <span className={`infra-staff-status-badge ${statusClass}`} aria-label={label}>{label}</span>;
                         })()}
                       </td>
                       <td style={{ padding: "14px 18px", textAlign: "right" }}>

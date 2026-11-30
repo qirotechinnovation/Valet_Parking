@@ -1704,6 +1704,8 @@
 
 .infra-staff-status-badge {
   display: inline-flex;
+  max-width: 100%;
+  box-sizing: border-box;
   min-height: 26px;
   align-items: center;
   justify-content: center;
@@ -1732,6 +1734,47 @@
   border-color: #fed7aa;
   background: #fff7ed;
   color: #9a3412;
+  white-space: normal;
+  text-align: center;
+}
+
+.infra-staff-approval-stack {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.infra-staff-approval-cell {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.infra-staff-approval-cell.is-pending {
+  border-color: #fed7aa;
+  background: #fff7ed;
+  color: #9a3412;
+}
+
+.infra-staff-approval-cell.is-accepted {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
 }
 
 .infra-staff-status-badge.is-rejected {

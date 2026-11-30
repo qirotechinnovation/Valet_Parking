@@ -4,7 +4,10 @@ const {
   createNotification,
   getNotifications,
   updateNotificationStatus,
-  getMyNotifications
+  getMyNotifications,
+  getUnreadCount,
+  markOneRead,
+  markAllRead
 } = require("../controllers/notificationController");
 
 const authenticate = require("../middleware/authMiddleware");
@@ -17,6 +20,20 @@ router.post(
   authenticate,
   authorizeRoles("cashier", "parking_admin", "super_admin"),
   createNotification
+);
+
+router.get(
+  "/unread-count",
+  authenticate,
+  authorizeRoles("customer", "cashier", "reception_security", "parking_admin", "manager", "super_admin", "valet", "valet_attendant"),
+  getUnreadCount
+);
+
+router.patch(
+  "/read-all",
+  authenticate,
+  authorizeRoles("cashier", "reception_security", "parking_admin", "manager", "super_admin", "valet", "valet_attendant"),
+  markAllRead
 );
 
 router.get(
@@ -39,6 +56,13 @@ router.get(
     "valet_attendant"
   ),
   getMyNotifications
+);
+
+router.patch(
+  "/:id/read",
+  authenticate,
+  authorizeRoles("cashier", "reception_security", "parking_admin", "manager", "super_admin", "valet", "valet_attendant"),
+  markOneRead
 );
 
 router.patch(

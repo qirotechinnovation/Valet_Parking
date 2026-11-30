@@ -1037,6 +1037,16 @@
     flex: 0 0 auto;
 }
 
+/* Match the pill-shaped page refresh action used across the dashboards. */
+.incident-header-actions .incident-secondary-btn {
+    height: 42px;
+    min-height: 42px;
+    padding: 0 17px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 750;
+}
+
 .incident-primary-btn,
 .incident-secondary-btn {
     min-height: 44px;

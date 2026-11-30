@@ -1,6 +1,7 @@
 const supabase = require("../config/supabase");
 const { createAuthClient } = supabase;
 const { normalizeRole } = require("../middleware/roleMiddleware");
+const { notifyJoiningRequest } = require("../services/inAppNotificationService");
 
 /*
 |--------------------------------------------------------------------------
@@ -128,6 +129,7 @@ const login = async (req, res) => {
       message: "Login successful.",
       user: {
         ...user,
+        auth_user_id: authUser.id,
         role: normalizedRole,
         assigned_hotel_id: assignedHotel?.id || null,
         assigned_hotel_name: assignedHotel?.building_name || null,
@@ -790,106 +792,12 @@ const registerStaff = async (req, res) => {
       }
     }
 
-    // 4. In-app notification for Super Admin & this specific Branch Manager
-    let activeAdminCount = 0;
-    let activeManagerCount = 0;
-    let registrationNotificationError = false;
-    try {
-      const { data: building, error: buildingError } = await supabase
-        .from("parking_buildings")
-        .select("building_name")
-        .eq("id", hotel_id)
-        .maybeSingle();
-
-      if (buildingError) throw buildingError;
-
-      const branchName = building?.building_name || "Hotel Branch";
-      const notifMsg = `New staff joining request: ${name.trim()} (${staffRole === "manager" ? "Branch Manager" : "Valet Staff"}) has requested to join ${branchName}. Approval required.`;
-
-      // Find Super Admins
-      const { data: superAdmins, error: adminError } = await supabase
-        .from("users")
-        .select("id, role")
-        .eq("role", "super_admin")
-        .eq("is_active", true);
-
-      if (adminError) throw adminError;
-
-      // Find Managers assigned to this specific hotel branch
-      let branchManagers = [];
-      const { data: floors, error: floorsError } = await supabase
-        .from("parking_floors")
-        .select("id")
-        .eq("building_id", hotel_id);
-
-      if (floorsError) throw floorsError;
-
-      if (floors && floors.length > 0) {
-        const floorIds = floors.map((f) => f.id);
-        const { data: mgrAssignments, error: assignmentsError } = await supabase
-          .from("manager_assignments")
-          .select("manager_id")
-          .in("floor_id", floorIds)
-          .eq("is_active", true);
-
-        if (assignmentsError) throw assignmentsError;
-
-        if (mgrAssignments && mgrAssignments.length > 0) {
-          const mgrIds = [...new Set(mgrAssignments.map((m) => m.manager_id))];
-          const { data: mgrUsers, error: managersError } = await supabase
-            .from("users")
-            .select("id, role")
-            .in("id", mgrIds)
-            .eq("is_active", true);
-          if (managersError) throw managersError;
-          if (mgrUsers) branchManagers = mgrUsers;
-        }
-      }
-
-      // Combine super admins and branch managers (deduplicating by ID)
-      const recipientMap = new Map();
-      (superAdmins || []).forEach((u) => recipientMap.set(u.id, u));
-      (branchManagers || []).forEach((u) => recipientMap.set(u.id, u));
-
-      const notifsToInsert = Array.from(recipientMap.values()).map((recipient) => ({
-        parking_session_id: null,
-        recipient_type: recipient.role === "parking_admin" ? "manager" : recipient.role,
-        recipient_id: recipient.id,
-        message: notifMsg,
-        channel: "in_app",
-        status: "sent",
-        sent_at: new Date().toISOString()
-      }));
-
-      if (notifsToInsert.length > 0) {
-        const { error: notificationError } = await supabase
-          .from("notifications")
-          .insert(notifsToInsert);
-        if (notificationError) throw notificationError;
-        activeAdminCount = (superAdmins || []).length;
-        activeManagerCount = branchManagers.length;
-      }
-    } catch (notifErr) {
-      registrationNotificationError = true;
-      console.warn("Notification insert warning:", notifErr.message);
-    }
-
-    let submissionMessage = "Joining request submitted successfully!";
-    if (registrationNotificationError) {
-      submissionMessage += " Notification delivery failed; please contact the Admin.";
-    } else if (activeAdminCount && activeManagerCount) {
-      submissionMessage += " Your request was sent to the Admin and Branch Manager.";
-    } else if (activeAdminCount) {
-      submissionMessage += " Your request was sent to the Admin.";
-    } else if (activeManagerCount) {
-      submissionMessage += " Your request was sent to the Branch Manager.";
-    } else {
-      submissionMessage += " No active approver was found; please contact the hotel branch.";
-    }
+    // In-app notifications are best-effort and cannot undo a saved joining request.
+    await notifyJoiningRequest({ user: newUser, requestedRole: staffRole, branchId: hotel_id });
 
     return res.status(201).json({
       success: true,
-      message: `${submissionMessage} Once accepted, you will be able to log in.`
+      message: "Joining request submitted successfully. Once accepted, you will be able to log in."
     });
   } catch (error) {
     console.error("Staff registration error:", error);

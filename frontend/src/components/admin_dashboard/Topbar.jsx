@@ -89,7 +89,7 @@ function Topbar({ setActivePage }) {
 
         
 
-        <NotificationCenter />
+        <NotificationCenter user={user} onNavigate={setActivePage} />
 
         <div className="topbar-divider"></div>
 

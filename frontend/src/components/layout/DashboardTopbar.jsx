@@ -135,7 +135,7 @@ const DashboardTopbar = ({
 
       <div className="dash-topbar-actions lux-topbar-right">
         <div className="lux-notif-wrap">
-          <NotificationCenter />
+          <NotificationCenter user={user} onNavigate={onNavigate} />
         </div>
 
         <div className="lux-profile-menu-wrap" ref={profileMenuRef}>

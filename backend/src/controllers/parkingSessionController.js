@@ -1,4 +1,5 @@
 const supabase = require("../config/supabase");
+const { notifyRetrievalRequested } = require("../services/inAppNotificationService");
 
 const {
   notifyCustomerInBackground,
@@ -1678,6 +1679,7 @@ const requestRetrieval = async (req, res) => {
       event: "retrieval_requested",
       sessionId: updatedSession.id
     });
+    await notifyRetrievalRequested(updatedSession.id);
 
     return res.status(200).json({
       success: true,

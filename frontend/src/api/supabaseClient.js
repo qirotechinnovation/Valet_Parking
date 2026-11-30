@@ -1,14 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 
-// Production data access goes through the Express API. Keep the optional
-// direct Realtime client local-only; production dashboards use API polling.
-const supabaseUrl = import.meta.env.DEV
-  ? import.meta.env.VITE_SUPABASE_URL || ""
-  : "";
-
-const supabaseAnonKey = import.meta.env.DEV
-  ? import.meta.env.VITE_SUPABASE_ANON_KEY || ""
-  : "";
+// Public client credentials are safe for browser use; never put a service-role
+// key in VITE_* variables. Business data mutations continue through Express.
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || "";
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+  || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+  || "";
 
 export const supabase = supabaseUrl && supabaseAnonKey
   ? createClient(supabaseUrl, supabaseAnonKey, {
@@ -17,5 +14,6 @@ export const supabase = supabaseUrl && supabaseAnonKey
           eventsPerSecond: 10,
         },
       },
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     })
   : null;

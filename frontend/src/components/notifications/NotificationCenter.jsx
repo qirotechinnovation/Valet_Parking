@@ -9,13 +9,19 @@ import {
   KeyRound,
   Loader2,
   Mail,
+  Check,
   RefreshCw,
   ShieldAlert,
   X,
 } from "lucide-react";
 
-import { getMyNotifications } from "../../api/parkingApi";
-import { useRealtimeSync } from "../../hooks/useRealtimeSync";
+import {
+  getMyNotifications,
+  getUnreadNotificationCount,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from "../../api/parkingApi";
+import { supabase } from "../../api/supabaseClient";
 import "./css/NotificationCenter.css";
 
 const formatDateTime = (value) => {
@@ -123,11 +129,6 @@ const getStatusLabel = (status) => {
 };
 
 const isUnread = (notification) => {
-  /*
-   * The current backend does not expose a dedicated read/read_at
-   * property. We only use explicit read fields if they are ever
-   * provided by the API.
-   */
   if (typeof notification?.is_read === "boolean") {
     return !notification.is_read;
   }
@@ -139,17 +140,39 @@ const isUnread = (notification) => {
   return false;
 };
 
+const getAuthUserId = (user) => {
+  if (user?.auth_user_id) return user.auth_user_id;
+  try {
+    const token = localStorage.getItem("access_token");
+    const payload = token?.split(".")[1];
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(base64)).sub || null;
+  } catch {
+    return null;
+  }
+};
+
 const NotificationCenter = ({
   className = "",
   maxItems = 20,
+  user,
+  onNavigate,
 }) => {
   const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
   const containerRef = useRef(null);
+  const currentUser = useMemo(() => {
+    if (user) return user;
+    try { return JSON.parse(localStorage.getItem("user") || "{}"); }
+    catch { return {}; }
+  }, [user]);
+  const authUserId = getAuthUserId(currentUser);
 
   const fetchNotifications = async (showLoader = true) => {
     try {
@@ -175,6 +198,12 @@ const NotificationCenter = ({
       });
 
       setNotifications(sorted);
+      try {
+        const countResponse = await getUnreadNotificationCount();
+        setUnreadCount(Number(countResponse?.unread_count) || 0);
+      } catch {
+        setUnreadCount(sorted.filter(isUnread).length);
+      }
     } catch (err) {
       console.error("Failed to load notifications:", err);
       setError(
@@ -190,13 +219,42 @@ const NotificationCenter = ({
     fetchNotifications();
   }, []);
 
-  useRealtimeSync({
-    tables: ["notifications"],
-    onUpdate: () => {
-      fetchNotifications(false);
-    },
-    interval: 4000,
-  });
+  useEffect(() => {
+    if (!supabase || !authUserId) return undefined;
+    let channel;
+    let alive = true;
+    const connect = async () => {
+      const accessToken = localStorage.getItem("access_token");
+      try {
+        if (accessToken) await supabase.realtime.setAuth(accessToken);
+        if (!alive) return;
+        channel = supabase
+          .channel(`notifications:${authUserId}`)
+          .on("postgres_changes", {
+            event: "INSERT",
+            schema: "public",
+            table: "notifications",
+            filter: `recipient_auth_id=eq.${authUserId}`,
+          }, () => fetchNotifications(false))
+          .subscribe();
+      } catch (error) {
+        // The API polling below remains available if Realtime isn't configured.
+        console.warn("Notification realtime connection unavailable.");
+      }
+    };
+    connect();
+    const polling = window.setInterval(() => fetchNotifications(false), 20000);
+    const refreshRealtimeAuth = window.setInterval(() => {
+      const token = localStorage.getItem("access_token");
+      if (token) supabase.realtime.setAuth(token).catch(() => {});
+    }, 45000);
+    return () => {
+      alive = false;
+      window.clearInterval(polling);
+      window.clearInterval(refreshRealtimeAuth);
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, [authUserId]);
 
   useEffect(() => {
     const handleOutsideClick = (event) => {
@@ -223,16 +281,43 @@ const NotificationCenter = ({
     [notifications, maxItems]
   );
 
-  const unreadCount = useMemo(
-    () =>
-      notifications.filter((notification) =>
-        isUnread(notification)
-      ).length,
-    [notifications]
-  );
-
   const handleRefresh = async () => {
     await fetchNotifications(false);
+  };
+
+  const handleMarkRead = async (notification) => {
+    if (!notification?.id || !isUnread(notification)) return;
+    try {
+      await markNotificationRead(notification.id);
+      setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, is_read: true } : item));
+      setUnreadCount((count) => Math.max(0, count - 1));
+    } catch (err) {
+      setError(err?.message || "Unable to update notification.");
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    if (!unreadCount) return;
+    try {
+      await markAllNotificationsRead();
+      setNotifications((current) => current.map((item) => ({ ...item, is_read: true })));
+      setUnreadCount(0);
+    } catch (err) {
+      setError(err?.message || "Unable to update notifications.");
+    }
+  };
+
+  const openNotification = async (notification) => {
+    await handleMarkRead(notification);
+    const role = currentUser?.role;
+    const kind = notification?.notification_type || "";
+    let destination = "dashboard";
+    if (kind === "incident_created") destination = "incidents";
+    else if (kind.includes("joining_request")) destination = role === "super_admin" ? "infra" : "staff-management";
+    else if (kind === "retrieval_requested") destination = role === "valet" ? "retrieval-requests" : "retrievals";
+    else if (kind === "valet_assigned") destination = role === "valet" ? "dashboard" : "staff-management";
+    onNavigate?.(destination);
+    setIsOpen(false);
   };
 
   return (
@@ -274,6 +359,11 @@ const NotificationCenter = ({
             </div>
 
             <div className="notification-header-actions">
+              {unreadCount > 0 && (
+                <button type="button" className="notification-mark-all" onClick={handleMarkAllRead}>
+                  Mark all read
+                </button>
+              )}
               <button
                 type="button"
                 className="notification-icon-button"
@@ -375,10 +465,16 @@ const NotificationCenter = ({
                         <Icon size={18} strokeWidth={2} />
                       </div>
 
-                      <div className="notification-item-content">
+                      <div
+                        className="notification-item-content notification-item-action"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => openNotification(notification)}
+                        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openNotification(notification); } }}
+                      >
                         <div className="notification-item-top">
                           <span className="notification-type">
-                            {type}
+                            {notification?.title || type}
                           </span>
 
                           {unread && (
@@ -432,6 +528,15 @@ const NotificationCenter = ({
                           </div>
                         )}
                       </div>
+                      {unread && (
+                        <button
+                          type="button"
+                          className="notification-read-button"
+                          aria-label="Mark as read"
+                          title="Mark as read"
+                          onClick={(event) => { event.stopPropagation(); handleMarkRead(notification); }}
+                        ><Check size={14} /></button>
+                      )}
                     </article>
                   );
                 })}

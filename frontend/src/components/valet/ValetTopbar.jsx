@@ -67,7 +67,7 @@ const ValetTopbar = ({
           <span style={{ fontWeight: "700", color: "#ffffff" }}>{liveClock.timeStr}</span>
         </div>
 
-        <NotificationCenter />
+        <NotificationCenter user={user} />
 
         <button
           type="button"

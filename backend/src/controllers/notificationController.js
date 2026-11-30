@@ -1,6 +1,6 @@
 
 const supabase = require("../config/supabase");
-const { getValetAssignmentScope, sessionInValetScope } = require("../utils/areaScope");
+const { getValetAssignmentScope, getAreaScope } = require("../utils/areaScope");
 const {
   createAndSendNotification
 } = require("../services/notificationService");
@@ -101,70 +101,7 @@ const createNotification = async (req, res) => {
 
 
 const getNotifications = async (req, res) => {
-  try {
-    const { recipient_id, recipient_type, status } = req.query;
-
-    let query = supabase
-      .from("notifications")
-      .select(`
-        *,
-        parking_session:parking_sessions(
-          id,
-          vehicle_id,
-          parking_type,
-          status,
-          ticket_code,
-          parking_slot,
-          parking_position_id,
-          valet_id
-        )
-      `)
-      .order("created_at", { ascending: false });
-
-    if (recipient_id) {
-      query = query.eq("recipient_id", recipient_id);
-    }
-
-    if (recipient_type) {
-      query = query.eq("recipient_type", recipient_type);
-    }
-
-    if (status) {
-      query = query.eq("status", status);
-    }
-
-    const { data: notifications, error } = await query;
-
-    if (error) {
-      return res.status(400).json({
-        success: false,
-        message: error.message
-      });
-    }
-
-    let result = notifications || [];
-    if (["valet", "valet_attendant"].includes(req.user?.role)) {
-      const scope = await getValetAssignmentScope(req.user);
-      const visible = [];
-      for (const notification of result) {
-        if (await sessionInValetScope(notification.parking_session, scope)) visible.push(notification);
-      }
-      result = visible;
-    }
-
-    return res.status(200).json({
-      success: true,
-      count: result.length,
-      notifications: result
-    });
-  } catch (error) {
-    console.error("Get notifications error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error."
-    });
-  }
+  return getMyNotifications(req, res);
 };
 
 const updateNotificationStatus = async (req, res) => {
@@ -179,13 +116,17 @@ const updateNotificationStatus = async (req, res) => {
       });
     }
 
-    const { data: notification, error } = await supabase
+    let update = supabase
       .from("notifications")
       .update({
         status,
         sent_at: status === "sent" ? new Date().toISOString() : null
       })
-      .eq("id", id)
+      .eq("id", id);
+    if (req.authUser?.id) update = update.eq("recipient_auth_id", req.authUser.id);
+    else update = update.eq("recipient_id", req.customer?.id || req.user.id);
+
+    const { data: notification, error } = await update
       .select()
       .single();
 
@@ -213,13 +154,16 @@ const updateNotificationStatus = async (req, res) => {
 
 const getMyNotifications = async (req, res) => {
   try {
-    const hotelId = req.query.hotelId || req.query.building_id;
-    const isSuperAdmin = req.user.role === "super_admin";
+    const isCustomer = req.user?.role === "customer";
+    const userId = req.authUser?.id;
+    if (!isCustomer && !userId) {
+      return res.status(401).json({ success: false, message: "Authenticated user is unavailable." });
+    }
 
     let query = supabase
       .from("notifications")
       .select(`
-        id, parking_session_id, recipient_type, recipient_id, message, channel, status, sent_at, created_at,
+        id, parking_session_id, recipient_type, recipient_id, recipient_auth_id, message, title, notification_type, related_entity_id, branch_id, channel, status, is_read, sent_at, created_at,
         session:parking_sessions (
           id, ticket_code, parking_slot, parking_position_id, valet_id, status,
           vehicle:vehicles ( license_plate )
@@ -227,65 +171,30 @@ const getMyNotifications = async (req, res) => {
       `)
       .order("created_at", { ascending: false });
 
-    if (!isSuperAdmin) {
-      query = query
-        .eq("recipient_id", req.user.id)
-        .eq("recipient_type", req.user.role);
-    }
-
-    const { data: notifications, error } = await query;
-    if (error) return res.status(400).json({ success: false, message: error.message });
-
-    // Map slots to hotels
-    const { data: slotData } = await supabase
-      .from("parking_slots")
-      .select(`
-        slot_number,
-        floor:parking_floors (
-          id,
-          building:parking_buildings ( id, building_name )
-        )
-      `);
-
-    const slotMap = new Map();
-    (slotData || []).forEach((s) => {
-      if (s.slot_number) {
-        slotMap.set(s.slot_number, {
-          hotel_id: s.floor?.building?.id || null,
-          hotel_name: s.floor?.building?.building_name || "All Branches"
-        });
+    if (isCustomer) {
+      query = query.eq("recipient_id", req.customer?.id || req.user.id).eq("recipient_type", "customer");
+    } else {
+      query = query.eq("recipient_auth_id", userId).eq("channel", "in_app");
+      if (["manager", "parking_admin", "valet", "valet_attendant"].includes(req.user?.role)) {
+        const scope = ["valet", "valet_attendant"].includes(req.user.role)
+          ? await getValetAssignmentScope(req.user)
+          : await getAreaScope(req.user);
+        const branchIds = [...new Set(scope?.buildingIds || [])];
+        if (!branchIds.length) {
+          return res.status(200).json({ success: true, count: 0, notifications: [] });
+        }
+        query = query.in("branch_id", branchIds);
       }
-    });
-
-    let result = (notifications || []).map((n) => {
-      const slot = n.session?.parking_slot;
-      const hInfo = slot ? slotMap.get(slot) : null;
-      return {
-        ...n,
-        hotel_id: hInfo?.hotel_id || null,
-        hotel_name: hInfo?.hotel_name || "All Branches",
-        ticket_code: n.session?.ticket_code || null,
-        vehicle_plate: n.session?.vehicle?.license_plate || null
-      };
-    });
-
-    if (["valet", "valet_attendant"].includes(req.user?.role)) {
-      const scope = await getValetAssignmentScope(req.user);
-      const visible = [];
-      for (const notification of result) {
-        if (await sessionInValetScope(notification.session, scope)) visible.push(notification);
-      }
-      result = visible;
     }
 
-    if (hotelId && hotelId !== "all") {
-      result = result.filter((n) => n.hotel_id === hotelId);
-    }
+    const { data: result, error } = await query.limit(100);
+    if (error) return res.status(500).json({ success: false, message: "Failed to fetch notifications." });
 
     return res.status(200).json({
       success: true,
-      count: result.length,
-      notifications: result
+      count: (result || []).length,
+      unread_count: (result || []).filter((notification) => !notification.is_read).length,
+      notifications: result || []
     });
   } catch (error) {
     console.error("Get my notifications error:", error);
@@ -293,9 +202,71 @@ const getMyNotifications = async (req, res) => {
   }
 };
 
+const getUnreadCount = async (req, res) => {
+  try {
+    if (!req.authUser?.id) return res.status(401).json({ success: false, message: "Authenticated user is unavailable." });
+    let query = supabase.from("notifications").select("id", { count: "exact", head: true })
+      .eq("recipient_auth_id", req.authUser.id).eq("channel", "in_app").eq("is_read", false);
+    if (["manager", "parking_admin", "valet", "valet_attendant"].includes(req.user?.role)) {
+      const scope = ["valet", "valet_attendant"].includes(req.user.role)
+        ? await getValetAssignmentScope(req.user)
+        : await getAreaScope(req.user);
+      const branchIds = [...new Set(scope?.buildingIds || [])];
+      if (!branchIds.length) return res.json({ success: true, unread_count: 0 });
+      query = query.in("branch_id", branchIds);
+    }
+    const { count, error } = await query;
+    if (error) throw error;
+    return res.json({ success: true, unread_count: count || 0 });
+  } catch (error) {
+    console.error("Unread notification count failed:", error?.code || "unknown");
+    return res.status(500).json({ success: false, message: "Failed to fetch unread notification count." });
+  }
+};
+
+const markOneRead = async (req, res) => {
+  try {
+    if (!req.authUser?.id) return res.status(401).json({ success: false, message: "Authenticated user is unavailable." });
+    const { data, error } = await supabase.from("notifications").update({ is_read: true })
+      .eq("id", req.params.id).eq("recipient_auth_id", req.authUser.id).eq("channel", "in_app")
+      .select("id, is_read").maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ success: false, message: "Notification not found." });
+    return res.json({ success: true, notification: data });
+  } catch (error) {
+    console.error("Mark notification read failed:", error?.code || "unknown");
+    return res.status(500).json({ success: false, message: "Failed to update notification." });
+  }
+};
+
+const markAllRead = async (req, res) => {
+  try {
+    if (!req.authUser?.id) return res.status(401).json({ success: false, message: "Authenticated user is unavailable." });
+    let query = supabase.from("notifications").update({ is_read: true })
+      .eq("recipient_auth_id", req.authUser.id).eq("channel", "in_app").eq("is_read", false);
+    if (["manager", "parking_admin", "valet", "valet_attendant"].includes(req.user?.role)) {
+      const scope = ["valet", "valet_attendant"].includes(req.user.role)
+        ? await getValetAssignmentScope(req.user)
+        : await getAreaScope(req.user);
+      const branchIds = [...new Set(scope?.buildingIds || [])];
+      if (!branchIds.length) return res.json({ success: true, updated: 0 });
+      query = query.in("branch_id", branchIds);
+    }
+    const { data, error } = await query.select("id");
+    if (error) throw error;
+    return res.json({ success: true, updated: data?.length || 0 });
+  } catch (error) {
+    console.error("Mark notifications read failed:", error?.code || "unknown");
+    return res.status(500).json({ success: false, message: "Failed to update notifications." });
+  }
+};
+
 module.exports = {
   createNotification,
   getNotifications,
   updateNotificationStatus,
-  getMyNotifications
+  getMyNotifications,
+  getUnreadCount,
+  markOneRead,
+  markAllRead
 };

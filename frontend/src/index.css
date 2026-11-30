@@ -285,8 +285,9 @@ html body #root .dash-layout .dash-page-content .dashboard-refresh-btn:hover:not
 }
 
 html body #root .dash-layout .dash-page-content .admin-report-refresh-action:hover:not(:disabled) {
-  border-color: #2d1442 !important;
-  background: linear-gradient(135deg, #2d1442, #200c30) !important;
+  border-color: #b08d58 !important;
+  background: #b08d58 !important;
+  color: #ffffff !important;
 }
 
 html body #root .dash-layout .dash-page-content .staff-refresh-action:hover:not(:disabled) {

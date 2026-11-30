@@ -221,6 +221,18 @@ export const getMyNotifications = async (params = {}, options = {}) => {
   return apiClient(`/api/notifications/my${query ? `?${query}` : ""}`, options);
 };
 
+export const getUnreadNotificationCount = (options = {}) =>
+  apiClient("/api/notifications/unread-count", options);
+
+export const markNotificationRead = (notificationId, options = {}) =>
+  apiClient(`/api/notifications/${encodeURIComponent(notificationId)}/read`, {
+    method: "PATCH",
+    ...options,
+  });
+
+export const markAllNotificationsRead = (options = {}) =>
+  apiClient("/api/notifications/read-all", { method: "PATCH", ...options });
+
 /**
  * Get notifications using the staff/admin notification endpoint.
  *

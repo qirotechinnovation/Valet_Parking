@@ -161,13 +161,24 @@ create table if not exists public.notifications (
   parking_session_id uuid references public.parking_sessions(id) on delete cascade,
   recipient_type text not null,
   recipient_id uuid,
+  recipient_auth_id uuid,
+  title text,
   message text not null,
+  notification_type text,
+  related_entity_id uuid,
+  branch_id uuid references public.parking_buildings(id) on delete set null,
+  is_read boolean not null default false,
   channel text not null default 'in_app',
   status text not null default 'pending',
   sent_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+create index if not exists idx_notifications_auth_unread_created
+  on public.notifications(recipient_auth_id, is_read, created_at desc)
+  where recipient_auth_id is not null;
+create unique index if not exists uq_notifications_auth_event
+  on public.notifications(recipient_auth_id, notification_type, related_entity_id);
 
 create table if not exists public.feedback (
   id uuid primary key default gen_random_uuid(),

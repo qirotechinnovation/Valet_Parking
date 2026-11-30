@@ -30,7 +30,7 @@ function CustomerTopbar({ customer, onProfile }) {
           />
         </div>
 
-        <NotificationCenter />
+        <NotificationCenter user={customer} />
 
         <button
           type="button"
