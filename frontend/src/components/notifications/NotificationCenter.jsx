@@ -314,7 +314,7 @@ const NotificationCenter = ({
     let destination = "dashboard";
     if (kind === "incident_created") destination = "incidents";
     else if (kind.includes("joining_request")) destination = role === "super_admin" ? "infra" : "staff-management";
-    else if (kind === "retrieval_requested") destination = role === "valet" ? "retrieval-requests" : "retrievals";
+    else if (kind === "retrieval_requested") destination = ["valet", "valet_attendant"].includes(role) ? "retrieval-requests" : "retrievals";
     else if (kind === "valet_assigned") destination = role === "valet" ? "dashboard" : "staff-management";
     onNavigate?.(destination);
     setIsOpen(false);

@@ -77,15 +77,15 @@ const getSessionLocation = async (sessionId) => {
   if (session.parking_position_id) {
     const { data: position, error: positionError } = await supabase
       .from("parking_positions")
-      .select("parking_system_id")
+      .select("system_id")
       .eq("id", session.parking_position_id)
       .maybeSingle();
     if (positionError) throw positionError;
-    if (position?.parking_system_id) {
+    if (position?.system_id) {
       const { data: system, error: systemError } = await supabase
         .from("parking_systems")
         .select("floor_id")
-        .eq("id", position.parking_system_id)
+        .eq("id", position.system_id)
         .maybeSingle();
       if (systemError) throw systemError;
       floorId = system?.floor_id || null;
@@ -93,13 +93,28 @@ const getSessionLocation = async (sessionId) => {
   }
 
   if (!floorId && session.parking_slot) {
-    const { data: slot, error: slotError } = await supabase
+    const { data: slots, error: slotsError } = await supabase
       .from("parking_slots")
       .select("floor_id")
-      .eq("slot_number", session.parking_slot)
-      .maybeSingle();
-    if (slotError) throw slotError;
-    floorId = slot?.floor_id || null;
+      .eq("slot_number", session.parking_slot);
+    if (slotsError) throw slotsError;
+
+    if (slots?.length === 1) {
+      floorId = slots[0].floor_id || null;
+    } else if (slots?.length > 1 && session.valet_id) {
+      // Slot labels can repeat between branches. Resolve the session's floor
+      // using its assigned Valet's active assignment instead of assuming the
+      // slot number is globally unique.
+      const { data: assignments, error: assignmentsError } = await supabase
+        .from("valet_assignments")
+        .select("floor_id")
+        .eq("valet_id", session.valet_id)
+        .eq("is_active", true);
+      if (assignmentsError) throw assignmentsError;
+      const assignedFloors = new Set((assignments || []).map((row) => row.floor_id).filter(Boolean));
+      const matchingSlots = (slots || []).filter((slot) => assignedFloors.has(slot.floor_id));
+      if (matchingSlots.length === 1) floorId = matchingSlots[0].floor_id;
+    }
   }
 
   return {
@@ -109,40 +124,56 @@ const getSessionLocation = async (sessionId) => {
   };
 };
 
-const getValetUsersForSession = async (sessionId, sessionHint = {}) => {
-  const { session, floorId } = await getSessionLocation(sessionId);
-  const employeeIds = new Set();
-  const assignedValetId = session?.valet_id || sessionHint.valet_id;
-  if (assignedValetId) employeeIds.add(assignedValetId);
+const getValetUsersForSession = async (session, floorId = null) => {
+  const assignedValetId = session?.valet_id;
   // Retrieval requests go only to the valet assigned to the session. If the
   // session has no valet owner, do not fan out to every valet on its floor.
-  if (!employeeIds.size || !floorId) return [];
-  const { data: activeAssignment, error: activeAssignmentError } = await supabase
+  if (!assignedValetId) {
+    return { users: [], branchId: null, reason: "session_has_no_assigned_valet" };
+  }
+  if (!floorId) {
+    return { users: [], branchId: null, reason: "session_floor_not_resolved" };
+  }
+  let assignmentQuery = supabase
     .from("valet_assignments")
-    .select("valet_id")
+    .select("valet_id, floor_id, floor:parking_floors ( building_id )")
     .eq("valet_id", assignedValetId)
-    .eq("floor_id", floorId)
     .eq("is_active", true)
-    .limit(1)
-    .maybeSingle();
+    .limit(1);
+  assignmentQuery = assignmentQuery.eq("floor_id", floorId);
+  const { data: activeAssignment, error: activeAssignmentError } = await assignmentQuery.maybeSingle();
   if (activeAssignmentError) throw activeAssignmentError;
-  if (!activeAssignment) return [];
+  if (!activeAssignment) {
+    return { users: [], branchId: null, reason: "active_valet_assignment_not_found" };
+  }
 
-  if (!employeeIds.size) return [];
   const { data: employees, error: employeesError } = await supabase
     .from("employees")
     .select("id, email")
-    .in("id", [...employeeIds]);
+    .eq("id", assignedValetId)
+    .limit(1);
   if (employeesError) throw employeesError;
   const emails = [...new Set((employees || []).map((employee) => employee.email?.trim().toLowerCase()).filter(Boolean))];
-  if (!emails.length) return [];
+  if (!emails.length) {
+    return { users: [], branchId: null, reason: "assigned_employee_email_not_found" };
+  }
   const { data: users, error: usersError } = await supabase
     .from("users")
     .select("id, auth_user_id, name, email, role, is_active")
     .in("email", emails)
     .in("role", ["valet", "valet_attendant"]);
   if (usersError) throw usersError;
-  return uniqueUsers(users || []);
+  const usersWithAuth = uniqueUsers(users || []);
+  const branchId = activeAssignment.floor?.building_id || null;
+  return {
+    users: usersWithAuth,
+    branchId,
+    reason: !usersWithAuth.length
+      ? "active_auth_user_mapping_not_found"
+      : !branchId
+        ? "assigned_valet_branch_not_found"
+        : null
+  };
 };
 
 const createInAppNotifications = async ({
@@ -306,20 +337,69 @@ const notifyJoiningRequest = ({ user, requestedRole, branchId = null }) => safel
   });
 });
 
-const notifyRetrievalRequested = (sessionId) => safely("retrieval-requested", async () => {
-  const { session, branchId } = await getSessionLocation(sessionId);
-  if (!session) return [];
-  const recipients = await getValetUsersForSession(sessionId, session);
-  return createInAppNotifications({
-    recipients,
-    title: "Vehicle retrieval requested",
-    message: "A customer has requested retrieval of a vehicle assigned to you.",
-    notificationType: "retrieval_requested",
-    relatedEntityId: sessionId,
-    branchId,
-    parkingSessionId: sessionId
-  });
-});
+const notifyRetrievalRequested = async (sessionId) => {
+  let phase = "session_lookup";
+  try {
+    const location = await getSessionLocation(sessionId);
+    const { session, branchId: sessionBranchId, floorId } = location;
+    if (!session) {
+      console.error("Retrieval notification skipped:", {
+        phase,
+        reason: "parking_session_not_found",
+        sessionId
+      });
+      return { success: false, reason: "parking_session_not_found" };
+    }
+
+    phase = "recipient_resolution";
+    const {
+      users: recipients,
+      branchId: assignmentBranchId,
+      reason: recipientReason
+    } = await getValetUsersForSession(session, floorId);
+    if (
+      !recipients.length ||
+      !sessionBranchId ||
+      !assignmentBranchId ||
+      sessionBranchId !== assignmentBranchId
+    ) {
+      console.error("Retrieval notification recipient not resolved:", {
+        phase,
+        reason: recipientReason || (!recipients.length
+          ? "assigned_valet_user_not_found"
+          : !assignmentBranchId
+            ? "assigned_valet_branch_not_found"
+            : !sessionBranchId
+              ? "session_branch_not_resolved"
+              : "session_and_valet_branch_mismatch"),
+        sessionId,
+        assignedValetPresent: Boolean(session.valet_id),
+        floorResolved: Boolean(floorId)
+      });
+      return { success: false, reason: recipientReason || "assigned_valet_user_not_found" };
+    }
+
+    phase = "notification_insert";
+    const inserted = await createInAppNotifications({
+      recipients,
+      title: "Vehicle retrieval requested",
+      message: "A customer has requested retrieval of a vehicle assigned to you.",
+      notificationType: "retrieval_requested",
+      relatedEntityId: sessionId,
+      branchId: sessionBranchId,
+      parkingSessionId: sessionId
+    });
+    return { success: true, createdCount: inserted.length };
+  } catch (error) {
+    console.error("Retrieval notification creation failed:", {
+      phase,
+      code: error?.code || null,
+      message: String(error?.message || "Unknown notification error").slice(0, 200),
+      sessionId
+    });
+    return { success: false, reason: "notification_creation_failed" };
+  }
+};
 
 module.exports = {
   createInAppNotifications,

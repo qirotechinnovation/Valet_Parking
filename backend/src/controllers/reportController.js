@@ -113,6 +113,7 @@ const SESSION_SELECT = `
   parking_type,
   status,
   parking_slot,
+  parking_position_id,
   valet_id,
   checked_in_at,
   parked_at,
@@ -190,26 +191,95 @@ const loadSessions = async (filters, user) => {
 
   let result = rows;
 
-  // Managers only see sessions parked inside the area assigned to them.
+  // Managers only see sessions inside their assigned branch and handled by
+  // Valets currently assigned to that branch. A missing or ambiguous slot
+  // must not make a session from another branch visible by default.
   if (user?.role === "manager" || user?.role === "parking_admin") {
     const scope = await getAreaScope(user);
+    const scopedFloorIds = [...new Set(scope.floorIds || [])];
 
-    const { data: slotRows, error } = await supabase
-      .from("parking_slots")
-      .select("slot_number, floor_id");
+    if (!scopedFloorIds.length) {
+      result = [];
+    } else {
+      const [{ data: assignmentRows, error: assignmentsError }, { data: allSlots, error: allSlotsError }] = await Promise.all([
+        supabase
+          .from("valet_assignments")
+          .select("valet_id, floor_id")
+          .in("floor_id", scopedFloorIds)
+          .eq("is_active", true),
+        supabase
+          .from("parking_slots")
+          .select("slot_number, floor_id")
+      ]);
 
-    if (error) throw error;
+      if (assignmentsError) throw assignmentsError;
+      if (allSlotsError) throw allSlotsError;
 
-    const slotFloor = new Map(
-      (slotRows || []).map((row) => [row.slot_number, row.floor_id])
-    );
+      const assignedValetIds = [...new Set((assignmentRows || []).map((row) => row.valet_id).filter(Boolean))];
+      let activeValetIds = new Set();
+      if (assignedValetIds.length) {
+        const { data: branchValets, error: branchValetsError } = await supabase
+          .from("employees")
+          .select("id")
+          .in("id", assignedValetIds)
+          .in("role", ["valet", "valet_attendant"])
+          .eq("is_active", true);
+        if (branchValetsError) throw branchValetsError;
+        activeValetIds = new Set((branchValets || []).map((valet) => valet.id));
+      }
 
-    result = result.filter(
-      (session) =>
-        !session.parking_slot ||
-        !slotFloor.has(session.parking_slot) ||
-        floorInScope(scope, slotFloor.get(session.parking_slot))
-    );
+      const allSlotFloors = new Map();
+      (allSlots || []).forEach(({ slot_number, floor_id }) => {
+        if (!slot_number || !floor_id) return;
+        const floors = allSlotFloors.get(slot_number) || new Set();
+        floors.add(floor_id);
+        allSlotFloors.set(slot_number, floors);
+      });
+      const valetFloors = new Map();
+      (assignmentRows || []).forEach(({ valet_id, floor_id }) => {
+        if (!valet_id || !floor_id || !activeValetIds.has(valet_id)) return;
+        const floors = valetFloors.get(valet_id) || new Set();
+        floors.add(floor_id);
+        valetFloors.set(valet_id, floors);
+      });
+
+      const positionIds = [...new Set(result.map((session) => session.parking_position_id).filter(Boolean))];
+      const positionFloor = new Map();
+      if (positionIds.length) {
+        const { data: positions, error: positionsError } = await supabase
+          .from("parking_positions")
+          .select("id, system:parking_systems ( floor_id )")
+          .in("id", positionIds);
+        if (positionsError) throw positionsError;
+        (positions || []).forEach((position) => {
+          const floorId = position.system?.floor_id;
+          if (position.id && floorId) positionFloor.set(position.id, floorId);
+        });
+      }
+
+      result = result.filter((session) => {
+        const assignedFloors = valetFloors.get(session.valet_id);
+        if (!assignedFloors?.size) return false;
+
+        const positionFloorId = positionFloor.get(session.parking_position_id);
+        if (positionFloorId) {
+          return floorInScope(scope, positionFloorId) && assignedFloors.has(positionFloorId);
+        }
+
+        if (session.parking_slot) {
+          const possibleFloors = allSlotFloors.get(session.parking_slot) || new Set();
+          if (possibleFloors.size !== 1) return false;
+          const scopedValetFloors = [...possibleFloors].filter(
+            (floorId) => floorInScope(scope, floorId) && assignedFloors.has(floorId)
+          );
+          return scopedValetFloors.length === 1;
+        }
+
+        // A just checked-in vehicle may not have a slot yet. Its assigned
+        // Valet still ties it to this manager's branch.
+        return session.status === "checked_in";
+      });
+    }
   } else if (filters.hotelId && filters.hotelId !== "all") {
     const [{ data: hFloors, error: floorsError }, { data: slotRows, error: slotsError }] = await Promise.all([
       supabase.from("parking_floors").select("id").eq("building_id", filters.hotelId),
@@ -407,7 +477,7 @@ const getReportValets = async (req, res) => {
     const { data: valets, error } = await supabase
       .from("employees")
       .select("id, name, phone, is_active")
-      .eq("role", "valet")
+      .in("role", ["valet", "valet_attendant"])
       .order("name", { ascending: true });
 
     if (error) throw error;
@@ -428,7 +498,7 @@ const getReportValets = async (req, res) => {
       if (postedError) throw postedError;
 
       const allowed = new Set((posted || []).map((row) => row.valet_id));
-      result = result.filter((valet) => allowed.has(valet.id));
+      result = result.filter((valet) => valet.is_active !== false && allowed.has(valet.id));
     } else if (hotelId && hotelId !== "all") {
       const { data: floors, error: floorsError } = await supabase
         .from("parking_floors")
@@ -862,7 +932,7 @@ const getSystemReports = async (req, res) => {
       supabase.from("parking_floors").select("*, building:parking_buildings(*)"),
       supabase.from("parking_slots").select("id, slot_number, floor_id, status"),
       supabase.from("parking_sessions").select(`
-        id, ticket_code, parking_slot, status, checked_in_at, completed_at,
+        id, ticket_code, parking_slot, parking_position_id, status, checked_in_at, completed_at,
         vehicle:vehicles ( id, license_plate, make, model, color ),
         valet:employees ( id, name, phone, role ),
         payment:payments ( total_amount, payment_status )
@@ -880,6 +950,12 @@ const getSystemReports = async (req, res) => {
       supabase.from("employees").select("*").eq("role", "valet"),
       supabase.from("users").select("id, name, email, phone, role, is_active").in("role", ["manager", "parking_admin"])
     ]);
+
+    if (isManager) {
+      const requiredManagerQueries = [bRes, fRes, sRes, sessRes, mgrRes, valRes, mgrUsersRes];
+      const failedQuery = requiredManagerQueries.find((result) => result.error);
+      if (failedQuery) throw failedQuery.error;
+    }
 
     const rawBuildings = bRes.data || [];
     const buildings = (isManager && managerScope)
@@ -1094,6 +1170,124 @@ const getSystemReports = async (req, res) => {
       };
     });
 
+    // The manager's main Download Report needs one authoritative record for
+    // the logged-in manager, scoped to their branch and assigned floors. Keep
+    // the existing managerPerformance array intact for Admin's row-level PDFs.
+    let currentManagerReport = null;
+    if (isManager && managerScope?.buildingId) {
+      const currentManager = allManagerUsers.find((candidate) => candidate.id === req.user.id);
+      const branch = buildings.find((candidate) => candidate.id === managerScope.buildingId);
+      if (currentManager && branch) {
+        const branchFloorIds = new Set(managerScope.floorIds || []);
+        const currentAssignments = managerAssignments.filter((assignment) =>
+          assignment.manager_id === req.user.id && branchFloorIds.has(assignment.floor_id)
+        );
+        const assignedFloorIds = currentAssignments.length
+          ? new Set(currentAssignments.map((assignment) => assignment.floor_id))
+          : branchFloorIds;
+        const reportSessions = [];
+        for (let from = 0; from < MAX_ROWS; from += PAGE_SIZE) {
+          const { data: sessionPage, error: sessionPageError } = await supabase
+            .from("parking_sessions")
+            .select(`
+              id, ticket_code, parking_slot, parking_position_id, status, checked_in_at, completed_at,
+              valet:employees ( id, name, phone, role ),
+              vehicle:vehicles ( id, license_plate, make, model ),
+              payment:payments ( total_amount, payment_status )
+            `)
+            .gte("checked_in_at", periodStart.toISOString())
+            .lte("checked_in_at", periodEnd.toISOString())
+            .order("checked_in_at", { ascending: false })
+            .range(from, from + PAGE_SIZE - 1);
+          if (sessionPageError) throw sessionPageError;
+          reportSessions.push(...(sessionPage || []));
+          if (!sessionPage || sessionPage.length < PAGE_SIZE) break;
+          if (from + PAGE_SIZE >= MAX_ROWS) {
+            throw new Error("Manager report exceeds the supported session export limit.");
+          }
+        }
+        const branchFloorNames = [...new Set(
+          (currentAssignments.length
+            ? currentAssignments.map((assignment) => assignment.floor?.floor_name)
+            : floors.filter((floor) => branchFloorIds.has(floor.id)).map((floor) => floor.floor_name)
+          ).filter(Boolean)
+        )];
+
+        const positionIds = [...new Set(reportSessions.map((session) => session.parking_position_id).filter(Boolean))];
+        const positionFloors = new Map();
+        if (positionIds.length) {
+          const { data: positions, error: positionsError } = await supabase
+            .from("parking_positions")
+            .select("id, system:parking_systems ( floor_id )")
+            .in("id", positionIds);
+          if (positionsError) throw positionsError;
+          (positions || []).forEach((position) => {
+            if (position.id && position.system?.floor_id) {
+              positionFloors.set(position.id, position.system.floor_id);
+            }
+          });
+        }
+
+        const currentManagerSessions = reportSessions.filter((session) => {
+          if (!session.checked_in_at) return false;
+          const checkedInAt = new Date(session.checked_in_at);
+          if (checkedInAt < periodStart || checkedInAt > periodEnd) return false;
+
+          const positionFloorId = positionFloors.get(session.parking_position_id);
+          if (positionFloorId) {
+            return assignedFloorIds.has(positionFloorId) && branchFloorIds.has(positionFloorId);
+          }
+
+          if (session.parking_slot) {
+            const location = slotInfoMap.get(session.parking_slot);
+            return location?.hotel_id === managerScope.buildingId && assignedFloorIds.has(location.floor_id);
+          }
+
+          if (session.status !== "checked_in") return false;
+          return valetAssignments.some((assignment) =>
+            assignment.valet_id === session.valet?.id &&
+            assignedFloorIds.has(assignment.floor_id) &&
+            branchFloorIds.has(assignment.floor_id)
+          );
+        });
+
+        const currentManagerRevenue = currentManagerSessions.reduce((sum, session) => {
+          const payment = Array.isArray(session.payment) ? session.payment[0] : session.payment;
+          return payment?.payment_status === "paid" ? sum + Number(payment.total_amount || 0) : sum;
+        }, 0);
+
+        currentManagerReport = {
+          manager_id: currentManager.id,
+          manager_name: currentManager.name || "",
+          name: currentManager.name || "",
+          email: currentManager.email || "",
+          phone: currentManager.phone || "",
+          hotel_id: branch.id,
+          hotel_name: branch.building_name || "",
+          branch_address: branch.address || "",
+          floor_name: branchFloorNames.length ? branchFloorNames.join(", ") : "All Floors",
+          total_sessions: currentManagerSessions.length,
+          completed_sessions: currentManagerSessions.filter((session) => session.status === "returned_completed").length,
+          active_sessions: currentManagerSessions.filter((session) => ACTIVE_STATUSES.includes(session.status)).length,
+          total_revenue: currentManagerRevenue,
+          activity_sessions: currentManagerSessions.map((session) => {
+            const payment = Array.isArray(session.payment) ? session.payment[0] : session.payment;
+            return {
+              ticket_code: session.ticket_code || "",
+              vehicle_number: session.vehicle?.license_plate || "",
+              vehicle_model: [session.vehicle?.make, session.vehicle?.model].filter(Boolean).join(" "),
+              parking_slot: session.parking_slot || "",
+              status: session.status || "",
+              checked_in_at: session.checked_in_at || null,
+              completed_at: session.completed_at || null,
+              payment_status: payment?.payment_status || "unpaid",
+              amount: payment?.total_amount == null ? null : Number(payment.total_amount)
+            };
+          })
+        };
+      }
+    }
+
     // 5. Vehicle category categorization
     const categorizeVehicle = (make = "", model = "") => {
       const text = `${make || ""} ${model || ""}`.toLowerCase().trim();
@@ -1199,6 +1393,7 @@ const getSystemReports = async (req, res) => {
         : (hotelId && hotelId !== "all")
           ? managerPerformance.filter((m) => m.hotel_id === hotelId)
           : managerPerformance,
+      ...(isManager ? { currentManagerReport } : {}),
       valetPerformance: (isManager && managerScope)
         ? valetPerformance.filter((v) => managerScope.buildingIds.includes(v.hotel_id))
         : (hotelId && hotelId !== "all")

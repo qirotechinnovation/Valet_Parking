@@ -27,6 +27,40 @@ const DashboardLayout = ({
   children,
 }) => {
   const navigate = useNavigate();
+  const [pageStateReady, setPageStateReady] = useState(false);
+  let storedIdentity = "guest";
+  try {
+    const storedUser = JSON.parse(localStorage.getItem("user") || "null");
+    storedIdentity = storedUser?.auth_user_id || storedUser?.id || storedUser?.email || storedIdentity;
+  } catch {
+    // Keep page state isolated under a stable fallback if stored user data is invalid.
+  }
+  const pageStorageKey = `valet-parking:last-page:${config?.roleLabel || "dashboard"}:${storedIdentity}`;
+  const persistPage = config?.roleLabel !== "Valet";
+
+  useEffect(() => {
+    if (!persistPage) return;
+
+    const validPages = new Set([
+      ...(config?.menu || []).map((item) => item.id),
+      config?.profileId,
+    ].filter(Boolean));
+
+    if (!pageStateReady) {
+      const savedPage = sessionStorage.getItem(pageStorageKey);
+      if (savedPage && validPages.has(savedPage) && savedPage !== activeTab) {
+        setActiveTab(savedPage);
+        setPageStateReady(true);
+        return;
+      }
+      setPageStateReady(true);
+    }
+
+    if (pageStateReady && validPages.has(activeTab)) {
+      sessionStorage.setItem(pageStorageKey, activeTab);
+    }
+  }, [activeTab, config?.menu, config?.profileId, pageStorageKey, pageStateReady, persistPage, setActiveTab]);
+
   const [collapsed, setCollapsed] = useState(false);
   const [isMobile, setIsMobile] = useState(() =>
     window.matchMedia("(max-width: 600px)").matches

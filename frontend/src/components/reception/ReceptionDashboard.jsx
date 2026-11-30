@@ -1174,7 +1174,7 @@ const ReceptionDashboard = ({
         <div className="reception-operation-card"><div className="reception-recent-header"><h3>Ready for pickup</h3><span className="reception-count-badge">{stats.readyForPickup}</span></div>{sessions.filter((s) => s.status === "ready_for_pickup").length === 0 ? <p className="reception-operation-empty">No vehicles are ready for pickup.</p> : sessions.filter((s) => s.status === "ready_for_pickup").map((s) => <div className="reception-operation-row" key={s.id}><span><strong>{s.vehicle?.customer?.name || "Unavailable"}</strong><small>{s.vehicle?.license_plate || "Unavailable"} · {s.ticket_code || "Unavailable"}</small></span><button className="reception-action-btn small primary" onClick={() => setTicketModalOpen(true)}>Verify</button></div>)}</div>
       </div>
 
-      {notifications.length > 0 && <div className="reception-notification-strip"><Bell size={15} /> {notifications[0].message}</div>}
+      {!embedded && notifications.length > 0 && <div className="reception-notification-strip"><Bell size={15} /> {notifications[0].message}</div>}
     </div>
   );
 

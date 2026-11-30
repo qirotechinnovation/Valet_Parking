@@ -1,5 +1,6 @@
 const supabase = require("../config/supabase");
 const crypto = require("crypto");
+const { notifyRetrievalRequested } = require("../services/inAppNotificationService");
 
 const generateBookingCode = async () => {
   let bookingCode;
@@ -874,6 +875,10 @@ const updateCustomerRetrieval = async (req, res, nextStatus, message) => {
       success: false,
       message: updateError.message,
     });
+  }
+
+  if (nextStatus === "retrieval_requested") {
+    await notifyRetrievalRequested(updatedSession.id);
   }
 
   return res.status(200).json({

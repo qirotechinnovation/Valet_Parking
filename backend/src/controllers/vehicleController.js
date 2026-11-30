@@ -238,6 +238,7 @@ const getVehicles = async (req, res) => {
   try {
     const { search } = req.query;
     const isValet = ["valet", "valet_attendant"].includes(req.user?.role);
+    const isCheckInSearch = req.query.purpose === "check-in";
     const isValetCheckInSearch = isValet && req.query.purpose === "check-in";
     let valetSessionsByVehicle = null;
     let valetVehicleIds = null;
@@ -314,6 +315,9 @@ const getVehicles = async (req, res) => {
           checked_in_at
         )
       `)
+      .order(isCheckInSearch ? "created_at" : "license_plate", {
+        ascending: !isCheckInSearch
+      })
       .order("license_plate", { ascending: true });
 
     if (valetVehicleIds) query = query.in("id", valetVehicleIds);
