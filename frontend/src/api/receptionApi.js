@@ -55,8 +55,11 @@ export const updateVehicle = async (vehicleId, vehicleData) => {
   });
 };
 
-export const getVehicles = async (search = "") => {
-  const query = search ? `?search=${encodeURIComponent(search)}` : "";
+export const getVehicles = async (search = "", options = {}) => {
+  const params = new URLSearchParams();
+  if (search) params.set("search", search);
+  if (options.forCheckIn) params.set("purpose", "check-in");
+  const query = params.size ? `?${params.toString()}` : "";
   return apiClient(`/api/vehicles${query}`);
 };
 

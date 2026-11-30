@@ -81,10 +81,10 @@ Add a dynamic **Visit website** URL button at index 0 to each template so
 customers can open their portal from template messages. Set its static URL
 prefix to `${FRONTEND_URL}/` (for example,
 `https://your-site.example/`) and leave the final path dynamic. The backend
-provides `customer-mobile/<customer-phone>?token=<signed-token>` as the dynamic
-URL suffix. Keep `FRONTEND_URL` set to the public website origin in production.
-The link includes a signed, expiring customer access token; the phone number
-alone does not grant access. Meta requires
+provides `customer-mobile/<customer-phone>` as the dynamic URL suffix. Keep
+`FRONTEND_URL` set to the public website origin in production. Opening that
+phone-based link signs the customer into their portal without an OTP or
+password. Meta requires
 the URL button to be part of the approved template before it can be used.
 
 Example body for `aura_valet_parked`:
@@ -125,6 +125,43 @@ the login page instead of remaining on a broken dashboard.
 VITE_API_URL=http://localhost:5000
 ```
 
+### Production deployment (Vercel frontend + Express API)
+
+The frontend is a static Vite app and the API is a separate long-running Express
+service. `render.yaml` configures a Render web service from the `backend/`
+directory; the server listens on Render's injected `PORT` and exposes
+`/health` for API and Supabase connectivity checks.
+
+1. Deploy the repository to Render using the root `render.yaml`. Add the
+   backend-only secrets `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the
+   Render service environment. Set `FRONTEND_URL` and `CORS_ORIGINS` to
+   `https://frontend-2-sand-ten.vercel.app`. Add any other Vercel production
+   domains to the comma-separated `CORS_ORIGINS` value.
+2. In this deployment, set Render `FRONTEND_URL` and `CORS_ORIGINS` to
+   `https://frontend-2-sand-ten.vercel.app`. In Vercel project settings, set
+   `VITE_API_URL=https://valet-parking-1.onrender.com` for Production (and
+   Preview if required). Do not append `/api`. Redeploy the frontend so Vite
+   embeds the new value. `frontend/.env.production` also supplies this public
+   production API origin as a safe build-time default.
+3. Keep `VITE_API_URL=http://localhost:5000` in local `frontend/.env` for local
+   development. The production API URL guard rejects HTTP and loopback hosts,
+   so a production build will never send requests to localhost.
+4. Check `https://<your-render-service>.onrender.com/health`; success returns
+   `{"success":true,"api":"ok","database":"connected"}`. A 503 indicates
+   the backend cannot reach the configured Supabase project.
+
+`VITE_API_URL` is a public API origin, not a credential. Keep Supabase service
+role keys and other secrets only in Render's backend environment; never create
+`VITE_` variables for them. The Supabase project URL and anon key are public
+client configuration, but they are not needed in production: the frontend
+disables direct Supabase connections in production and uses API polling instead.
+
+The current “Forgot password?” links are presentation-only anchors and there is
+no password recovery endpoint or reset page in the existing application. The
+production API configuration does not add a partial reset flow; password
+recovery requires a Supabase email recovery configuration and a frontend reset
+page.
+
 ---
 
 ### 2. Database Schema & Seeding
@@ -133,6 +170,7 @@ VITE_API_URL=http://localhost:5000
 2. Run `backend/supabase/schema.sql` to create all tables, relationships, triggers, and storage buckets.
 3. Run `backend/supabase/seed.sql` (or run `node seed.js` in the `backend/` folder) to seed all default role accounts and sample slots with password `Password123!`.
 4. Run `backend/supabase/migrate_area_management.sql` (buildings, floors, manager assignment, valet posts), then `backend/supabase/migrate_parking_areas.sql` (parking areas). Both are safe to re-run.
+5. Run `backend/supabase/migrate_staff_joining_requests.sql` to add the independent Admin and Manager approval statuses and the atomic Valet approval function.
 
 ---
 

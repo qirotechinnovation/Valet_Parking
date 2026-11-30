@@ -854,6 +854,10 @@
   font-weight: 700;
 }
 
+.revenue-page .revenue-panel h3 {
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+}
+
 .revenue-page .revenue-chart {
   min-height: 280px;
   height: 280px;

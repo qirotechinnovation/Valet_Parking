@@ -33,7 +33,7 @@ router.get(
 router.get(
   "/sessions",
   authenticate,
-  authorizeRoles(...RECEPTION_ROLES),
+  authorizeRoles(...RECEPTION_ROLES, "valet", "valet_attendant"),
   getParkingSessions
 );
 

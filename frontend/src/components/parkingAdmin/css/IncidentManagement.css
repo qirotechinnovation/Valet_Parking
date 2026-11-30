@@ -1755,6 +1755,10 @@
     letter-spacing: -.025em;
 }
 
+.incident-page .incident-table-heading h2 {
+    font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+}
+
 /* Align the /admin-dashboard Incident Management content below its back control. */
 .dash-layout--admin .dashboard-content > .incident-page {
     padding-left: 32px !important;
@@ -1801,7 +1805,7 @@
 
 .report-modal .modal-head {
     align-items: flex-start;
-    padding: 25px 28px 20px;
+    padding: 19px 28px 14px;
     border-bottom-color: #e9e2d8;
     background: #F8F9FA;
 }
@@ -2039,7 +2043,7 @@
     }
 
     .report-modal .modal-head {
-        padding: 20px 18px 16px;
+        padding: 16px 18px 12px;
     }
 
     .report-modal .modal-head h2 {

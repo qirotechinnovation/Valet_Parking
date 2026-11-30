@@ -478,21 +478,32 @@ const downloadInvoice = async (req, res) => {
 
 const getCustomerPayments = async (req, res) => {
   try {
-    if (!req.user?.email) {
+    if (!req.customer && !req.user?.email) {
       return res.status(401).json({
         success: false,
         message: "Customer authentication required."
       });
     }
 
-    // Find the logged-in customer
-    const { data: customer, error: customerError } = await supabase
-      .from("customers")
-      .select("id, name, email, phone")
-      .eq("email", req.user.email)
-      .single();
+    // Token-authenticated customers are already loaded and validated by the
+    // customer portal middleware. Email lookup remains for regular sign-ins.
+    let customer = req.customer || null;
+    if (!customer) {
+      const { data, error: customerError } = await supabase
+        .from("customers")
+        .select("id, name, email, phone")
+        .eq("email", req.user.email)
+        .single();
+      if (customerError) {
+        return res.status(404).json({
+          success: false,
+          message: "Customer account not found."
+        });
+      }
+      customer = data;
+    }
 
-    if (customerError || !customer) {
+    if (!customer) {
       return res.status(404).json({
         success: false,
         message: "Customer account not found."
@@ -655,7 +666,7 @@ const getCustomerPayments = async (req, res) => {
 
 const downloadCustomerInvoice = async (req, res) => {
   try {
-    if (!req.user?.email) {
+    if (!req.customer && !req.user?.email) {
       return res.status(401).json({
         success: false,
         message: "Customer authentication required."
@@ -671,18 +682,22 @@ const downloadCustomerInvoice = async (req, res) => {
       });
     }
 
-    // Find logged-in customer
-    const { data: customer, error: customerError } = await supabase
-      .from("customers")
-      .select("id, name, email, phone")
-      .eq("email", req.user.email)
-      .single();
-
-    if (customerError || !customer) {
-      return res.status(404).json({
-        success: false,
-        message: "Customer account not found."
-      });
+    // Token-authenticated customers are already loaded and validated by the
+    // customer portal middleware. Email lookup remains for regular sign-ins.
+    let customer = req.customer || null;
+    if (!customer) {
+      const { data, error: customerError } = await supabase
+        .from("customers")
+        .select("id, name, email, phone")
+        .eq("email", req.user.email)
+        .single();
+      if (customerError || !data) {
+        return res.status(404).json({
+          success: false,
+          message: "Customer account not found."
+        });
+      }
+      customer = data;
     }
 
     // Get the payment and all associated details

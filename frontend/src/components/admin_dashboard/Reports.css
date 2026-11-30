@@ -1,4 +1,4 @@
-﻿/* ============================================================
+/* ============================================================
    VALET PARKING
    REPORTS & SYSTEM OVERVIEW
    Premium Light Purple Dashboard Theme
@@ -87,10 +87,10 @@
 }
 
 .reports-controls .act-btn:hover:not(:disabled) {
-  background: #341a4a !important;
-  border-color: #341a4a !important;
+  background: #b08d58 !important;
+  border-color: #b08d58 !important;
   transform: translateY(-2px);
-  box-shadow: 0 8px 18px rgba(122, 46, 65, 0.19);
+  box-shadow: 0 8px 18px rgba(176, 141, 88, 0.22);
 }
 
 .reports-controls .act-btn:active:not(:disabled) {
@@ -1577,7 +1577,7 @@
 }
 .reports-controls .act-btn svg { display: block; flex: 0 0 auto; }
 .reports-controls .act-btn span { line-height: 1; }
-.reports-controls .act-btn:hover:not(:disabled) { background: #9f7c49 !important; border-color: #9f7c49 !important; }
+.reports-controls .act-btn:hover:not(:disabled) { background: #b08d58 !important; border-color: #b08d58 !important; }
 .date-range {
   min-width: 180px;
   height: 42px;
@@ -2305,4 +2305,7 @@
 .reports-page .manager-report-download,
 .reports-page .manager-report-download:hover:not(:disabled) {
   background: #F8F9FA !important;
+}
+.reports-revenue-panel h3 {
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
 }

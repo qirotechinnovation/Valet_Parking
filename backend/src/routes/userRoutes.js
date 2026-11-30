@@ -5,7 +5,8 @@ const {
   getAllStaff,
   getStaffById,
   updateStaff,
-  updateStaffStatus
+  updateStaffStatus,
+  rejectStaffRequest
 } = require("../controllers/userController");
 
 const authenticate = require("../middleware/authMiddleware");
@@ -45,6 +46,13 @@ router.patch(
   authenticate,
   authorizeRoles("super_admin", "manager"),
   updateStaffStatus
+);
+
+router.patch(
+  "/:id/reject",
+  authenticate,
+  authorizeRoles("super_admin"),
+  rejectStaffRequest
 );
 
 

@@ -137,7 +137,9 @@ export const getVehicles = async (search = "") => {
 // ============================================================
 
 export const getValetDashboard = async () => {
-  return apiClient("/api/parking-admin/sessions/valet-dashboard");
+  return apiClient("/api/parking-admin/sessions/valet-dashboard", {
+    cache: "no-store",
+  });
 };
 
 

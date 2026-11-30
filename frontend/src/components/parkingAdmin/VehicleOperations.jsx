@@ -938,15 +938,16 @@ function VehiclesOperations({
                       className="parking-empty"
                     >
 
-                      <div>
+                      <div className="parking-empty-content">
+
+                        <Search size={22} aria-hidden="true" />
 
                         <strong>
                           No vehicles found
                         </strong>
 
                         <span>
-                          Try changing your search
-                          or filter.
+                          Try changing your search or filter.
                         </span>
 
                       </div>

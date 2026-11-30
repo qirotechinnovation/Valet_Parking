@@ -38,7 +38,7 @@ import FeedbackManagement from "./FeedbackManagement";
 
 import apiClient from "../../api/apiClient";
 import { getBuildings } from "../../api/areaApi";
-import { getIncidents } from "../../api/parkingApi";
+import { getIncidents, getParkingStaff } from "../../api/parkingApi";
 
 import "./css/ParkingAdminDashboard.css";
 
@@ -67,6 +67,8 @@ const ParkingAdminDashboard = ({ onLogout }) => {
     todayCheckIns: 0,
     todayCompletedReturns: 0,
     todayRevenue: 0,
+    totalStaff: null,
+    staffCountError: "",
   });
 
   const [analyticsData, setAnalyticsData] = useState(null);
@@ -115,15 +117,36 @@ const ParkingAdminDashboard = ({ onLogout }) => {
       if (!silent) setLoading(true);
       setError("");
 
-      const [dashRes, analyticsRes, incidentsRes] = await Promise.allSettled([
+      const [dashRes, analyticsRes, incidentsRes, staffRes] = await Promise.allSettled([
         apiClient("/api/parking-admin/dashboard"),
         apiClient("/api/admin/dashboard-analytics"),
         getIncidents(selectedHotel ? { hotelId: selectedHotel } : {}),
+        getParkingStaff(),
       ]);
+
+      // The staff roster has its own endpoint and should not depend on the
+      // dashboard statistics request succeeding.
+      if (staffRes.status === "fulfilled" && staffRes.value?.success) {
+        setDashboardStats((current) => ({
+          ...current,
+          totalStaff: staffRes.value.count ?? staffRes.value.staff?.length ?? 0,
+          staffCountError: "",
+        }));
+      } else {
+        const staffError = staffRes.status === "rejected"
+          ? staffRes.reason?.message
+          : staffRes.value?.message;
+        setDashboardStats((current) => ({
+          ...current,
+          totalStaff: null,
+          staffCountError: staffError || "Staff count is unavailable. Please refresh to try again.",
+        }));
+      }
 
       if (dashRes.status === "fulfilled" && dashRes.value?.success) {
         const stats = dashRes.value.stats || {};
-        setDashboardStats({
+        setDashboardStats((current) => ({
+          ...current,
           totalSlots: stats.totalSlots ?? 0,
           availableSlots: stats.availableSlots ?? 0,
           occupiedSlots: stats.occupiedSlots ?? 0,
@@ -134,7 +157,7 @@ const ParkingAdminDashboard = ({ onLogout }) => {
           todayCompletedReturns:
             stats.todayCompletedReturns ?? 0,
           todayRevenue: stats.todayRevenue ?? 0,
-        });
+        }));
 
         // Always sync assigned hotel from backend into state and localStorage
         if (dashRes.value.hotel || dashRes.value.assigned_hotel_id) {
@@ -158,6 +181,11 @@ const ParkingAdminDashboard = ({ onLogout }) => {
             // Ignore localStorage write errors
           }
         }
+      } else if (dashRes.status === "rejected" || !dashRes.value?.success) {
+        const dashboardError = dashRes.status === "rejected"
+          ? dashRes.reason?.message
+          : dashRes.value?.message;
+        if (!silent) setError(dashboardError || "Unable to load dashboard statistics.");
       }
 
       if (analyticsRes.status === "fulfilled" && analyticsRes.value?.success) {
@@ -172,10 +200,9 @@ const ParkingAdminDashboard = ({ onLogout }) => {
         );
       }
     } catch (err) {
-      console.error(
-        "Parking Admin dashboard error:",
-        err
-      );
+      console.error("Parking Admin dashboard error:", {
+        message: err?.message || "Unknown dashboard loading error"
+      });
 
       if (!silent) {
         setError(
@@ -305,6 +332,8 @@ const ParkingAdminDashboard = ({ onLogout }) => {
               totalVehicles: dashboardStats.todayCheckIns || 124,
               activeParkingSessions: dashboardStats.activeSessions || 38,
               todayCheckouts: dashboardStats.todayCompletedReturns || 32,
+              totalStaff: dashboardStats.totalStaff,
+              staffCountError: dashboardStats.staffCountError,
               availableSlots: dashboardStats.availableSlots ?? 0,
               revenueToday: dashboardStats.todayRevenue ?? 0,
             }}

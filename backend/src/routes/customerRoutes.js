@@ -27,27 +27,26 @@ const authorizeRoles = require("../middleware/roleMiddleware");
 
 const router = express.Router();
 
-const STAFF_AND_CUSTOMER_ROLES = [
+const STAFF_ROLES = [
   "cashier",
   "reception_security",
   "parking_admin",
   "super_admin",
   "valet_attendant",
-  "valet",
-  "customer"
+  "valet"
 ];
 
 router.post(
   "/",
   authenticate,
-  authorizeRoles(...STAFF_AND_CUSTOMER_ROLES),
+  authorizeRoles(...STAFF_ROLES),
   createCustomer
 );
 
 router.get(
   "/",
   authenticate,
-  authorizeRoles(...STAFF_AND_CUSTOMER_ROLES),
+  authorizeRoles(...STAFF_ROLES),
   getCustomers
 );
 
@@ -138,7 +137,7 @@ router.patch(
 router.get(
   "/:id",
   authenticate,
-  authorizeRoles(...STAFF_AND_CUSTOMER_ROLES),
+  authorizeRoles(...STAFF_ROLES),
   getCustomerById
 );
 

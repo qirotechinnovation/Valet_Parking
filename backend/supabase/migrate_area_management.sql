@@ -10,10 +10,16 @@ create table if not exists public.parking_buildings (
   id uuid primary key default gen_random_uuid(),
   building_name text not null unique,
   address text,
+  image_url text,
   status text not null default 'active',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Existing projects may have created this table before branch images were
+-- supported. Keep the migration additive and safe to re-run.
+alter table public.parking_buildings
+  add column if not exists image_url text;
 
 -- 2. Floors belong to a building ---------------------------------------------
 alter table public.parking_floors

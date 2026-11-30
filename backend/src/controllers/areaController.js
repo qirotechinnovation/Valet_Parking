@@ -352,64 +352,6 @@ const createBuilding = handle("create building", async (req, res) => {
 
   const { address: cleanAddress, location: parsedLocation } = parseAddressAndLocation(data.address);
 
-  // Always create default Ground Floor and initial parking slots for new hotel branch
-  const manager_id = req.body.manager_id;
-  const initialSlots = Number(req.body.slot_count || req.body.total_slots || 30);
-  const hotelPrefix = building_name.replace(/[^a-zA-Z0-9]/g, "").slice(0, 3).toUpperCase() || "BAY";
-
-  try {
-    const { data: defaultFloor } = await supabase
-      .from("parking_floors")
-      .insert([{ building_id: data.id, floor_name: "Ground Floor", floor_number: 0 }])
-      .select()
-      .single();
-
-    if (defaultFloor) {
-      // 1. Generate initial parking slots if initialSlots > 0
-      if (initialSlots > 0) {
-        const { data: area } = await supabase
-          .from("parking_areas")
-          .insert([{
-            floor_id: defaultFloor.id,
-            block_code: hotelPrefix,
-            start_number: 1,
-            end_number: initialSlots,
-            parking_type: "car",
-            created_by: req.user?.id || null
-          }])
-          .select()
-          .single();
-
-        const padLen = Math.max(2, String(initialSlots).length);
-        const slotRows = [];
-        for (let i = 1; i <= initialSlots; i++) {
-          const numStr = String(i).padStart(padLen, "0");
-          slotRows.push({
-            slot_number: `${hotelPrefix}-${numStr}`,
-            parking_type: "car",
-            status: "available",
-            floor_id: defaultFloor.id,
-            area_id: area?.id || null,
-            created_by: req.user?.id || null
-          });
-        }
-        await supabase.from("parking_slots").insert(slotRows);
-      }
-
-      // 2. Assign manager if selected
-      if (manager_id) {
-        await supabase.from("manager_assignments").insert([{
-          manager_id,
-          floor_id: defaultFloor.id,
-          assigned_by: req.user?.id || null,
-          is_active: true
-        }]);
-      }
-    }
-  } catch (initErr) {
-    console.warn("Auto infra initialization on createBuilding warning:", initErr.message);
-  }
-
   return res.status(201).json({
     success: true,
     building: {
@@ -466,15 +408,6 @@ const updateBuilding = handle("update building", async (req, res) => {
         .from("parking_floors")
         .select("id")
         .eq("building_id", id);
-
-      if (!bFloors || bFloors.length === 0) {
-        const { data: defaultFloor } = await supabase
-          .from("parking_floors")
-          .insert([{ building_id: id, floor_name: "Ground Floor", floor_number: 0 }])
-          .select()
-          .single();
-        if (defaultFloor) bFloors = [defaultFloor];
-      }
 
       if (bFloors && bFloors.length > 0) {
         const floorIds = bFloors.map((f) => f.id);
@@ -559,10 +492,38 @@ const deleteBuilding = handle("delete building", async (req, res) => {
 });
 
 const configureHotel = handle("configure hotel infrastructure", async (req, res) => {
-  const { building_id, levels } = req.body;
+  const { building_id, levels, manager_id } = req.body;
 
-  if (!building_id || !Array.isArray(levels) || levels.length === 0) {
-    return fail(res, 400, "building_id and levels array are required.");
+  if (!building_id || !Array.isArray(levels) || levels.length === 0 || levels.length > 20) {
+    return fail(res, 400, "building_id and between 1 and 20 configured levels are required.");
+  }
+
+  const normalizedLevels = levels.map((level, index) => ({
+    id: level.id ? String(level.id) : null,
+    floor_name: String(level.floor_name || "").trim(),
+    floor_number: Number(level.floor_number),
+    slot_count: Number(level.slot_count ?? level.slots),
+    block_code: String(level.block_code || "").trim().toUpperCase(),
+    parking_type: String(level.parking_type || "car").trim().toLowerCase(),
+    index
+  }));
+
+  if (normalizedLevels.some((level) =>
+    !level.floor_name ||
+    !Number.isInteger(level.floor_number) ||
+    !Number.isInteger(level.slot_count) ||
+    level.slot_count < 1 || level.slot_count > 200 ||
+    !/^[A-Z0-9_-]{1,12}$/.test(level.block_code) ||
+    !["car", "suv", "bike", "ev"].includes(level.parking_type)
+  )) {
+    return fail(res, 400, "Each level needs a name, unique whole-number floor number, block code, valid vehicle type, and 1–200 slots.");
+  }
+
+  if (new Set(normalizedLevels.map((level) => level.floor_number)).size !== normalizedLevels.length) {
+    return fail(res, 400, "Floor numbers must be unique within a hotel branch.");
+  }
+  if (new Set(normalizedLevels.map((level) => level.block_code)).size !== normalizedLevels.length) {
+    return fail(res, 400, "Block codes must be unique within a hotel branch.");
   }
 
   // Check building exists
@@ -574,194 +535,254 @@ const configureHotel = handle("configure hotel infrastructure", async (req, res)
 
   if (bErr || !building) return fail(res, 404, "Hotel not found.");
 
-  const createdLevels = [];
+  const { data: existingFloors, error: existingFloorsError } = await supabase
+    .from("parking_floors")
+    .select("id, floor_name, floor_number")
+    .eq("building_id", building_id);
+  if (existingFloorsError) throw existingFloorsError;
 
-  for (const level of levels) {
-    const floor_name = String(level.floor_name || "").trim();
-    const floor_number = Number(level.floor_number ?? 0);
-    const slot_count = Number(level.slot_count || level.slots || 0);
-    const block_code = String(level.block_code || floor_name.slice(0, 2).toUpperCase() || "A").trim();
+  const matchedFloors = normalizedLevels.map((level) => {
+    if (level.id) {
+      const matched = (existingFloors || []).find((floor) => floor.id === level.id);
+      if (!matched) return null;
+      return matched;
+    }
+    return (existingFloors || []).find((floor) => floor.floor_number === level.floor_number) || null;
+  });
+  if (normalizedLevels.some((level, index) => level.id && !matchedFloors[index])) {
+    return fail(res, 400, "A configured floor does not belong to this hotel branch. Reload the configuration and try again.");
+  }
+  const matchedIds = matchedFloors.filter(Boolean).map((floor) => floor.id);
+  if (new Set(matchedIds).size !== matchedIds.length) {
+    return fail(res, 400, "The same existing floor cannot be included more than once.");
+  }
 
-    if (!floor_name) continue;
+  // Removed rows are not silently translated into extra configuration. Do
+  // not drop floors that still have any dependent records.
+  const removedFloors = (existingFloors || []).filter(
+    (floor) => !matchedIds.includes(floor.id)
+  );
+  for (const floor of removedFloors) {
+    const dependencyChecks = await Promise.all([
+      supabase.from("parking_slots").select("id", { count: "exact", head: true }).eq("floor_id", floor.id),
+      supabase.from("parking_systems").select("id", { count: "exact", head: true }).eq("floor_id", floor.id),
+      supabase.from("parking_areas").select("id", { count: "exact", head: true }).eq("floor_id", floor.id),
+      supabase.from("parking_zones").select("id", { count: "exact", head: true }).eq("floor_id", floor.id),
+      supabase.from("parking_gates").select("id", { count: "exact", head: true }).eq("floor_id", floor.id),
+      supabase.from("valet_posts").select("id", { count: "exact", head: true }).eq("floor_id", floor.id),
+      supabase.from("manager_assignments").select("id", { count: "exact", head: true }).eq("floor_id", floor.id),
+      supabase.from("valet_assignments").select("id", { count: "exact", head: true }).eq("floor_id", floor.id),
+      supabase.from("staff_assignments").select("id", { count: "exact", head: true }).eq("floor_id", floor.id),
+    ]);
+    const dependencyError = dependencyChecks.find((result) => result.error);
+    if (dependencyError) throw dependencyError.error;
+    if (dependencyChecks.some((result) => result.count > 0)) {
+      return fail(res, 409, `Cannot remove ${floor.floor_name}: it still has slots, assignments, or other linked parking data. Reassign that data first.`);
+    }
+  }
 
-    // 1. Create or get floor
-    let { data: floor } = await supabase
-      .from("parking_floors")
-      .select("id, floor_name, floor_number")
-      .eq("building_id", building_id)
-      .eq("floor_number", floor_number)
-      .maybeSingle();
+  const buildingPrefix = building.building_name.replace(/[^a-zA-Z0-9]/g, "").slice(0, 3).toUpperCase() || "BAY";
+  const configuredLevels = [];
 
-    if (!floor) {
-      const { data: newFloor, error: fErr } = await supabase
+  for (const [levelIndex, level] of normalizedLevels.entries()) {
+    const { floor_name, floor_number, slot_count, block_code, parking_type } = level;
+    let floor = matchedFloors[levelIndex];
+    if (floor) {
+      if (floor.floor_name !== floor_name || floor.floor_number !== floor_number) {
+        const { data: updatedFloor, error: updateFloorError } = await supabase
+          .from("parking_floors")
+          .update({ floor_name, floor_number })
+          .eq("id", floor.id)
+          .select("id, floor_name, floor_number")
+          .single();
+        if (updateFloorError) throw updateFloorError;
+        floor = updatedFloor;
+      }
+    } else {
+      const { data: newFloor, error: insertFloorError } = await supabase
         .from("parking_floors")
         .insert([{ building_id, floor_name, floor_number }])
-        .select()
+        .select("id, floor_name, floor_number")
         .single();
-      if (fErr) throw fErr;
+      if (insertFloorError) throw insertFloorError;
       floor = newFloor;
-    } else if (floor.floor_name !== floor_name) {
-      // Update floor name if changed by user
-      const { data: updatedFloor } = await supabase
-        .from("parking_floors")
-        .update({ floor_name })
-        .eq("id", floor.id)
-        .select()
-        .single();
-      if (updatedFloor) floor = updatedFloor;
     }
 
-    // 2. Generate slots if slot_count > 0
-    let slotsAdded = 0;
-    if (slot_count > 0 && floor?.id) {
-      // Check existing slots on this floor
-      const { data: existingSlots } = await supabase
+    const { data: floorSlots, error: floorSlotsError } = await supabase
+      .from("parking_slots")
+      .select("id, slot_number, status, parking_type, area_id")
+      .eq("floor_id", floor.id)
+      .order("slot_number", { ascending: true });
+    if (floorSlotsError) throw floorSlotsError;
+
+    let slots = floorSlots || [];
+    if (slots.length > slot_count) {
+      const removable = [...slots]
+        .filter((slot) => slot.status === "available")
+        .sort((a, b) => {
+          const aNumber = Number(a.slot_number.match(/(\d+)$/)?.[1] || 0);
+          const bNumber = Number(b.slot_number.match(/(\d+)$/)?.[1] || 0);
+          return bNumber - aNumber;
+        })
+        .slice(0, slots.length - slot_count);
+
+      if (removable.length < slots.length - slot_count) {
+        return fail(res, 409, `${floor.floor_name} has more slots than configured, and the extra slots include occupied, assigned, or maintenance spaces. They were preserved; clear/reassign them before reducing this floor's slot count.`);
+      }
+
+      const removableNumbers = removable.map((slot) => slot.slot_number);
+      const { data: referencedSessions, error: sessionsError } = await supabase
+        .from("parking_sessions")
+        .select("id, parking_slot")
+        .in("parking_slot", removableNumbers);
+      if (sessionsError) throw sessionsError;
+      if (referencedSessions?.length) {
+        return fail(res, 409, `${floor.floor_name} has extra slots referenced by parking session history. Those records were preserved; reassign the sessions before reducing the configured slot count.`);
+      }
+
+      const { error: deleteSlotsError } = await supabase
         .from("parking_slots")
-        .select("id, slot_number")
-        .eq("floor_id", floor.id);
+        .delete()
+        .in("id", removable.map((slot) => slot.id));
+      if (deleteSlotsError) throw deleteSlotsError;
+      const removableIds = new Set(removable.map((slot) => slot.id));
+      slots = slots.filter((slot) => !removableIds.has(slot.id));
+    }
 
-      const currentSlots = existingSlots || [];
-      const currentCount = currentSlots.length;
-
-      // Find or create area — always update block_code to the user-configured value
-      let { data: area } = await supabase
+    let { data: areas, error: areasError } = await supabase
+      .from("parking_areas")
+      .select("id, block_code")
+      .eq("floor_id", floor.id)
+      .order("created_at", { ascending: true });
+    if (areasError) throw areasError;
+    let area = areas?.[0] || null;
+    if (!area) {
+      const { data: newArea, error: areaInsertError } = await supabase
         .from("parking_areas")
+        .insert([{
+          floor_id: floor.id,
+          block_code,
+          start_number: 1,
+          end_number: slot_count,
+          parking_type,
+          created_by: req.user?.id || null
+        }])
         .select("id, block_code")
-        .eq("floor_id", floor.id)
-        .maybeSingle();
-
-      if (!area) {
-        // No area yet — create one with the configured block_code
-        const { data: newArea, error: aErr } = await supabase
-          .from("parking_areas")
-          .insert([{
-            floor_id: floor.id,
-            block_code,
-            start_number: 1,
-            end_number: slot_count,
-            parking_type: level.parking_type || "car",
-            created_by: req.user.id
-          }])
-          .select()
-          .single();
-        if (!aErr && newArea) area = newArea;
-      } else if (area.block_code !== block_code) {
-        // Area exists but block_code changed — update it to the new user-configured value
-        const { data: updatedArea } = await supabase
-          .from("parking_areas")
-          .update({ block_code, end_number: slot_count })
-          .eq("id", area.id)
-          .select()
-          .single();
-        if (updatedArea) area = updatedArea;
-
-        // Also update the area_id on ALL existing slots for this floor so they
-        // inherit the refreshed area record (keeps area_id FK consistent)
-        await supabase
-          .from("parking_slots")
-          .update({ area_id: area.id })
-          .eq("floor_id", floor.id);
-      }
-
-      if (slot_count > currentCount) {
-        const slotsNeeded = slot_count - currentCount;
-        const padLen = Math.max(2, String(slot_count).length);
-        const hotelPrefix = building.building_name.replace(/[^a-zA-Z0-9]/g, "").slice(0, 3).toUpperCase() || "BAY";
-        const slotRows = [];
-
-        // Check highest existing number
-        let maxNum = 0;
-        currentSlots.forEach((s) => {
-          const match = (s.slot_number || "").match(/(\d+)$/);
-          if (match) {
-            const n = parseInt(match[1], 10);
-            if (n > maxNum) maxNum = n;
-          }
-        });
-
-        for (let i = 1; i <= slotsNeeded; i++) {
-          const numStr = String(maxNum + i).padStart(padLen, "0");
-          const code = `${hotelPrefix}-${block_code}-${numStr}`;
-          slotRows.push({
-            slot_number: code,
-            parking_type: level.parking_type || "car",
-            status: "available",
-            floor_id: floor.id,
-            area_id: area?.id || null,
-            created_by: req.user.id
-          });
-        }
-
-        // Avoid unique constraint conflicts
-        const { data: clash } = await supabase
-          .from("parking_slots")
-          .select("slot_number")
-          .in("slot_number", slotRows.map((s) => s.slot_number));
-
-        const clashSet = new Set((clash || []).map((c) => c.slot_number));
-        const nonClashRows = slotRows.filter((s) => !clashSet.has(s.slot_number));
-
-        if (nonClashRows.length > 0) {
-          const { error: insErr } = await supabase
-            .from("parking_slots")
-            .insert(nonClashRows);
-          if (!insErr) slotsAdded = nonClashRows.length;
-        }
-      }
+        .single();
+      if (areaInsertError) throw areaInsertError;
+      area = newArea;
+    } else {
+      const { data: updatedArea, error: areaUpdateError } = await supabase
+        .from("parking_areas")
+        .update({ block_code, start_number: 1, end_number: slot_count, parking_type })
+        .eq("id", area.id)
+        .select("id, block_code")
+        .single();
+      if (areaUpdateError) throw areaUpdateError;
+      area = updatedArea;
     }
 
-    createdLevels.push({
-      floor,
-      slots_added: slotsAdded
-    });
+    if (slots.length < slot_count) {
+      const existingNames = new Set(slots.map((slot) => slot.slot_number));
+      const namesNeeded = [];
+      const padLength = Math.max(2, String(slot_count).length);
+      for (let number = 1; number <= slot_count && namesNeeded.length < slot_count - slots.length; number += 1) {
+        const slotNumber = `${buildingPrefix}-${block_code}-${String(number).padStart(padLength, "0")}`;
+        if (!existingNames.has(slotNumber)) namesNeeded.push(slotNumber);
+      }
+
+      const { data: clashes, error: clashError } = await supabase
+        .from("parking_slots")
+        .select("slot_number, floor_id")
+        .in("slot_number", namesNeeded);
+      if (clashError) throw clashError;
+      const otherFloorClash = (clashes || []).find((slot) => slot.floor_id !== floor.id);
+      if (otherFloorClash) {
+        return fail(res, 409, `Parking slot code ${otherFloorClash.slot_number} is already used by another floor. Change this level's block code to keep branch slots unique.`);
+      }
+      const occupiedNames = new Set((clashes || []).map((slot) => slot.slot_number));
+      const slotRows = namesNeeded
+        .filter((slotNumber) => !occupiedNames.has(slotNumber))
+        .map((slot_number) => ({
+          slot_number,
+          parking_type,
+          status: "available",
+          floor_id: floor.id,
+          area_id: area.id,
+          created_by: req.user?.id || null
+        }));
+
+      if (slotRows.length !== slot_count - slots.length) {
+        return fail(res, 409, "Could not create the configured number of slots because slot codes already exist. Change the block code and save again.");
+      }
+      const { error: insertSlotsError } = await supabase.from("parking_slots").insert(slotRows);
+      if (insertSlotsError) throw insertSlotsError;
+    }
+
+    const { error: areaLinkError } = await supabase
+      .from("parking_slots")
+      .update({ area_id: area.id })
+      .eq("floor_id", floor.id)
+      .is("area_id", null);
+    if (areaLinkError) throw areaLinkError;
+
+    configuredLevels.push({ floor, slot_count });
   }
 
-  // Ensure all managers associated with this hotel branch are actively assigned to ALL its floors
-  try {
-    const { data: bFloors } = await supabase
+  // Delete only explicitly removed, empty floors. Any linked parking data
+  // blocks removal above; ordinary page reads never prune or create rows.
+  if (removedFloors.length) {
+    const { error: deleteFloorsError } = await supabase
       .from("parking_floors")
-      .select("id")
-      .eq("building_id", building_id);
-
-    const bFloorIds = (bFloors || []).map((f) => f.id);
-    if (bFloorIds.length > 0) {
-      const { data: existingMas } = await supabase
-        .from("manager_assignments")
-        .select("manager_id")
-        .in("floor_id", bFloorIds);
-
-      const managerIds = [...new Set((existingMas || []).map((m) => m.manager_id).filter(Boolean))];
-
-      for (const mId of managerIds) {
-        for (const fId of bFloorIds) {
-          const { data: existing } = await supabase
-            .from("manager_assignments")
-            .select("id")
-            .eq("manager_id", mId)
-            .eq("floor_id", fId)
-            .maybeSingle();
-
-          if (existing) {
-            await supabase.from("manager_assignments").update({ is_active: true }).eq("id", existing.id);
-          } else {
-            await supabase.from("manager_assignments").insert([{
-              manager_id: mId,
-              floor_id: fId,
-              is_active: true,
-              assigned_by: req.user?.id || null
-            }]);
-          }
-        }
-      }
-    }
-  } catch (mErr) {
-    console.warn("Auto manager floor sync warning:", mErr.message);
+      .delete()
+      .in("id", removedFloors.map((floor) => floor.id));
+    if (deleteFloorsError) throw deleteFloorsError;
   }
 
-  return res.status(201).json({
+  if (manager_id) {
+    for (const { floor } of configuredLevels) {
+      const { data: assignments, error: assignmentsError } = await supabase
+        .from("manager_assignments")
+        .select("id, manager_id, is_active")
+        .eq("floor_id", floor.id);
+      if (assignmentsError) throw assignmentsError;
+
+      const current = (assignments || []).find((assignment) => assignment.manager_id === manager_id);
+      const others = (assignments || []).filter((assignment) => assignment.manager_id !== manager_id && assignment.is_active);
+      if (others.length) {
+        const { error: deactivateError } = await supabase
+          .from("manager_assignments")
+          .update({ is_active: false })
+          .in("id", others.map((assignment) => assignment.id));
+        if (deactivateError) throw deactivateError;
+      }
+
+      if (current) {
+        if (!current.is_active) {
+          const { error: activateError } = await supabase
+            .from("manager_assignments")
+            .update({ is_active: true })
+            .eq("id", current.id);
+          if (activateError) throw activateError;
+        }
+      } else {
+        const { error: insertAssignmentError } = await supabase
+          .from("manager_assignments")
+          .insert([{
+            manager_id,
+            floor_id: floor.id,
+            assigned_by: req.user?.id || null,
+            is_active: true
+          }]);
+        if (insertAssignmentError) throw insertAssignmentError;
+      }
+    }
+  }
+
+  return res.status(200).json({
     success: true,
-    message: `Configured ${createdLevels.length} parking level(s) for ${building.building_name}.`,
-    levels: createdLevels
+    message: `Configured ${configuredLevels.length} parking level(s) for ${building.building_name}.`,
+    levels: configuredLevels
   });
 });
 
@@ -798,6 +819,15 @@ const getFloors = handle("fetch floors", async (req, res) => {
       : { data: [] }
   ]);
 
+  const areasRes = floorIds.length > 0
+    ? await supabase
+        .from("parking_areas")
+        .select("floor_id, block_code, created_at")
+        .in("floor_id", floorIds)
+        .order("created_at", { ascending: true })
+    : { data: [], error: null };
+  if (areasRes.error) throw areasRes.error;
+
   if (assignRes.error) throw assignRes.error;
 
   // Also query active valet assignments for these floors
@@ -832,6 +862,10 @@ const getFloors = handle("fetch floors", async (req, res) => {
 
   const byFloor = new Map((assignRes.data || []).map((a) => [a.floor_id, a]));
   const slotsList = slotsRes.data || [];
+  const blockCodeByFloor = new Map();
+  for (const area of areasRes.data || []) {
+    if (!blockCodeByFloor.has(area.floor_id)) blockCodeByFloor.set(area.floor_id, area.block_code);
+  }
 
   return res.json({
     success: true,
@@ -845,6 +879,7 @@ const getFloors = handle("fetch floors", async (req, res) => {
         is_assigned: Boolean(activeValet),
         assigned_valet: activeValet?.valet || (activeValet ? { id: activeValet.valet_id } : null),
         total_slots: fSlots.length,
+        block_code: blockCodeByFloor.get(floor.id) || null,
         occupied_slots: fSlots.filter((s) => s.status === "occupied").length,
         available_slots: fSlots.filter((s) => s.status === "available").length,
         hotel_name: floor.building?.building_name || "Unassigned"

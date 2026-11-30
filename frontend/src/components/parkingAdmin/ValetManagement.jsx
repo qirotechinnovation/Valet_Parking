@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useRef, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
-import { RefreshCw, Search, Users, UserCheck, Shield, Car, Check, CircleDot, Clock, TriangleAlert, Plus, ChevronDown } from "lucide-react";
+import { RefreshCw, Search, Users, UserCheck, Shield, Car, Check, CircleDot, Clock, TriangleAlert, Plus, ChevronDown, X } from "lucide-react";
 import { getParkingStaff, getParkingSessions, assignValet } from "../../api/parkingApi";
 import { createStaff, updateStaff, updateStaffStatus } from "../../api/staffApi";
 import { getBuildings, getFloors, getBlocksByFloor, getSlotsByFloor } from "../../api/areaApi";
@@ -180,6 +180,7 @@ function ValetManagement() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [approvingStaffId, setApprovingStaffId] = useState(null);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
@@ -454,7 +455,20 @@ function ValetManagement() {
         assignment: activeAssignment
           ? activeAssignment.vehicle?.license_plate || `Session #${activeAssignment.id}`
           : "No assignment",
-        status: member.is_active ? "Active" : "Inactive",
+        status: member.is_active
+          ? "Active"
+          : member.approval_status === "rejected"
+            ? "Rejected"
+            : member.role === "valet" && member.approval_status === "pending"
+              ? member.manager_approval_status === "accepted"
+                ? "Accepted · Awaiting Admin"
+                : "Pending Approval"
+              : "Inactive",
+        canApproveRequest:
+          member.role === "valet" &&
+          !member.is_active &&
+          (member.approval_status === "approved" ||
+            (member.approval_status === "pending" && member.manager_approval_status !== "accepted")),
       };
     });
   }, [staff, activeSessions]);
@@ -636,13 +650,13 @@ function ValetManagement() {
       </div>
 
       {successMessage && (
-        <div style={{ background: "#ecfdf5", color: "#047857", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px", fontWeight: "600", fontSize: "13px" }}>
+        <div className="staff-success-message">
           <Check /> {successMessage}
         </div>
       )}
 
       {error && (
-        <div style={{ background: "#fef2f2", color: "#b91c1c", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px", fontWeight: "600", fontSize: "13px" }}>
+        <div className="staff-error-message" role="alert">
           <TriangleAlert /> {error}
         </div>
       )}
@@ -782,27 +796,34 @@ function ValetManagement() {
 
                       <td>
                         <span className={`staff-status-badge ${member.status === "Active" ? "staff-status-active" : "staff-status-inactive"}`}>
-                          {member.status === "Active" ? "Active" : "Pending Approval"}
+                          {member.status}
                         </span>
                       </td>
 
                       <td>
                         <div className="parking-staff-actions">
-                          {member.status !== "Active" && (
+                          {member.canApproveRequest && (
                             <button
                               type="button"
                               className="staff-accept-btn"
+                              disabled={approvingStaffId === (member.user_id || member.id)}
                               onClick={async () => {
+                                const targetUserId = member.user_id || member.id;
+                                setApprovingStaffId(targetUserId);
                                 try {
-                                  const response = await updateStaffStatus(member.user_id || member.id, true);
+                                  const response = await updateStaffStatus(targetUserId, true);
                                   setSuccessMessage(response?.message || `Approved ${member.name} to join branch.`);
                                   await loadData();
                                 } catch (err) {
                                   setError(err.message || "Failed to approve staff.");
+                                } finally {
+                                  setApprovingStaffId(null);
                                 }
                               }}
                             >
-                              ✓ Accept Request
+                              {approvingStaffId === (member.user_id || member.id)
+                                ? "Approving..."
+                                : member.approval_status === "pending" ? "✓ Accept Request" : "Activate Staff"}
                             </button>
                           )}
                           <button
@@ -961,8 +982,9 @@ function ValetManagement() {
                 onClick={() => setShowCreateStaff(false)}
                 disabled={creatingStaff}
                 aria-label="Close add staff form"
+                className="manager-add-staff-close"
               >
-                ×
+                <X size={18} strokeWidth={2.4} aria-hidden="true" />
               </button>
             </div>
 

@@ -1,12 +1,16 @@
-// Manual WhatsApp draft (no API, no tokens).
+// Manual WhatsApp draft.
 // Builds a prefilled wa.me link; the valet reviews and presses Send in WhatsApp.
 
 const DEFAULT_COUNTRY_CODE = "91";
 
 export const getAppBaseUrl = () => {
-  const configuredBase = String(import.meta.env?.VITE_APP_URL || "").trim();
   const currentOrigin =
     typeof window !== "undefined" ? window.location?.origin : "";
+  const configuredValue = String(import.meta.env?.VITE_APP_URL || "").trim();
+  const configuredIsLocal = /^(https?:\/\/)?(localhost|127\.0\.0\.1)(:\d+)?/i.test(configuredValue);
+  const configuredBase = import.meta.env?.PROD && configuredIsLocal
+    ? ""
+    : configuredValue;
   const base = configuredBase || currentOrigin || "http://localhost:5173";
   const absoluteBase = /^[a-z][a-z\d+.-]*:\/\//i.test(base)
     ? base
@@ -27,15 +31,14 @@ export const normalizePhone = (raw) => {
   return digits;
 };
 
-/** Build a customer portal URL using a signed customer access token. */
-export const buildCustomerDashboardLink = (phone, token) => {
-  if (!token) return "";
+/** Build the phone-based Customer Portal URL used by WhatsApp messages. */
+export const buildCustomerDashboardLink = (phone) => {
   const raw = String(phone || "").trim();
   const digits = raw.replace(/\D/g, "");
   const base = getAppBaseUrl();
   const queryPhone = digits.length >= 10 ? digits.slice(-10) : digits;
   return queryPhone
-    ? `${base}/customer-mobile/${queryPhone}?token=${encodeURIComponent(token)}`
+    ? `${base}/customer-mobile/${queryPhone}`
     : "";
 };
 
@@ -66,13 +69,13 @@ export const getCustomerPhone = (session = {}) => {
   return String(raw || "").trim();
 };
 
-export const buildParkedMessage = (session = {}, portalToken = "") => {
+export const buildParkedMessage = (session = {}) => {
   const vehicle = extractVehicle(session);
   const customer = extractCustomer(session);
   const plate = vehicle.license_plate || session.license_plate || "your vehicle";
   const slot = session.parking_slot || "-";
   const phone = getCustomerPhone(session);
-  const dashboardLink = buildCustomerDashboardLink(phone, portalToken);
+  const dashboardLink = buildCustomerDashboardLink(phone);
 
   const lines = [
     `Hello ${customer.name || "Customer"},`,
@@ -91,9 +94,9 @@ export const buildParkedMessage = (session = {}, portalToken = "") => {
   return lines.join("\n");
 };
 
-export const buildWhatsAppLink = (session, portalToken) => {
+export const buildWhatsAppLink = (session) => {
   const phone = normalizePhone(getCustomerPhone(session));
-  const text = encodeURIComponent(buildParkedMessage(session, portalToken));
+  const text = encodeURIComponent(buildParkedMessage(session));
   return phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`;
 };
 
@@ -101,12 +104,12 @@ export const openWhatsAppDraft = (session) =>
   openWhatsAppMessage(session, buildParkedMessage);
 
 // ---------- Check-in / Ticket WhatsApp Draft ----------
-export const buildTicketMessage = (session = {}, portalToken = "") => {
+export const buildTicketMessage = (session = {}) => {
   const vehicle = extractVehicle(session);
   const customer = extractCustomer(session);
   const plate = vehicle.license_plate || session.license_plate || "your vehicle";
   const phone = getCustomerPhone(session);
-  const dashboardLink = buildCustomerDashboardLink(phone, portalToken);
+  const dashboardLink = buildCustomerDashboardLink(phone);
 
   const lines = [
     `Hello ${customer.name || "Customer"},`,
@@ -125,48 +128,13 @@ export const buildTicketMessage = (session = {}, portalToken = "") => {
   return lines.join("\n");
 };
 
-const requestCustomerPortalToken = async (session) => {
-  const sessionId = session?.session?.id || session?.session_id || session?.id;
-  const accessToken = localStorage.getItem("access_token");
-  if (!accessToken || !sessionId) {
-    throw new Error("A secure customer portal link is not available for this parking session.");
-  }
-  const apiUrl = import.meta.env.VITE_API_URL || "";
-  const response = await fetch(`${apiUrl}/api/auth/customer-portal-token`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`
-    },
-    body: JSON.stringify({ session_id: sessionId })
-  });
-  const result = await response.json();
-  if (!response.ok || !result.success || !result.token) {
-    throw new Error(result.message || "Unable to create the customer portal link.");
-  }
-  return result.token;
-};
-
-const openWhatsAppMessage = async (session, messageBuilder) => {
-  const popup = window.open("about:blank", "_blank");
-
-  try {
-    const portalToken = await requestCustomerPortalToken(session);
-    const phone = normalizePhone(getCustomerPhone(session));
-    const text = encodeURIComponent(messageBuilder(session, portalToken));
-    const whatsappUrl = phone
-      ? `https://wa.me/${phone}?text=${text}`
-      : `https://wa.me/?text=${text}`;
-    if (popup) {
-      popup.opener = null;
-      popup.location.replace(whatsappUrl);
-    } else {
-      window.alert("Allow pop-ups to open the WhatsApp message.");
-    }
-  } catch (error) {
-    popup?.close();
-    window.alert(error.message || "Unable to open the WhatsApp message.");
-  }
+const openWhatsAppMessage = (session, messageBuilder) => {
+  const phone = normalizePhone(getCustomerPhone(session));
+  const text = encodeURIComponent(messageBuilder(session));
+  const whatsappUrl = phone
+    ? `https://wa.me/${phone}?text=${text}`
+    : `https://wa.me/?text=${text}`;
+  window.open(whatsappUrl, "_blank", "noopener,noreferrer");
 };
 
 export const openTicketDraft = (session) =>
@@ -196,11 +164,11 @@ export const openRetrievalRequestOnWhatsApp = (session) => {
 };
 
 /** Draft the VALET sends when the car is on its way / ready. */
-export const buildReadyMessage = (session = {}, portalToken = "") => {
+export const buildReadyMessage = (session = {}) => {
   const vehicle = extractVehicle(session);
   const customer = extractCustomer(session);
   const phone = getCustomerPhone(session);
-  const dashboardLink = buildCustomerDashboardLink(phone, portalToken);
+  const dashboardLink = buildCustomerDashboardLink(phone);
 
   const lines = [
     `Hello ${customer.name || "Customer"},`,

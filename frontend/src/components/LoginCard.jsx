@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { getApiBaseUrl } from "../api/apiConfig";
 import Chatbot from "./Chatbot";
 
 function RegistrationSelect({ label, value, options, onChange, variant = "" }) {
@@ -73,7 +74,11 @@ function LoginCard() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    searchParams.get("reason") === "session-expired"
+      ? "Your session expired or belongs to a different database. Please sign in again."
+      : ""
+  );
   const [successMsg, setSuccessMsg] = useState("");
 
   // Staff registration state
@@ -92,7 +97,13 @@ function LoginCard() {
 
   // Fetch available hotel branches for staff registration
   useEffect(() => {
-    const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
+    let apiUrl;
+    try {
+      apiUrl = getApiBaseUrl();
+    } catch (err) {
+      console.warn("Could not load branches for registration:", err);
+      return;
+    }
     fetch(`${apiUrl}/api/auth/branches`)
       .then((res) => res.json())
       .then((data) => {
@@ -127,7 +138,7 @@ function LoginCard() {
     try {
       setLoading(true);
 
-      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
+      const apiUrl = getApiBaseUrl();
 
       const response = await fetch(`${apiUrl}/api/auth/login`, {
         method: "POST",
@@ -191,7 +202,7 @@ function LoginCard() {
 
     try {
       setLoading(true);
-      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
+      const apiUrl = getApiBaseUrl();
 
       const res = await fetch(`${apiUrl}/api/auth/staff-register`, {
         method: "POST",
@@ -259,7 +270,7 @@ function LoginCard() {
 
         {/* ERROR DISPLAY */}
         {error && (
-          <div className="vp-error-banner" role="alert" style={{ marginBottom: "14px" }}>
+          <div className="vp-error-banner" aria-live="assertive" style={{ marginBottom: "14px" }}>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <circle cx="8" cy="8" r="7" stroke="currentColor" strokeWidth="1.5" />
               <path d="M8 5v3.5M8 11v.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />

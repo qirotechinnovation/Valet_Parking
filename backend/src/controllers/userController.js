@@ -162,6 +162,7 @@ const createStaff = async (req, res) => {
       phone,
       hotel_id,
       floor_id,
+      block_id,
       position_name,
     } = req.body;
 
@@ -186,6 +187,7 @@ const createStaff = async (req, res) => {
     }
 
     let targetHotelId = hotel_id;
+    let selectedValetBlock = null;
     if (req.user?.role === "manager") {
       if (role !== "valet") {
         return res.status(403).json({
@@ -258,6 +260,23 @@ const createStaff = async (req, res) => {
         });
       }
 
+      if (block_id) {
+        const { data: block, error: blockError } = await supabase
+          .from("parking_areas")
+          .select("id, floor_id, block_code")
+          .eq("id", block_id)
+          .eq("floor_id", floor_id)
+          .maybeSingle();
+        if (blockError) throw blockError;
+        if (!block) {
+          return res.status(400).json({
+            success: false,
+            message: "The selected block does not belong to the selected floor."
+          });
+        }
+        selectedValetBlock = block;
+      }
+
       const { data: selectedFloor, error: selectedFloorError } = await supabase
         .from("parking_floors")
         .select("id, floor_name")
@@ -299,6 +318,12 @@ const createStaff = async (req, res) => {
         });
       }
     }
+    if (role === "valet" && block_id && !floor_id) {
+      return res.status(400).json({
+        success: false,
+        message: "Select a floor before assigning a block."
+      });
+    }
 
     const {
       data: authData,
@@ -328,7 +353,9 @@ const createStaff = async (req, res) => {
           auth_user_id: authData.user.id,
           name,
           email,
-          role
+          role,
+          phone: phone || null,
+          approval_status: "approved"
         }
       ])
       .select()
@@ -395,16 +422,8 @@ const createStaff = async (req, res) => {
 
         if (floorsError) throw floorsError;
 
-        if (!floors || floors.length === 0) {
-          const { data: defaultFloor, error: defaultFloorError } = await supabase
-            .from("parking_floors")
-            .insert([{ building_id: targetHotelId, floor_name: "Ground Floor", floor_number: 0 }])
-            .select()
-            .single();
-          if (defaultFloorError) throw defaultFloorError;
-          if (defaultFloor) floors = [defaultFloor];
-        }
-
+        // Staff creation must not provision infrastructure. Floors and slots
+        // are created only by the explicit Configure save action.
         if (floors && floors.length > 0) {
           const assignedFloor = floor_id
             ? floors.find((floor) => floor.id === floor_id)
@@ -429,7 +448,11 @@ const createStaff = async (req, res) => {
             }));
             await supabase.from("manager_assignments").insert(managerRecords);
           } else if (role === "valet" && employee?.id) {
-            let targetPostName = position_name ? String(position_name).trim() : "Main Post";
+            const positionName = String(position_name || "").trim();
+            let targetPostName = [
+              selectedValetBlock ? `Block ${selectedValetBlock.block_code}` : "",
+              positionName
+            ].filter(Boolean).join(" · ") || "Main Post";
             const slotId = req.body.slot_id;
             if (slotId) {
               try {
@@ -543,13 +566,10 @@ const getAllStaff = async (req, res) => {
     const hotelId = req.query.hotelId || req.query.building_id;
     const roleFilter = req.query.role;
 
-    const {
-      data: users,
-      error
-    } = await supabase
+    let { data: users, error } = await supabase
       .from("users")
       .select(
-        "id, name, email, role, created_at, auth_user_id, is_active"
+        "id, name, email, phone, role, created_at, auth_user_id, is_active, approval_status, admin_approval_status, manager_approval_status"
       )
       .in("role", [
         "super_admin",
@@ -563,6 +583,38 @@ const getAllStaff = async (req, res) => {
       .order("created_at", {
         ascending: false
       });
+
+    // Older Supabase databases may not have had the staff approval migration
+    // applied yet. Keep the staff directory available using the legacy
+    // is_active field while clearly deriving its best available status.
+    const missingApprovalStatusColumn =
+      error &&
+      (error.code === "42703" ||
+        /approval_status.*does not exist|column .*approval_status/i.test(error.message || ""));
+
+    if (missingApprovalStatusColumn) {
+      const legacyResult = await supabase
+        .from("users")
+        .select("id, name, email, phone, role, created_at, auth_user_id, is_active")
+        .in("role", [
+          "super_admin",
+          "manager",
+          "parking_admin",
+          "valet_attendant",
+          "reception_security",
+          "valet",
+          "cashier"
+        ])
+        .order("created_at", { ascending: false });
+
+      users = (legacyResult.data || []).map((user) => ({
+        ...user,
+        approval_status: user.is_active ? "approved" : "pending",
+        admin_approval_status: user.is_active ? "accepted" : "pending",
+        manager_approval_status: user.is_active ? "accepted" : "pending"
+      }));
+      error = legacyResult.error;
+    }
 
     if (error) {
       return res.status(400).json({
@@ -603,13 +655,13 @@ const getAllStaff = async (req, res) => {
 
     let staff = await Promise.all(
       (users || []).map(async (user) => {
-        let phone = null;
+        let phone = user.phone || null;
         let employee_id = null;
         let employee_is_active = null;
 
         if (user.role === "valet") {
           const employee = await getEmployeeByEmail(user.email);
-          phone = employee?.phone || null;
+          phone = employee?.phone || phone;
           employee_id = employee?.id || null;
           employee_is_active = employee?.is_active ?? null;
         }
@@ -665,7 +717,9 @@ const getAllStaff = async (req, res) => {
     if (req.user?.role === "manager" || req.user?.role === "parking_admin") {
       const scope = await getAreaScope(req.user);
       if (scope.buildingId) {
-        staff = staff.filter((s) => s.hotel_id === scope.buildingId);
+        staff = staff.filter(
+          (s) => s.hotel_id === scope.buildingId && s.approval_status !== "rejected"
+        );
       } else {
         staff = [];
       }
@@ -709,7 +763,7 @@ const getStaffById = async (req, res) => {
     } = await supabase
       .from("users")
       .select(
-        "id, name, email, role, created_at, auth_user_id, is_active"
+        "id, name, email, phone, role, created_at, auth_user_id, is_active, approval_status"
       )
       .eq("id", id)
       .single();
@@ -766,7 +820,7 @@ const updateStaff = async (req, res) => {
     } = await supabase
       .from("users")
       .select(
-        "id, name, email, role, is_active"
+        "id, name, email, role, is_active, approval_status, admin_approval_status, manager_approval_status"
       )
       .eq("id", id)
       .single();
@@ -806,6 +860,54 @@ const updateStaff = async (req, res) => {
         message:
           "Phone number is required when assigning the valet role."
       });
+    }
+
+    const hotel_id = req.body.hotel_id;
+    const requestedFloorId = req.body.floor_id;
+    const requestedBlockId = req.body.block_id;
+    let validatedValetFloor = null;
+    let validatedValetBlock = null;
+    if (role === "valet" && hotel_id) {
+      let floorQuery = supabase
+        .from("parking_floors")
+        .select("id, building_id")
+        .eq("building_id", hotel_id);
+      if (requestedFloorId) {
+        floorQuery = floorQuery.eq("id", requestedFloorId);
+      } else {
+        floorQuery = floorQuery.order("floor_number", { ascending: true }).limit(1);
+      }
+
+      const { data: targetFloor, error: floorError } = await floorQuery.maybeSingle();
+      if (floorError) {
+        return res.status(400).json({ success: false, message: floorError.message });
+      }
+      if (!targetFloor) {
+        return res.status(400).json({
+          success: false,
+          message: requestedFloorId
+            ? "The selected floor does not belong to the selected hotel branch. Refresh the branch and floor choices, then try again."
+            : "No parking floor is configured for the selected hotel branch. Configure a floor before assigning this Valet."
+        });
+      }
+      validatedValetFloor = targetFloor;
+    }
+
+    if (role === "valet" && requestedBlockId) {
+      if (!requestedFloorId) {
+        return res.status(400).json({ success: false, message: "Select a floor before assigning a block." });
+      }
+      const { data: block, error: blockError } = await supabase
+        .from("parking_areas")
+        .select("id, floor_id, block_code")
+        .eq("id", requestedBlockId)
+        .eq("floor_id", requestedFloorId)
+        .maybeSingle();
+      if (blockError) return res.status(400).json({ success: false, message: blockError.message });
+      if (!block || !validatedValetFloor) {
+        return res.status(400).json({ success: false, message: "The selected block does not belong to the selected floor." });
+      }
+      validatedValetBlock = block;
     }
 
     const {
@@ -946,19 +1048,18 @@ const updateStaff = async (req, res) => {
       }
     }
 
-    const hotel_id = req.body.hotel_id;
-    const requestedFloorId = req.body.floor_id;
     if (hotel_id) {
       try {
-        let floorId = requestedFloorId;
+        let floorId = validatedValetFloor?.id || requestedFloorId;
         if (!floorId) {
-          const { data: floors } = await supabase
+          const { data: floors, error: floorsError } = await supabase
             .from("parking_floors")
             .select("id")
             .eq("building_id", hotel_id)
             .order("floor_number", { ascending: true })
             .limit(1);
-          if (floors && floors.length > 0) floorId = floors[0].id;
+          if (floorsError) throw floorsError;
+          if (floors?.length) floorId = floors[0].id;
         }
 
         if (floorId) {
@@ -976,79 +1077,104 @@ const updateStaff = async (req, res) => {
             }]);
           } else if (role === "valet") {
             const employee = await getEmployeeByEmail(user.email);
-            if (employee?.id) {
-              // Check if floor is already assigned to ANOTHER active valet
-              const { data: activeAssignments } = await supabase
-                .from("valet_assignments")
-                .select("id, valet_id")
-                .eq("floor_id", floorId)
-                .eq("is_active", true);
+            if (!employee?.id) throw new Error("Valet employee record not found for this account.");
 
-              const assignedToOther = (activeAssignments || []).find((a) => a.valet_id !== employee.id);
-              if (assignedToOther) {
-                return res.status(409).json({
+            const { data: activeOnFloor, error: activeOnFloorError } = await supabase
+              .from("valet_assignments")
+              .select("id, valet_id")
+              .eq("floor_id", floorId)
+              .eq("is_active", true);
+            if (activeOnFloorError) throw activeOnFloorError;
+
+            if ((activeOnFloor || []).some((assignment) => assignment.valet_id !== employee.id)) {
+              return res.status(409).json({
+                success: false,
+                message: "This floor is already assigned to another active Valet. Choose an available floor."
+              });
+            }
+
+            const positionName = String(req.body.position_name || "").trim();
+            let targetPostName = [
+              validatedValetBlock ? `Block ${validatedValetBlock.block_code}` : "",
+              positionName
+            ].filter(Boolean).join(" · ") || "Main Post";
+            const slotId = req.body.slot_id;
+            if (slotId) {
+              const { data: slot, error: slotError } = await supabase
+                .from("parking_slots")
+                .select("id, slot_number, floor_id")
+                .eq("id", slotId)
+                .maybeSingle();
+              if (slotError) throw slotError;
+              if (slot && slot.floor_id !== floorId) {
+                return res.status(400).json({
                   success: false,
-                  message: "This floor is already assigned to another active Valet. Duplicate assignments are not allowed."
+                  message: "The selected parking slot does not belong to the selected branch floor."
                 });
               }
+              if (slot) targetPostName = `Slot ${slot.slot_number}`;
+            }
 
-              await supabase
+            let { data: post, error: postError } = await supabase
+              .from("valet_posts")
+              .select("id")
+              .eq("floor_id", floorId)
+              .ilike("post_name", targetPostName)
+              .limit(1)
+              .maybeSingle();
+            if (postError) throw postError;
+
+            if (!post) {
+              const { data: newPost, error: newPostError } = await supabase
+                .from("valet_posts")
+                .insert([{ floor_id: floorId, post_name: targetPostName }])
+                .select("id")
+                .single();
+              if (newPostError) throw newPostError;
+              post = newPost;
+            }
+
+            const { data: previousAssignments, error: previousError } = await supabase
+              .from("valet_assignments")
+              .select("id")
+              .eq("valet_id", employee.id)
+              .eq("is_active", true);
+            if (previousError) throw previousError;
+
+            if (previousAssignments?.length) {
+              const { error: deactivateError } = await supabase
                 .from("valet_assignments")
                 .update({ is_active: false })
-                .eq("valet_id", employee.id);
+                .in("id", previousAssignments.map((assignment) => assignment.id));
+              if (deactivateError) throw deactivateError;
+            }
 
-              let targetPostName = req.body.position_name ? String(req.body.position_name).trim() : "Main Post";
-              const slotId = req.body.slot_id;
-              if (slotId) {
-                try {
-                  const { data: slot } = await supabase
-                    .from("parking_slots")
-                    .select("id, slot_number, status")
-                    .eq("id", slotId)
-                    .maybeSingle();
-                  if (slot) {
-                    targetPostName = `Slot ${slot.slot_number}`;
-                    await supabase
-                      .from("parking_slots")
-                      .update({ status: "assigned" })
-                      .eq("id", slot.id);
-                  }
-                } catch (slotErr) {
-                  console.warn("Update slot assignment warning:", slotErr.message);
-                }
+            const { error: assignmentError } = await supabase
+              .from("valet_assignments")
+              .insert([{
+                valet_id: employee.id,
+                floor_id: floorId,
+                post_id: post.id,
+                assigned_by: req.user?.id || null,
+                is_active: true
+              }]);
+            if (assignmentError) {
+              if (previousAssignments?.length) {
+                await supabase
+                  .from("valet_assignments")
+                  .update({ is_active: true })
+                  .in("id", previousAssignments.map((assignment) => assignment.id));
               }
-
-              let { data: post } = await supabase
-                .from("valet_posts")
-                .select("id")
-                .eq("floor_id", floorId)
-                .ilike("post_name", targetPostName)
-                .limit(1)
-                .maybeSingle();
-
-              if (!post) {
-                const { data: newPost } = await supabase
-                  .from("valet_posts")
-                  .insert([{ floor_id: floorId, post_name: targetPostName }])
-                  .select()
-                  .single();
-                post = newPost;
-              }
-
-              if (post) {
-                await supabase.from("valet_assignments").insert([{
-                  valet_id: employee.id,
-                  floor_id: floorId,
-                  post_id: post.id,
-                  assigned_by: req.user?.id || null,
-                  is_active: true
-                }]);
-              }
+              throw assignmentError;
             }
           }
         }
       } catch (uAssignErr) {
-        console.warn("Update hotel assign warning:", uAssignErr.message);
+        console.error("Update hotel assignment error:", uAssignErr);
+        return res.status(400).json({
+          success: false,
+          message: uAssignErr.message || "Failed to update staff branch assignment."
+        });
       }
     }
 
@@ -1092,7 +1218,7 @@ const updateStaffStatus = async (req, res) => {
     } = await supabase
       .from("users")
       .select(
-        "id, name, email, role, is_active"
+        "id, name, email, role, is_active, approval_status"
       )
       .eq("id", id)
       .single();
@@ -1107,9 +1233,21 @@ const updateStaffStatus = async (req, res) => {
       });
     }
 
+    if (is_active && existingUser.approval_status === "rejected") {
+      return res.status(409).json({
+        success: false,
+        message: "A rejected joining request cannot be approved or activated."
+      });
+    }
+
     let approvalBranchId = null;
-    if (req.user?.role === "manager") {
-      if (!is_active || existingUser.is_active || existingUser.role !== "valet") {
+    const isManagerApprover = ["manager", "parking_admin"].includes(req.user?.role);
+    if (isManagerApprover) {
+      if (
+        !is_active ||
+        existingUser.role !== "valet" ||
+        (existingUser.is_active && existingUser.approval_status !== "pending")
+      ) {
         return res.status(403).json({
           success: false,
           message: "Managers can only approve pending valet staff assigned to their branch."
@@ -1145,19 +1283,112 @@ const updateStaffStatus = async (req, res) => {
       approvalBranchId = scope.buildingId;
     }
 
+    // Public Valet joining requests require independent Admin and Manager
+    // decisions. The database function locks this users row and atomically
+    // records only this caller's decision before activating the account.
+    if (
+      existingUser.role === "valet" &&
+      existingUser.approval_status === "pending"
+    ) {
+      if (!is_active) {
+        return res.status(400).json({
+          success: false,
+          message: "A pending Valet request must be approved or rejected, not deactivated."
+        });
+      }
+
+      const approver = isManagerApprover ? "manager" : "admin";
+      const { data: approvalResult, error: approvalError } = await supabase.rpc(
+        "approve_valet_joining_request",
+        { p_user_id: id, p_approver: approver }
+      );
+
+      if (approvalError) {
+        if (approvalError.code === "P0001") {
+          return res.status(409).json({ success: false, message: approvalError.message });
+        }
+        throw approvalError;
+      }
+
+      const user = approvalResult?.user;
+      if (!user) {
+        return res.status(500).json({ success: false, message: "The approval result was incomplete." });
+      }
+
+      if (approvalResult.activated) {
+        const employee = await getEmployeeByEmail(existingUser.email);
+        if (employee) {
+          const { error: employeeError } = await supabase
+            .from("employees")
+            .update({ is_active: true })
+            .eq("id", employee.id);
+          if (employeeError) throw employeeError;
+
+          const { error: assignmentError } = await supabase
+            .from("valet_assignments")
+            .update({ is_active: true })
+            .eq("valet_id", employee.id);
+          if (assignmentError) throw assignmentError;
+        }
+      }
+
+      const fullyApproved = user.approval_status === "approved" && user.is_active;
+      const approverLabel = approver === "admin" ? "Admin" : "Manager";
+      let message = fullyApproved
+        ? `${existingUser.name}'s Valet request is fully approved and the account is active.`
+        : !approvalResult.changed
+          ? `${approverLabel} approval is already recorded. Waiting for the other approval.`
+          : user[`${approver}_approval_status`] === "accepted"
+            ? `${approverLabel} approval is recorded. Waiting for the other approval.`
+          : "Approval recorded.";
+
+      // Keep the existing in-app Admin notice when a Manager approves a request.
+      if (approvalBranchId && approvalResult.changed) {
+        const [{ data: admins, error: adminsError }, { data: building, error: buildingError }] = await Promise.all([
+          supabase.from("users").select("id").eq("role", "super_admin").eq("is_active", true),
+          supabase.from("parking_buildings").select("building_name").eq("id", approvalBranchId).maybeSingle()
+        ]);
+        if (!adminsError && !buildingError && admins?.length) {
+          const notifications = admins.map((admin) => ({
+            parking_session_id: null,
+            recipient_type: "super_admin",
+            recipient_id: admin.id,
+            message: `${req.user.name || "The Branch Manager"} recorded Manager approval for ${existingUser.name}'s Valet joining request at ${building?.building_name || "the assigned branch"}.`,
+            channel: "in_app",
+            status: "sent",
+            sent_at: new Date().toISOString()
+          }));
+          const { error: notificationError } = await supabase.from("notifications").insert(notifications);
+          if (notificationError) console.error("Admin approval notification insert error:", notificationError);
+        } else if (adminsError || buildingError) {
+          console.error("Admin approval notification lookup error:", adminsError || buildingError);
+        }
+      }
+
+      return res.status(200).json({ success: true, message, user });
+    }
+
     const {
       data: user,
       error
     } = await supabase
       .from("users")
       .update({
-        is_active
+        is_active,
+        ...(is_active ? { approval_status: "approved" } : {})
       })
       .eq("id", id)
+      .eq("approval_status", existingUser.approval_status)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error || !user) {
+      if (!error && !user) {
+        return res.status(409).json({
+          success: false,
+          message: "This staff request changed while it was being processed. Refresh and try again."
+        });
+      }
       return res.status(400).json({
         success: false,
         message:
@@ -1270,10 +1501,84 @@ const updateStaffStatus = async (req, res) => {
   }
 };
 
+const rejectStaffRequest = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { data: staffMember, error: lookupError } = await supabase
+      .from("users")
+      .select("id, name, email, role, is_active, approval_status, admin_approval_status, manager_approval_status")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (lookupError) throw lookupError;
+    if (!staffMember) {
+      return res.status(404).json({ success: false, message: "Staff request not found." });
+    }
+    if (!["manager", "parking_admin", "valet"].includes(staffMember.role)) {
+      return res.status(400).json({ success: false, message: "This account is not a staff joining request." });
+    }
+    if (staffMember.approval_status !== "pending") {
+      return res.status(409).json({ success: false, message: "Only pending joining requests can be rejected." });
+    }
+
+    const { data: rejectedStaff, error: updateError } = await supabase
+      .from("users")
+      .update({
+        approval_status: "rejected",
+        is_active: false,
+        ...(staffMember.role === "valet" ? { admin_approval_status: "rejected" } : {})
+      })
+      .eq("id", id)
+      .eq("approval_status", "pending")
+      .select("id, name, email, role, is_active, approval_status, admin_approval_status, manager_approval_status")
+      .maybeSingle();
+
+    if (updateError) throw updateError;
+    if (!rejectedStaff) {
+      return res.status(409).json({ success: false, message: "This joining request has already been processed." });
+    }
+
+    if (staffMember.role === "valet") {
+      const employee = await getEmployeeByEmail(staffMember.email);
+      if (employee) {
+        const { error: employeeError } = await supabase
+          .from("employees")
+          .update({ is_active: false })
+          .eq("id", employee.id);
+        if (employeeError) throw employeeError;
+        const { error: assignmentError } = await supabase
+          .from("valet_assignments")
+          .update({ is_active: false })
+          .eq("valet_id", employee.id);
+        if (assignmentError) throw assignmentError;
+      }
+    } else {
+      const { error: assignmentError } = await supabase
+        .from("manager_assignments")
+        .update({ is_active: false })
+        .eq("manager_id", staffMember.id);
+      if (assignmentError) throw assignmentError;
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `${staffMember.name}'s joining request was rejected.`,
+      user: rejectedStaff
+    });
+  } catch (error) {
+    console.error("Reject staff request error:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to reject staff request."
+    });
+  }
+};
+
 module.exports = {
   createStaff,
   getAllStaff,
   getStaffById,
   updateStaff,
-  updateStaffStatus
+  updateStaffStatus,
+  rejectStaffRequest
 };

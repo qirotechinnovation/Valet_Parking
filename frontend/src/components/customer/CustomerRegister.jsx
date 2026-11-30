@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { getApiBaseUrl } from "../../api/apiConfig";
 import Hero from "../Hero";
 
 function CustomerRegister() {
@@ -55,8 +56,7 @@ function CustomerRegister() {
     try {
       setLoading(true);
 
-      const apiUrl =
-        import.meta.env.VITE_API_URL || "http://localhost:5000";
+      const apiUrl = getApiBaseUrl();
 
       const response = await fetch(
         `${apiUrl}/api/auth/customer-register`,

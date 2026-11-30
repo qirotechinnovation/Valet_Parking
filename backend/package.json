@@ -6,7 +6,17 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node server.js",
-    "reset:demo": "node reset-demo-data.js"
+    "reset:demo": "node reset-demo-data.js",
+    "db:migrate:dry": "node scripts/migrateSupabase.js --dry-run",
+    "db:migrate": "node scripts/migrateSupabase.js --execute",
+    "db:migrate:verify": "node scripts/verifyMigration.js",
+    "db:seed:dry": "node scripts/seedExistingData.js --dry-run",
+    "db:seed": "node scripts/seedExistingData.js --execute",
+    "db:seed:verify": "node scripts/verifyMigration.js --seed",
+    "db:seed:new:dry": "node scripts/seedNewDatabase.js --dry-run",
+    "db:seed:new": "node scripts/seedNewDatabase.js --execute",
+    "db:seed:new:verify": "node scripts/seedNewDatabase.js --verify",
+    "auth:reset-password": "node scripts/resetAuthPassword.js"
   },
   "keywords": [],
   "author": "",

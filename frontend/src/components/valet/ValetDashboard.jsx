@@ -118,13 +118,19 @@ function ValetDashboard() {
       return {};
     }
   }, []);
+  // The live dashboard API resolves the branch from the Valet's active
+  // valet_assignments -> floor -> building relationship. Do not use cached
+  // login data for branch display; Admin/Manager assignment changes must show.
   const hotelName =
-    currentUser?.assigned_hotel_name ||
-    currentUser?.hotel_name ||
-    currentUser?.branch_name ||
+    valet?.branch_name ||
+    valet?.assigned_hotel_name ||
     valet?.hotel_name ||
-    valet?.building_name ||
-    "Conrad Pune";
+    valet?.assigned_hotel?.building_name ||
+    (
+      valet?.assigned_hotel_count > 1
+        ? "Multiple branches assigned"
+        : "Branch not assigned"
+    );
   const [sessions, setSessions] = useState([]);
   const [retrievalRequests, setRetrievalRequests] = useState([]);
 
@@ -135,6 +141,12 @@ function ValetDashboard() {
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [justParked, setJustParked] = useState(null);
+
+  useEffect(() => {
+    if (!justParked) return undefined;
+    const timeoutId = window.setTimeout(() => setJustParked(null), 4000);
+    return () => window.clearTimeout(timeoutId);
+  }, [justParked]);
 
   const [selectedSession, setSelectedSession] = useState(null);
   const [detailInspections, setDetailInspections] = useState([]);
@@ -571,6 +583,17 @@ function ValetDashboard() {
       return;
     }
 
+    const selectedSlotIsAvailable = availableSlots.some((slot) => {
+      const number = slot?.slot_number ?? slot?.slotNumber ?? slot?.number ?? slot?.id;
+      return String(number) === String(selectedSlot);
+    });
+    if (!selectedSlotIsAvailable) {
+      setSelectedSlot("");
+      setError("That slot is already assigned or unavailable. Please select another slot.");
+      await loadSlots();
+      return;
+    }
+
     try {
       setActionLoading(
         `assign-slot-${slotModalSession.id}`
@@ -752,7 +775,7 @@ function ValetDashboard() {
       )}
 
       {successMessage && (
-        <div className="valet-alert valet-alert-success">
+        <div className="valet-alert valet-alert-success valet-toast" role="status" aria-live="polite">
           <CheckCircle2 size={18} />
           <span>{successMessage}</span>
 
@@ -793,12 +816,10 @@ function ValetDashboard() {
           title={`Welcome Back, ${valet?.name || currentUser?.name || "Valet"}!`}
         >
           <div className="lux-branch-selector">
-            {hotelName && (
-              <span className="lux-branch-all-button valet-dashboard-location">
-                <MapPin size={14} />
-                <span>{hotelName}</span>
-              </span>
-            )}
+            <span className="lux-branch-all-button valet-dashboard-location">
+              <MapPin size={14} />
+              <span>{hotelName}</span>
+            </span>
           </div>
         </DashboardHero>
 
@@ -1130,42 +1151,50 @@ function ValetDashboard() {
             </div>
 
             <div className="slot-selection-grid">
-              {availableSlots.length === 0 ? (
+              {slots.length === 0 ? (
                 <div className="no-slots">
                   <MapPin size={24} />
                   <strong>
-                    No available parking slots
+                    No parking slots configured
                   </strong>
                   <span>
-                    Please wait for a slot to become
-                    available.
+                    Contact your administrator to configure this floor.
                   </span>
                 </div>
               ) : (
-                availableSlots.map((slot) => {
+                slots.map((slot) => {
                   const slotNumber =
                     slot?.slot_number ??
                     slot?.slotNumber ??
                     slot?.number ??
                     slot?.id;
+                  const slotStatus = String(slot?.status || "unavailable").toLowerCase();
+                  const isAvailable = availableSlots.includes(slot);
+                  const isAssigned = Boolean(slot?.session_id) || slotStatus === "occupied";
 
                   const selected =
                     String(selectedSlot) ===
-                    String(slotNumber);
+                      String(slotNumber) && isAvailable;
 
                   return (
                     <button
                       key={slot.id || slotNumber}
-                      className={`slot-option ${
-                        selected ? "selected" : ""
-                      }`}
+                      type="button"
+                      className={`slot-option ${selected ? "selected" : ""} ${!isAvailable ? (isAssigned ? "occupied" : "unavailable") : ""}`}
+                      disabled={!isAvailable}
+                      title={isAssigned
+                        ? `Already assigned${slot?.assigned_vehicle ? ` to ${slot.assigned_vehicle}` : ""}`
+                        : !isAvailable ? `Slot ${slotStatus}` : `Select slot ${slotNumber}`}
                       onClick={() =>
-                        setSelectedSlot(slotNumber)
+                        isAvailable && setSelectedSlot(slotNumber)
                       }
                     >
-                      <MapPin size={17} />
-                      <span>
-                        Slot {slotNumber}
+                      {isAvailable ? <MapPin size={17} /> : <Car size={17} />}
+                      <span className="slot-option-label">
+                        <span>Slot {slotNumber}</span>
+                        {!isAvailable && (
+                          <small>{isAssigned ? "Assigned" : slotStatus === "maintenance" ? "Maintenance" : "Unavailable"}</small>
+                        )}
                       </span>
                     </button>
                   );
@@ -1189,6 +1218,7 @@ function ValetDashboard() {
                 onClick={handleAssignSlot}
                 disabled={
                   !selectedSlot ||
+                  !availableSlots.some((slot) => String(slot?.slot_number ?? slot?.slotNumber ?? slot?.number ?? slot?.id) === String(selectedSlot)) ||
                   actionLoading ===
                     `assign-slot-${slotModalSession.id}`
                 }

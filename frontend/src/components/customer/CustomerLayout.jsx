@@ -5,7 +5,6 @@ import DashboardLayout from "../layout/DashboardLayout";
 import { customerConfig } from "../layout/dashboardConfigs";
 import CustomerDashboard from "./CustomerDashboard";
 import MyVehicles from "./MyVehicles";
-import ParkingHistory from "./ParkingHistory";
 import CustomerProfile from "./CustomerProfile";
 import CustomerFeedback from "./CustomerFeedback";
 import CustomerPayments from "./CustomerPayments";
@@ -54,10 +53,6 @@ function CustomerLayout() {
   const renderPage = () => {
     if (activeTab === "vehicles") {
       return <MyVehicles />;
-    }
-
-    if (activeTab === "history") {
-      return <ParkingHistory />;
     }
 
     if (activeTab === "payments") {

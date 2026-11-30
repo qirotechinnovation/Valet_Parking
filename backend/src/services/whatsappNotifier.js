@@ -1,6 +1,5 @@
 const QRCode = require("qrcode");
 const supabase = require("../config/supabase");
-const { generateCustomerToken } = require("../utils/customerToken");
 const {
   templatesEnabled,
   sendWhatsAppMessage,
@@ -11,15 +10,16 @@ const {
 } = require("../config/whatsapp");
 
 const BRAND = "Valet Parking";
-const FRONTEND_URL = process.env.FRONTEND_URL || process.env.VITE_APP_URL ||
-  (process.env.NODE_ENV === "production" ? "" : "http://localhost:5173");
+const configuredFrontendUrl = process.env.FRONTEND_URL || process.env.VITE_APP_URL || "";
+const frontendUrlIsLocal = /^(https?:\/\/)?(localhost|127\.0\.0\.1)(:\d+)?/i.test(configuredFrontendUrl);
+const FRONTEND_URL = process.env.NODE_ENV === "production"
+  ? (frontendUrlIsLocal ? "" : configuredFrontendUrl)
+  : (configuredFrontendUrl || "http://localhost:5173");
 
 const buildDashboardLinkSuffix = (data) => {
   const digits = String(data?.phone || "").replace(/\D/g, "");
   const queryPhone = digits.length >= 10 ? digits.slice(-10) : digits;
-  return data?.portalToken && queryPhone
-    ? `${queryPhone}?token=${encodeURIComponent(data.portalToken)}`
-    : "";
+  return queryPhone;
 };
 
 const buildDashboardLink = (data) => {
@@ -132,6 +132,10 @@ const EVENTS = {
   }
 };
 
+// Keep the notification audit trail, but never persist a usable bearer link.
+const redactPortalToken = (message) =>
+  String(message || "").replace(/([?&]token=)[^&\s]+/gi, "$1[REDACTED]");
+
 const logNotification = async ({ sessionId, customer, message, status }) => {
   if (!sessionId || !customer?.id) return;
 
@@ -139,7 +143,7 @@ const logNotification = async ({ sessionId, customer, message, status }) => {
     parking_session_id: sessionId,
     recipient_type: "customer",
     recipient_id: customer.id,
-    message,
+    message: redactPortalToken(message),
     channel: "whatsapp",
     status,
     sent_at: status === "sent" ? new Date().toISOString() : null
@@ -245,7 +249,6 @@ const notifyCustomer = async ({ event, sessionId, customer, data = {} }) => {
   if (!data.phone) data.phone = customer.phone;
   let message = "";
   try {
-    if (customer?.id && !data.portalToken) data.portalToken = generateCustomerToken(customer);
     message = EVENTS[event].text(data);
     const media = await buildMedia(event, data);
     await deliver({ phone: customer.phone, event, data, media });

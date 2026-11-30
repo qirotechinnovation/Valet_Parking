@@ -1,5 +1,6 @@
 
 const supabase = require("../config/supabase");
+const { getValetAssignmentScope, sessionInValetScope } = require("../utils/areaScope");
 const {
   createAndSendNotification
 } = require("../services/notificationService");
@@ -113,7 +114,9 @@ const getNotifications = async (req, res) => {
           parking_type,
           status,
           ticket_code,
-          parking_slot
+          parking_slot,
+          parking_position_id,
+          valet_id
         )
       `)
       .order("created_at", { ascending: false });
@@ -139,10 +142,20 @@ const getNotifications = async (req, res) => {
       });
     }
 
+    let result = notifications || [];
+    if (["valet", "valet_attendant"].includes(req.user?.role)) {
+      const scope = await getValetAssignmentScope(req.user);
+      const visible = [];
+      for (const notification of result) {
+        if (await sessionInValetScope(notification.parking_session, scope)) visible.push(notification);
+      }
+      result = visible;
+    }
+
     return res.status(200).json({
       success: true,
-      count: notifications?.length || 0,
-      notifications: notifications || []
+      count: result.length,
+      notifications: result
     });
   } catch (error) {
     console.error("Get notifications error:", error);
@@ -208,7 +221,7 @@ const getMyNotifications = async (req, res) => {
       .select(`
         id, parking_session_id, recipient_type, recipient_id, message, channel, status, sent_at, created_at,
         session:parking_sessions (
-          id, ticket_code, parking_slot,
+          id, ticket_code, parking_slot, parking_position_id, valet_id, status,
           vehicle:vehicles ( license_plate )
         )
       `)
@@ -255,6 +268,15 @@ const getMyNotifications = async (req, res) => {
         vehicle_plate: n.session?.vehicle?.license_plate || null
       };
     });
+
+    if (["valet", "valet_attendant"].includes(req.user?.role)) {
+      const scope = await getValetAssignmentScope(req.user);
+      const visible = [];
+      for (const notification of result) {
+        if (await sessionInValetScope(notification.session, scope)) visible.push(notification);
+      }
+      result = visible;
+    }
 
     if (hotelId && hotelId !== "all") {
       result = result.filter((n) => n.hotel_id === hotelId);

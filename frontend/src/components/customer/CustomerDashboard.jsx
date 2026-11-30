@@ -45,7 +45,14 @@ function CustomerDashboard({ onNavigate, onCustomerLoaded }) {
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState(null);
+
+  useEffect(() => {
+    if (!success) return undefined;
+
+    const timeoutId = window.setTimeout(() => setSuccess(null), 4000);
+    return () => window.clearTimeout(timeoutId);
+  }, [success]);
 
   const load = useCallback(
     async (initial = false) => {
@@ -85,13 +92,21 @@ function CustomerDashboard({ onNavigate, onCustomerLoaded }) {
     try {
       setAction(type);
       setError("");
+      setSuccess(null);
 
       const response =
         type === "request"
           ? await requestVehicleRetrieval(session.id)
           : await cancelVehicleRetrieval(session.id);
 
-      setSuccess(response?.message || "Parking status updated.");
+      if (response?.success === false) {
+        throw new Error(response.message || "Parking status update failed.");
+      }
+
+      setSuccess({
+        id: `${Date.now()}-${Math.random()}`,
+        message: response?.message || "Parking status updated.",
+      });
 
       await load();
     } catch {
@@ -171,15 +186,15 @@ function CustomerDashboard({ onNavigate, onCustomerLoaded }) {
       )}
 
       {success && (
-        <div className="customer-alert success">
+        <div className="customer-alert success customer-toast" role="status" aria-live="polite">
           <CheckCircle2 size={17} />
 
-          <span>{success}</span>
+          <span>{success.message}</span>
 
           <button
             type="button"
             aria-label="Dismiss success message"
-            onClick={() => setSuccess("")}
+            onClick={() => setSuccess(null)}
           >
             <X size={16} />
           </button>

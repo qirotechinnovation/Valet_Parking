@@ -266,29 +266,9 @@ const getValetParkingSlots = async (req, res) => {
       });
     }
 
-    let floorIds = [floorId];
-    const buildingId = post.floor?.building_id || post.floor?.building?.id;
-
-    if (buildingId) {
-      const { data: floors, error } = await supabase
-        .from("parking_floors")
-        .select("id")
-        .eq("building_id", buildingId);
-
-      if (error) {
-        console.error("Get valet parking floors error:", error);
-
-        return res.status(500).json({
-          success: false,
-          message: error.message
-        });
-      }
-
-      floorIds = Array.from(new Set([
-        floorId,
-        ...(floors || []).map((floor) => floor.id)
-      ]));
-    }
+    // Valets are limited to their active assigned floor, not every floor in
+    // the same building/branch.
+    const floorIds = [floorId];
 
     const [slotsResult, gatesResult] = await Promise.all([
       supabase

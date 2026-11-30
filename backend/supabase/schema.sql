@@ -14,6 +14,12 @@ create table if not exists public.users (
   role text not null default 'customer',
   phone text,
   is_active boolean not null default true,
+  approval_status text not null default 'approved'
+    check (approval_status in ('pending', 'approved', 'rejected')),
+  admin_approval_status text not null default 'accepted'
+    check (admin_approval_status in ('pending', 'accepted', 'rejected')),
+  manager_approval_status text not null default 'accepted'
+    check (manager_approval_status in ('pending', 'accepted', 'rejected')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -277,3 +283,65 @@ $$;
 insert into storage.buckets (id, name, public)
 values ('vehicle-inspection-photos', 'vehicle-inspection-photos', true)
 on conflict (id) do nothing;
+
+-- Atomically apply the second-party decision to a Valet joining request.
+create or replace function public.approve_valet_joining_request(
+  p_user_id uuid,
+  p_approver text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.users%rowtype;
+  v_activated boolean := false;
+  v_changed boolean := false;
+begin
+  if p_approver not in ('admin', 'manager') then
+    raise exception using errcode = 'P0001', message = 'Invalid approver.';
+  end if;
+
+  select * into v_user from public.users where id = p_user_id for update;
+  if not found then
+    raise exception using errcode = 'P0001', message = 'Staff request not found.';
+  end if;
+  if v_user.role <> 'valet' then
+    raise exception using errcode = 'P0001', message = 'This is not a valet joining request.';
+  end if;
+  if v_user.approval_status = 'rejected' then
+    raise exception using errcode = 'P0001', message = 'A rejected joining request cannot be approved.';
+  end if;
+
+  if v_user.approval_status = 'pending' then
+    if p_approver = 'admin' and v_user.admin_approval_status = 'pending' then
+      update public.users set admin_approval_status = 'accepted', is_active = false
+      where id = p_user_id and admin_approval_status = 'pending'
+      returning * into v_user;
+      v_changed := true;
+    elsif p_approver = 'manager' and v_user.manager_approval_status = 'pending' then
+      update public.users set manager_approval_status = 'accepted', is_active = false
+      where id = p_user_id and manager_approval_status = 'pending'
+      returning * into v_user;
+      v_changed := true;
+    end if;
+
+    if v_user.admin_approval_status = 'accepted'
+       and v_user.manager_approval_status = 'accepted' then
+      update public.users
+      set approval_status = 'approved', is_active = true
+      where id = p_user_id and approval_status = 'pending'
+      returning * into v_user;
+      v_activated := true;
+    end if;
+  end if;
+
+  return jsonb_build_object('user', to_jsonb(v_user), 'activated', v_activated, 'changed', v_changed);
+end;
+$$;
+
+revoke all on function public.approve_valet_joining_request(uuid, text) from public;
+revoke all on function public.approve_valet_joining_request(uuid, text) from anon;
+revoke all on function public.approve_valet_joining_request(uuid, text) from authenticated;
+grant execute on function public.approve_valet_joining_request(uuid, text) to service_role;

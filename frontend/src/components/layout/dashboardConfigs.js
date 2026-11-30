@@ -105,7 +105,6 @@ export const customerConfig = {
   menu: [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "vehicles", label: "My Vehicles", icon: CarFront },
-    { id: "history", label: "Parking History", icon: History },
     { id: "payments", label: "Payments", icon: CreditCard },
     { id: "feedback", label: "Feedback", icon: MessageSquare },
   ],

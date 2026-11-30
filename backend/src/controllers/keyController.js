@@ -1,8 +1,27 @@
 const supabase = require("../config/supabase");
+const { getValetAssignmentScope, sessionInValetScope } = require("../utils/areaScope");
+
+const valetCanAccessSession = async (user, session) => {
+  if (!["valet", "valet_attendant"].includes(user?.role)) return true;
+  const scope = await getValetAssignmentScope(user);
+  return sessionInValetScope(session, scope);
+};
+
+const assertValetKeyAccess = async (user, parkingSessionId) => {
+  if (!["valet", "valet_attendant"].includes(user?.role)) return true;
+  if (!parkingSessionId) return false;
+  const { data: session, error } = await supabase
+    .from("parking_sessions")
+    .select("id, status, parking_slot, parking_position_id, valet_id")
+    .eq("id", parkingSessionId)
+    .maybeSingle();
+  if (error) throw error;
+  return valetCanAccessSession(user, session);
+};
 
 const getAllKeys = async (req, res) => {
   try {
-    const { data: keys, error } = await supabase
+    let { data: keys, error } = await supabase
       .from("keys")
       .select(`
         *,
@@ -21,6 +40,14 @@ const getAllKeys = async (req, res) => {
         success: false,
         message: error.message
       });
+    }
+
+    if (["valet", "valet_attendant"].includes(req.user?.role)) {
+      const visible = [];
+      for (const key of keys || []) {
+        if (await assertValetKeyAccess(req.user, key.parking_session_id)) visible.push(key);
+      }
+      keys = visible;
     }
 
     return res.status(200).json({
@@ -62,6 +89,10 @@ const getKeyById = async (req, res) => {
         success: false,
         message: "Key not found."
       });
+    }
+
+    if (!(await assertValetKeyAccess(req.user, key.parking_session_id))) {
+      return res.status(404).json({ success: false, message: "Key not found in your assigned floor." });
     }
 
     return res.status(200).json({
@@ -339,6 +370,18 @@ const returnKey = async (req, res) => {
     const { id } = req.params;
     const { key_location, notes } = req.body;
 
+    if (["valet", "valet_attendant"].includes(req.user?.role)) {
+      const { data: existingKey, error: keyLookupError } = await supabase
+        .from("keys")
+        .select("parking_session_id")
+        .eq("id", id)
+        .maybeSingle();
+      if (keyLookupError) throw keyLookupError;
+      if (!existingKey || !(await assertValetKeyAccess(req.user, existingKey.parking_session_id))) {
+        return res.status(404).json({ success: false, message: "Key not found in your assigned floor." });
+      }
+    }
+
     const { data: key, error } = await supabase
       .from("keys")
       .update({
@@ -495,6 +538,10 @@ const getKeyHistory = async (req, res) => {
       });
     }
 
+    if (!(await assertValetKeyAccess(req.user, key.parking_session_id))) {
+      return res.status(404).json({ success: false, message: "Key not found in your assigned floor." });
+    }
+
     return res.status(200).json({
       success: true,
       history: {
@@ -530,6 +577,10 @@ const getKeyBySession = async (req, res) => {
         success: false,
         message: "Parking session ID is required."
       });
+    }
+
+    if (!(await assertValetKeyAccess(req.user, session_id))) {
+      return res.status(404).json({ success: false, message: "Key not found in your assigned floor." });
     }
 
     const { data: key, error } = await supabase

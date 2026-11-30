@@ -1,4 +1,5 @@
 const supabase = require("../config/supabase");
+const { getValetAssignmentScope, sessionInValetScope } = require("../utils/areaScope");
 
 const PHOTO_BUCKET = "vehicle-inspection-photos";
 
@@ -16,6 +17,19 @@ const withInspectionPhotoUrls = (inspection) =>
         vehicle_inspection_photos: (inspection.vehicle_inspection_photos || []).map(withPhotoUrl)
       }
     : inspection;
+
+const valetCanAccessSession = async (user, sessionId) => {
+  if (!["valet", "valet_attendant"].includes(user?.role)) return true;
+  const scope = await getValetAssignmentScope(user);
+  if (!scope.floorIds.length) return false;
+  const { data: session, error } = await supabase
+    .from("parking_sessions")
+    .select("id, status, parking_slot, parking_position_id, valet_id")
+    .eq("id", sessionId)
+    .maybeSingle();
+  if (error) throw error;
+  return sessionInValetScope(session, scope);
+};
 
 const createVehicleInspection = async (req, res) => {
   try {
@@ -69,6 +83,10 @@ const createVehicleInspection = async (req, res) => {
         success: false,
         message: "Parking session not found."
       });
+    }
+
+    if (!(await valetCanAccessSession(req.user, session_id))) {
+      return res.status(403).json({ success: false, message: "This session is outside the floor assigned to you." });
     }
 
     if (session.vehicle_id !== vehicle_id) {
@@ -205,6 +223,10 @@ const getInspectionBySession = async (req, res) => {
       });
     }
 
+    if (!(await valetCanAccessSession(req.user, session_id))) {
+      return res.status(403).json({ success: false, message: "This session is outside the floor assigned to you." });
+    }
+
     const {
       data: inspections,
       error
@@ -295,6 +317,10 @@ const uploadInspectionPhoto = async (req, res) => {
         success: false,
         message: "Vehicle inspection not found."
       });
+    }
+
+    if (!(await valetCanAccessSession(req.user, inspection.session_id))) {
+      return res.status(403).json({ success: false, message: "This session is outside the floor assigned to you." });
     }
 
     const fileExtension = req.file.originalname
@@ -502,6 +528,16 @@ const getInspectionPhotos = async (req, res) => {
       });
     }
 
+    const { data: inspection, error: inspectionError } = await supabase
+      .from("vehicle_inspections")
+      .select("session_id")
+      .eq("id", inspection_id)
+      .maybeSingle();
+    if (inspectionError) throw inspectionError;
+    if (!inspection || !(await valetCanAccessSession(req.user, inspection.session_id))) {
+      return res.status(403).json({ success: false, message: "This inspection is outside the floor assigned to you." });
+    }
+
     const {
       data: photos,
       error
@@ -641,6 +677,21 @@ const getVehicleInspectionHistory = async (req, res) => {
       });
     }
 
+    let allowedSessionIds = null;
+    if (["valet", "valet_attendant"].includes(req.user?.role)) {
+      const scope = await getValetAssignmentScope(req.user);
+      const { data: sessions, error: sessionError } = await supabase
+        .from("parking_sessions")
+        .select("id, status, parking_slot, parking_position_id, valet_id")
+        .eq("vehicle_id", vehicle_id);
+      if (sessionError) throw sessionError;
+      allowedSessionIds = [];
+      for (const session of sessions || []) {
+        if (await sessionInValetScope(session, scope)) allowedSessionIds.push(session.id);
+      }
+      if (!allowedSessionIds.length) return res.status(404).json({ success: false, message: "Vehicle not found in your assigned floor." });
+    }
+
     const {
       data: inspections,
       error
@@ -673,10 +724,14 @@ const getVehicleInspectionHistory = async (req, res) => {
       });
     }
 
+    const visibleInspections = allowedSessionIds
+      ? (inspections || []).filter((inspection) => allowedSessionIds.includes(inspection.session_id))
+      : (inspections || []);
+
     return res.status(200).json({
       success: true,
       vehicle_id,
-      inspections: inspections || []
+      inspections: visibleInspections
     });
   } catch (error) {
     console.error(

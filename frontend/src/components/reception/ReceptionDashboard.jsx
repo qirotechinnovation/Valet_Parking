@@ -12,6 +12,7 @@ import {
   ArrowRight,
   Users,
   TicketCheck,
+  ArrowLeft,
   Bell,
   X,
   User,
@@ -38,6 +39,7 @@ import {
   getVehicles,
   getReceptionNotifications,
 } from "../../api/receptionApi";
+import { getValetDashboard } from "../../api/parkingApi";
 
 import { useRealtimeSync } from "../../hooks/useRealtimeSync";
 import "./css/ReceptionDashboard.css";
@@ -637,7 +639,7 @@ const ProfileView = ({ onLogout }) => {
 // SESSIONS VIEW (Active Sessions Table)
 // ============================================================
 
-const SessionsView = ({ sessions, loading, onRefresh, onRequestRetrieval, onViewSession, actionLoading }) => {
+const SessionsView = ({ sessions, loading, onRefresh, onRequestRetrieval, onViewSession, onBack, actionLoading }) => {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [statusOpen, setStatusOpen] = useState(false);
@@ -688,6 +690,17 @@ const SessionsView = ({ sessions, loading, onRefresh, onRequestRetrieval, onView
 
   return (
     <div className="reception-view-wrapper reception-sessions-view">
+      {onBack && (
+        <button
+          type="button"
+          className="reception-sessions-back"
+          onClick={onBack}
+          aria-label="Back to Operations Center"
+          title="Back to Operations Center"
+        >
+          <ArrowLeft size={18} />
+        </button>
+      )}
       <div className="reception-view-header">
         <div>
           <span className="reception-eyebrow">OPERATIONS</span>
@@ -853,6 +866,7 @@ const ReceptionDashboard = ({
   embeddedTab = "dashboard",
   embeddedSessionId = null,
   onEmbeddedSessionsOpen,
+  onEmbeddedDashboardOpen,
   onEmbeddedSessionOpen,
   onEmbeddedSessionClose,
 }) => {
@@ -861,6 +875,7 @@ const ReceptionDashboard = ({
 
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [assignmentRequired, setAssignmentRequired] = useState(false);
   const [actionLoading, setActionLoading] = useState(null);
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
@@ -897,8 +912,16 @@ const ReceptionDashboard = ({
     try {
       if (!silent) setLoading(true);
       setError("");
-      const res = await getReceptionSessions();
+      // The embedded Valet Check-In view uses the Valet dashboard endpoint,
+      // which resolves and enforces the signed-in Valet's active floor scope.
+      // Reception users continue using their shared sessions endpoint.
+      const res = embedded
+        ? await getValetDashboard()
+        : await getReceptionSessions();
       if (res && res.success) {
+        setAssignmentRequired(Boolean(
+          embedded ? res.assignment_required : res.assignmentRequired
+        ));
         // filter out completed returns
         const active = (res.sessions || []).filter(
           (s) => s.status !== "returned_completed"
@@ -908,11 +931,12 @@ const ReceptionDashboard = ({
         throw new Error(res?.message || "Failed to fetch sessions.");
       }
     } catch (err) {
+      setAssignmentRequired(false);
       if (!silent) setError(err.message || "Failed to load parking sessions.");
     } finally {
       if (!silent) setLoading(false);
     }
-  }, []);
+  }, [embedded]);
 
   useEffect(() => {
     fetchSessions();
@@ -1122,7 +1146,7 @@ const ReceptionDashboard = ({
             {loading ? (
               <tr><td colSpan="6" className="reception-table-empty">Loading...</td></tr>
             ) : sessions.slice(0, 6).length === 0 ? (
-              <tr><td colSpan="6" className="reception-table-empty">No active sessions. Check in the first vehicle!</td></tr>
+              <tr><td colSpan="6" className="reception-table-empty">{assignmentRequired ? "No active floor assignment. Contact your administrator." : "No active sessions. Check in the first vehicle!"}</td></tr>
             ) : sessions.slice(0, 6).map((s) => {
               const statusInfo = STATUS_CONFIG[s.status] || { label: s.status, cls: "status-checked-in" };
               return (
@@ -1164,6 +1188,7 @@ const ReceptionDashboard = ({
           onRefresh={fetchSessions}
           onRequestRetrieval={handleRequestRetrieval}
           onViewSession={embedded ? onEmbeddedSessionOpen : setSelectedSession}
+          onBack={embedded ? onEmbeddedDashboardOpen : undefined}
           actionLoading={actionLoading}
         />
       );

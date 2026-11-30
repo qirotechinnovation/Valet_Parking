@@ -276,6 +276,17 @@
   color: #047857;
 }
 
+.customer-toast {
+  position: fixed;
+  top: 72px;
+  right: 24px;
+  z-index: 950;
+  width: min(440px, calc(100vw - 32px));
+  box-sizing: border-box;
+  margin: 0;
+  box-shadow: 0 10px 28px rgba(36, 26, 50, 0.14);
+}
+
 
 /* ============================================================
    SECTION HEADING
@@ -1443,6 +1454,12 @@
   .customer-alert {
     align-items: flex-start;
     font-size: 11.5px;
+  }
+
+  .customer-toast {
+    top: 64px;
+    right: 16px;
+    width: calc(100vw - 32px);
   }
 
 }

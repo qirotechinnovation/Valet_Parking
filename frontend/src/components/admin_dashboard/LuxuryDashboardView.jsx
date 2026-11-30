@@ -235,7 +235,8 @@ function LuxuryDashboardView({
   const kpiRevenueToday = analytics?.revenueToday ?? stats?.revenueToday ?? 0;
   const isSingleBranchSelected = isManager || (Boolean(selectedHotel) && selectedHotel !== "all");
   const kpiTotalHotels = isSingleBranchSelected ? 1 : displayHotels.length;
-  const kpiTotalStaff = stats?.totalStaff ?? 0;
+  const kpiTotalStaff = stats?.totalStaff ?? null;
+  const staffCountError = stats?.staffCountError || "";
 
   // Deterministic zero-filled trend fallback when analytics has not loaded yet
   const emptyHourlyTrend = useMemo(() => [
@@ -579,7 +580,7 @@ function LuxuryDashboardView({
           <div className="lux-kpi-content-row">
             <div className="lux-kpi-left-col">
               <div className="lux-kpi-value">
-                {loading ? "--" : kpiTotalStaff}
+                {loading && kpiTotalStaff === null ? "--" : staffCountError ? "—" : (kpiTotalStaff ?? "—")}
               </div>
               <div className="lux-kpi-title">Total Staff</div>
             </div>
@@ -588,7 +589,13 @@ function LuxuryDashboardView({
                 <span className="lux-trend-arrow">↑</span>
                 <span className="lux-trend-num">Duty</span>
               </div>
-              <div className="lux-kpi-compare">team active</div>
+              <div
+                className="lux-kpi-compare"
+                role={staffCountError ? "alert" : undefined}
+                title={staffCountError || undefined}
+              >
+                {staffCountError ? "Count unavailable" : "team active"}
+              </div>
             </div>
           </div>
         </div>

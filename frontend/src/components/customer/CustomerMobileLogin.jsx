@@ -1,43 +1,43 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
+import { getApiBaseUrl } from "../../api/apiConfig";
 
 /**
- * /customer-mobile/:phone?token=...
+ * /customer-mobile/:phone
  *
- * Auto-login page for customers arriving from a WhatsApp link.
- * Uses a signed customer-specific access token issued by an authenticated staff member.
+ * Passwordless entry for customers arriving from a phone-based portal link.
  */
 function CustomerMobileLogin() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+  const { phone } = useParams();
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!token) {
-      setError("This customer portal link is missing its secure access token.");
+    if (!phone) {
+      setError("The Customer Portal link does not include a phone number.");
       return;
     }
 
-    const apiUrl = import.meta.env.VITE_API_URL || "";
+    // Discard any legacy token query string; phone-only portal links are valid.
+    window.history.replaceState({}, document.title, window.location.pathname);
 
     (async () => {
       try {
-        const res = await fetch(`${apiUrl}/api/auth/customer-token-login`, {
+        const res = await fetch(`${getApiBaseUrl()}/api/auth/customer-token-login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
+          body: JSON.stringify({ phone }),
         });
 
         const data = await res.json();
 
         if (!res.ok || !data.success) {
-          setError(data.message || "Login failed.");
+          setError(data.message || "Unable to open this Customer Portal.");
           return;
         }
 
         localStorage.setItem("access_token", data.session.access_token);
-        localStorage.setItem("refresh_token", data.session.refresh_token);
+        localStorage.removeItem("refresh_token");
         localStorage.setItem("user", JSON.stringify(data.user));
 
         navigate("/customer-dashboard", { replace: true });
@@ -45,7 +45,7 @@ function CustomerMobileLogin() {
         setError("Unable to connect to the server.");
       }
     })();
-  }, [token, navigate]);
+  }, [phone, navigate]);
 
   if (error) {
     return (
@@ -64,8 +64,11 @@ function CustomerMobileLogin() {
         <div style={{ textAlign: "center", maxWidth: 400 }}>
           <h2 style={{ color: "#c9a94e", marginBottom: 12 }}>Access Error</h2>
           <p style={{ color: "#ccc" }}>{error}</p>
+          <p style={{ color: "#ccc", fontSize: 14 }}>
+            Please check the phone number in the link or ask the valet to resend it.
+          </p>
           <button
-            onClick={() => navigate("/customer-login")}
+            onClick={() => navigate("/")}
             style={{
               marginTop: 20,
               padding: "10px 28px",
@@ -77,7 +80,7 @@ function CustomerMobileLogin() {
               cursor: "pointer",
             }}
           >
-            Go to Login
+            Go to Home
           </button>
         </div>
       </div>

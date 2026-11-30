@@ -18,13 +18,23 @@ const createFeedback = async (req, res) => {
       });
     }
 
-    const { data: customer, error: customerError } = await supabase
-      .from("customers")
-      .select("id")
-      .eq("email", req.user.email)
-      .single();
+    let customer = req.customer || null;
+    if (!customer) {
+      const { data, error: customerError } = await supabase
+        .from("customers")
+        .select("id")
+        .eq("email", req.user.email)
+        .single();
+      if (customerError) {
+        return res.status(404).json({
+          success: false,
+          message: "Customer account not found."
+        });
+      }
+      customer = data;
+    }
 
-    if (customerError || !customer) {
+    if (!customer) {
       return res.status(404).json({
         success: false,
         message: "Customer account not found."
@@ -122,13 +132,23 @@ const createFeedback = async (req, res) => {
 };
 const getMyFeedback = async (req, res) => {
   try {
-    const { data: customer, error: customerError } = await supabase
-      .from("customers")
-      .select("id")
-      .eq("email", req.user.email)
-      .single();
+    let customer = req.customer || null;
+    if (!customer) {
+      const { data, error: customerError } = await supabase
+        .from("customers")
+        .select("id")
+        .eq("email", req.user.email)
+        .single();
+      if (customerError) {
+        return res.status(404).json({
+          success: false,
+          message: "Customer account not found."
+        });
+      }
+      customer = data;
+    }
 
-    if (customerError || !customer) {
+    if (!customer) {
       return res.status(404).json({
         success: false,
         message: "Customer account not found."

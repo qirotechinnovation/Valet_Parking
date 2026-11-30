@@ -42,6 +42,11 @@ function Dashboard() {
   const [hotels, setHotels] = useState([]);
   const [selectedHotel, setSelectedHotel] = useState("all");
 
+  const handlePageNavigation = useCallback((page) => {
+    setSelectedHotel("all");
+    setActivePage(page);
+  }, []);
+
   const [dashboardStats, setDashboardStats] = useState(EMPTY_STATS);
   const [analyticsData, setAnalyticsData] = useState(null);
   const [incidentRecords, setIncidentRecords] = useState(null);
@@ -71,6 +76,30 @@ function Dashboard() {
       active = false;
     };
   }, []);
+
+  // Branches can be created from Infra Management while this dashboard stays
+  // mounted. Refresh the shared list when Parking Slots is opened so its
+  // selector includes newly created branches without requiring a full reload.
+  useEffect(() => {
+    if (activePage !== "parking-slots") return undefined;
+
+    let active = true;
+    getBuildings()
+      .then((res) => {
+        if (active && Array.isArray(res?.buildings)) {
+          setHotels(res.buildings);
+        }
+      })
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("[Dashboard] Error refreshing hotel branches:", err);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activePage]);
 
   const handleHotelChange = useCallback((nextHotelId) => {
     setSelectedHotel(nextHotelId || "all");
@@ -176,8 +205,8 @@ function Dashboard() {
     <DashboardLayout
       config={adminConfig}
       activeTab={activePage}
-      setActiveTab={setActivePage}
-      onNavigate={setActivePage}
+      setActiveTab={handlePageNavigation}
+      onNavigate={handlePageNavigation}
     >
       <div
         className={`dashboard-content ${

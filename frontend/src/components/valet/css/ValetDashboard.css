@@ -191,6 +191,26 @@
   color: #287943;
 }
 
+/* Registration feedback floats below the topbar without moving page content. */
+.valet-alert.valet-toast {
+  position: fixed;
+  top: 72px;
+  right: 24px;
+  z-index: 1200;
+  width: min(480px, calc(100vw - 32px));
+  box-sizing: border-box;
+  margin: 0;
+  box-shadow: 0 12px 32px rgba(25, 5, 40, 0.16);
+}
+
+@media (max-width: 600px) {
+  .valet-alert.valet-toast {
+    top: 64px;
+    right: 16px;
+    width: calc(100vw - 32px);
+  }
+}
+
 /* =========================================================
    STAT CARDS
    ========================================================= */
@@ -941,6 +961,38 @@
   border-color: #d63b62;
   background: #f3e8f9;
   color: #ca3258;
+}
+
+.slot-option:disabled {
+  cursor: not-allowed;
+}
+
+.slot-option.occupied,
+.slot-option.occupied:hover {
+  border-color: #ead5d8;
+  background: #f8eff0;
+  color: #9a4352;
+}
+
+.slot-option.unavailable,
+.slot-option.unavailable:hover {
+  border-color: #e8e2e4;
+  background: #f4f3f3;
+  color: #92868a;
+}
+
+.slot-option-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.slot-option-label small {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 
 .no-slots {

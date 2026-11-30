@@ -1,4 +1,24 @@
 const supabase = require("../config/supabase");
+const { getValetAssignmentScope, sessionInValetScope } = require("../utils/areaScope");
+
+const ACTIVE_VEHICLE_SESSION_STATUSES = [
+  "checked_in", "parked", "retrieval_requested", "retrieving", "ready_for_pickup"
+];
+
+const getScopedVehicleSessions = async (vehicleId, scope) => {
+  const { data: sessions, error } = await supabase
+    .from("parking_sessions")
+    .select("id, ticket_code, parking_type, status, parking_slot, parking_position_id, valet_id, checked_in_at, parked_at, completed_at")
+    .eq("vehicle_id", vehicleId)
+    .in("status", ACTIVE_VEHICLE_SESSION_STATUSES);
+  if (error) throw error;
+
+  const scoped = [];
+  for (const session of sessions || []) {
+    if (await sessionInValetScope(session, scope)) scoped.push(session);
+  }
+  return scoped;
+};
 
 const createVehicle = async (req, res) => {
   try {
@@ -93,6 +113,12 @@ const createVehicle = async (req, res) => {
 const updateVehicle = async (req, res) => {
   try {
     const { id } = req.params;
+    if (["valet", "valet_attendant"].includes(req.user?.role)) {
+      const scope = await getValetAssignmentScope(req.user);
+      if (!(await getScopedVehicleSessions(id, scope)).length) {
+        return res.status(403).json({ success: false, message: "This vehicle is outside the floor assigned to you." });
+      }
+    }
     const allowedFields = ["license_plate", "make", "model", "color"];
     const body = req.body || {};
     const updates = {};
@@ -211,6 +237,56 @@ const updateVehicle = async (req, res) => {
 const getVehicles = async (req, res) => {
   try {
     const { search } = req.query;
+    const isValet = ["valet", "valet_attendant"].includes(req.user?.role);
+    const isValetCheckInSearch = isValet && req.query.purpose === "check-in";
+    let valetSessionsByVehicle = null;
+    let valetVehicleIds = null;
+
+    if (isValetCheckInSearch) {
+      const scope = await getValetAssignmentScope(req.user);
+      if (!scope.employeeId || !scope.floorIds.length) {
+        return res.status(200).json({ success: true, count: 0, vehicles: [] });
+      }
+    } else if (isValet) {
+      const scope = await getValetAssignmentScope(req.user);
+      if (!scope.employeeId || !scope.floorIds.length) {
+        return res.status(200).json({ success: true, count: 0, vehicles: [] });
+      }
+
+      // Restrict the database vehicle query itself to vehicles from sessions
+      // that belong to this Valet's active assigned floor(s).
+      const candidates = [];
+      if (scope.slotNumbers.length) {
+        const { data, error } = await supabase
+          .from("parking_sessions")
+          .select("id, vehicle_id, ticket_code, status, parking_slot, parking_position_id, valet_id, checked_in_at")
+          .in("parking_slot", scope.slotNumbers)
+          .in("status", ACTIVE_VEHICLE_SESSION_STATUSES);
+        if (error) throw error;
+        candidates.push(...(data || []));
+      }
+
+      const { data: unslottedSessions, error: unslottedError } = await supabase
+        .from("parking_sessions")
+        .select("id, vehicle_id, ticket_code, status, parking_slot, parking_position_id, valet_id, checked_in_at")
+        .eq("valet_id", scope.employeeId)
+        .eq("status", "checked_in")
+        .is("parking_slot", null);
+      if (unslottedError) throw unslottedError;
+      candidates.push(...(unslottedSessions || []));
+
+      valetSessionsByVehicle = new Map();
+      for (const session of new Map(candidates.map((session) => [session.id, session])).values()) {
+        if (!(await sessionInValetScope(session, scope))) continue;
+        const current = valetSessionsByVehicle.get(session.vehicle_id) || [];
+        current.push(session);
+        valetSessionsByVehicle.set(session.vehicle_id, current);
+      }
+      valetVehicleIds = [...valetSessionsByVehicle.keys()];
+      if (!valetVehicleIds.length) {
+        return res.status(200).json({ success: true, count: 0, vehicles: [] });
+      }
+    }
 
     let query = supabase
       .from("vehicles")
@@ -233,10 +309,14 @@ const getVehicles = async (req, res) => {
           ticket_code,
           status,
           parking_slot,
+          parking_position_id,
+          valet_id,
           checked_in_at
         )
       `)
       .order("license_plate", { ascending: true });
+
+    if (valetVehicleIds) query = query.in("id", valetVehicleIds);
 
     const { data: vehicles, error } = await query;
 
@@ -271,6 +351,20 @@ const getVehicles = async (req, res) => {
         active_session: activeSessions[0] || null
       };
     });
+
+    if (isValetCheckInSearch) {
+      // A registered vehicle has no branch/floor relationship until its first
+      // parking session is created. Check-In may therefore search the shared
+      // unparked vehicle register, while active vehicles remain excluded.
+      result = result.filter((vehicle) => !vehicle.active_session);
+    } else if (valetSessionsByVehicle) {
+      result = result.map((vehicle) => ({
+        ...vehicle,
+        active_session: (valetSessionsByVehicle.get(vehicle.id) || []).sort(
+          (a, b) => new Date(b.checked_in_at || 0) - new Date(a.checked_in_at || 0)
+        )[0] || null
+      }));
+    }
 
     if (search) {
       const searchTerm = search.toLowerCase();
@@ -313,6 +407,15 @@ const getVehicleById = async (req, res) => {
   try {
     const { id } = req.params;
 
+    let scopedSessions = null;
+    if (["valet", "valet_attendant"].includes(req.user?.role)) {
+      const scope = await getValetAssignmentScope(req.user);
+      scopedSessions = await getScopedVehicleSessions(id, scope);
+      if (!scopedSessions.length) {
+        return res.status(404).json({ success: false, message: "Vehicle not found in your assigned floor." });
+      }
+    }
+
     const { data: vehicle, error } = await supabase
       .from("vehicles")
       .select(`
@@ -339,6 +442,8 @@ const getVehicleById = async (req, res) => {
         message: "Vehicle not found."
       });
     }
+
+    if (scopedSessions) vehicle.active_sessions = scopedSessions;
 
     return res.status(200).json({
       success: true,

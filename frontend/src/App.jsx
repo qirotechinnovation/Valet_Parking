@@ -53,7 +53,7 @@ function App() {
           element={<CustomerRegister />}
         />
 
-        {/* Customer Mobile Auto-Login via signed WhatsApp portal link */}
+        {/* Public phone-based entry; CustomerMobileLogin opens that customer's portal. */}
         <Route
           path="/customer-mobile/:phone"
           element={<CustomerMobileLogin />}

@@ -37,3 +37,9 @@ export const updateStaffStatus = async (id, isActive) => {
     }),
   });
 };
+
+export const rejectStaffRequest = async (id) => {
+  return apiClient(`/api/users/${id}/reject`, {
+    method: "PATCH",
+  });
+};

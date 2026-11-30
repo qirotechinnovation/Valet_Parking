@@ -90,7 +90,7 @@ const CheckInVehicleModal = ({
     try {
       setLoadingVehicles(true);
 
-      const res = await getVehicles(q);
+      const res = await getVehicles(q, { forCheckIn: true });
 
       if (res && res.success) {
         setVehicles(res.vehicles || []);

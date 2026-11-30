@@ -97,7 +97,7 @@ const getParkingAdminDashboard = async (req, res) => {
           .in("parking_slot", scope.slotNumbers);
         const sIds = (bSessions || []).map((s) => s.id);
         if (sIds.length > 0) {
-          paymentQuery = paymentQuery.in("session_id", sIds);
+          paymentQuery = paymentQuery.in("parking_session_id", sIds);
         } else {
           paymentQuery = paymentQuery.eq("id", "00000000-0000-0000-0000-000000000000");
         }
@@ -148,7 +148,11 @@ const getParkingAdminDashboard = async (req, res) => {
       }
     });
   } catch (error) {
-    console.error("Parking Admin dashboard error:", error);
+    // Keep logs useful for schema/query failures without dumping request context.
+    console.error("Parking Admin dashboard error:", {
+      code: error?.code || null,
+      message: error?.message || "Unknown dashboard query error"
+    });
 
     return res.status(500).json({
       success: false,
@@ -161,7 +165,7 @@ const getParkingStaff = async (req, res) => {
   try {
     const { data: staff, error } = await supabase
       .from("users")
-      .select("id, name, email, role, is_active, created_at")
+      .select("id, name, email, role, is_active, created_at, approval_status, admin_approval_status, manager_approval_status")
       .in("role", ["valet", "reception_security", "cashier"])
       .order("created_at", { ascending: false });
 
@@ -188,11 +192,10 @@ const getParkingStaff = async (req, res) => {
           .maybeSingle();
 
         if (employeeError || !employee) {
-          console.error(
-            "Employee mapping error for valet:",
-            member.email,
-            employeeError
-          );
+          console.error("Parking staff employee mapping failed:", {
+            code: employeeError?.code || null,
+            message: employeeError?.message || "Matching employee record not found"
+          });
 
           return null;
         }

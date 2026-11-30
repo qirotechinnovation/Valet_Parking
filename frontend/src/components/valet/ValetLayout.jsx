@@ -85,6 +85,7 @@ const ValetLayout = () => {
             embeddedTab={securityTab}
             embeddedSessionId={sessionId}
             onEmbeddedSessionsOpen={() => navigate(checkInSessionsPath)}
+            onEmbeddedDashboardOpen={() => navigate(tabPaths["security-dashboard"], { replace: true })}
             onEmbeddedSessionOpen={(session) => navigate(
               `${checkInSessionsPath}/${encodeURIComponent(session.id)}`,
               { state: { fromCheckIn: true, returnTo: checkInSessionsPath } }

@@ -1,7 +1,7 @@
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000";
+import { getApiBaseUrl } from "./apiConfig";
 
 let refreshPromise = null;
+const REFRESH_LOCK_NAME = "valet-parking-auth-refresh";
 
 const clearAuthSession = () => {
   localStorage.removeItem("access_token");
@@ -9,49 +9,73 @@ const clearAuthSession = () => {
   localStorage.removeItem("user");
 };
 
-const refreshAccessToken = async () => {
-  const refreshToken = localStorage.getItem("refresh_token");
+const refreshAccessToken = async (rejectedAccessToken) => {
+  const refreshUnderLock = async () => {
+    // Another tab may already have refreshed this session while this request
+    // was returning 401. Reuse its newer pair instead of rotating the same
+    // Supabase refresh token a second time.
+    const currentAccessToken = localStorage.getItem("access_token");
+    if (currentAccessToken && currentAccessToken !== rejectedAccessToken) {
+      return true;
+    }
 
-  if (!refreshToken) {
-    return false;
-  }
+    const refreshToken = localStorage.getItem("refresh_token");
+    if (!refreshToken) return false;
 
-  if (!refreshPromise) {
-    refreshPromise = fetch(`${API_BASE_URL}/api/auth/refresh`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ refresh_token: refreshToken })
-    })
-      .then(async (response) => {
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok || !data.success || !data.session) {
-          return false;
-        }
-
-        localStorage.setItem(
-          "access_token",
-          data.session.access_token
-        );
-        localStorage.setItem(
-          "refresh_token",
-          data.session.refresh_token
-        );
-
-        return true;
-      })
-      .catch(() => {
-        console.warn("Session refresh unavailable; login is required.");
-        return false;
-      })
-      .finally(() => {
-        refreshPromise = null;
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+        cache: "no-store",
       });
-  }
+      const data = await response.json().catch(() => ({}));
 
+      if (
+        response.ok && data.success &&
+        data.session?.access_token && data.session?.refresh_token
+      ) {
+        // Save the rotated refresh token first while the cross-tab lock is held.
+        localStorage.setItem("refresh_token", data.session.refresh_token);
+        localStorage.setItem("access_token", data.session.access_token);
+        return true;
+      }
+
+      // A tab without Web Locks support may have completed the rotation while
+      // this request was in flight. Treat that as success if storage changed.
+      const latestAccessToken = localStorage.getItem("access_token");
+      const latestRefreshToken = localStorage.getItem("refresh_token");
+      return Boolean(
+        latestAccessToken && latestAccessToken !== rejectedAccessToken &&
+        latestRefreshToken && latestRefreshToken !== refreshToken
+      );
+    } catch {
+      return false;
+    }
+  };
+
+  if (refreshPromise) return refreshPromise;
+
+  const refreshTask = typeof navigator !== "undefined" && navigator.locks?.request
+    ? navigator.locks.request(REFRESH_LOCK_NAME, refreshUnderLock)
+    : refreshUnderLock();
+
+  refreshPromise = Promise.resolve(refreshTask)
+    .catch(() => false)
+    .finally(() => {
+      refreshPromise = null;
+    });
   return refreshPromise;
+};
+
+const redirectForExpiredSession = () => {
+  const user = (() => {
+    try { return JSON.parse(localStorage.getItem("user") || "null"); }
+    catch { return null; }
+  })();
+  const loginPath = user?.role === "customer" ? "/customer-login" : "/login?reason=session-expired";
+  clearAuthSession();
+  window.location.assign(loginPath);
 };
 
 const parseResponse = async (response, options) => {
@@ -90,7 +114,7 @@ const apiClient = async (endpoint, options = {}, hasRetried = false) => {
 
   try {
     const response = await fetch(
-      `${API_BASE_URL}${endpoint}`,
+      `${getApiBaseUrl()}${endpoint}`,
       {
         ...options,
         headers,
@@ -108,14 +132,18 @@ const apiClient = async (endpoint, options = {}, hasRetried = false) => {
       }
 
       if (response.status === 401 && !hasRetried) {
-        const refreshed = await refreshAccessToken();
+        const refreshed = await refreshAccessToken(token);
 
         if (refreshed) {
           return apiClient(endpoint, options, true);
         }
 
-        clearAuthSession();
-        window.location.assign("/login");
+        redirectForExpiredSession();
+        throw new Error("Your session expired. Please log in again.");
+      }
+
+      if (response.status === 401 && hasRetried) {
+        redirectForExpiredSession();
         throw new Error("Your session expired. Please log in again.");
       }
 

@@ -1,6 +1,35 @@
 const supabase = require("../config/supabase");
 const { normalizeRole } = require("./roleMiddleware");
-const { verifyCustomerToken } = require("../utils/customerToken");
+
+const getInvalidTokenResponse = (token) => {
+  try {
+    const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+    const expectedUrl = process.env.SUPABASE_URL || process.env.NEW_SUPABASE_URL;
+    const tokenHost = claims.iss ? new URL(claims.iss).host : null;
+    const expectedHost = expectedUrl ? new URL(expectedUrl).host : null;
+
+    if (tokenHost && expectedHost && tokenHost !== expectedHost) {
+      return {
+        code: "TOKEN_PROJECT_MISMATCH",
+        message: "This session belongs to a different Supabase project. Please sign in again."
+      };
+    }
+
+    if (Number.isFinite(claims.exp) && claims.exp * 1000 <= Date.now()) {
+      return {
+        code: "TOKEN_EXPIRED",
+        message: "Your access token has expired. Refresh your session or sign in again."
+      };
+    }
+  } catch {
+    // The token is opaque/invalid; never log or return its contents.
+  }
+
+  return {
+    code: "INVALID_TOKEN",
+    message: "Invalid or expired token. Please sign in again."
+  };
+};
 
 const authenticate = async (req, res, next) => {
   try {
@@ -15,10 +44,12 @@ const authenticate = async (req, res, next) => {
 
     const token = authHeader.split(" ")[1];
 
-    // Customer mobile access session token
+    // Customer portal access token is issued after resolving the phone from
+    // the public /customer-mobile/:phone link. It remains scoped to that one
+    // customer; staff routes continue to require Supabase Auth.
     if (token.startsWith("cust_phone_")) {
-      const payload = verifyCustomerToken(token);
-      if (!payload?.customerId) {
+      const customerId = token.slice("cust_phone_".length);
+      if (!customerId) {
         return res.status(401).json({
           success: false,
           message: "Invalid or expired mobile session."
@@ -28,7 +59,7 @@ const authenticate = async (req, res, next) => {
       const { data: customer, error: custErr } = await supabase
         .from("customers")
         .select("*")
-        .eq("id", payload.customerId)
+        .eq("id", customerId)
         .maybeSingle();
 
       if (custErr || !customer) {
@@ -60,7 +91,7 @@ const authenticate = async (req, res, next) => {
     if (authError || !authData.user) {
       return res.status(401).json({
         success: false,
-        message: "Invalid or expired token."
+        ...getInvalidTokenResponse(token)
       });
     }
 

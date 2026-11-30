@@ -15,6 +15,18 @@ const getAreaScope = async (user) => {
     return { unrestricted: true, floorIds: null, buildingIds: null, buildingId: null, slotNumbers: null };
   }
 
+  if (user.role === "valet" || user.role === "valet_attendant") {
+    const scope = await getValetAssignmentScope(user);
+    return {
+      unrestricted: false,
+      floorIds: scope.floorIds,
+      buildingIds: scope.buildingIds,
+      buildingId: scope.buildingIds[0] || null,
+      slotNumbers: scope.slotNumbers,
+      valetId: scope.employeeId || null
+    };
+  }
+
   if (user.role !== "manager" && user.role !== "parking_admin") {
     return { unrestricted: false, floorIds: [], buildingIds: [], buildingId: null, slotNumbers: [] };
   }
@@ -43,7 +55,9 @@ const getAreaScope = async (user) => {
     )
   ];
 
-  let primaryBuildingId = rawBuildingIds[0] || null;
+  // A manager has one assigned branch. Prefer the branch persisted on their
+  // user profile over stale floor assignments left from an earlier branch.
+  let primaryBuildingId = user.assigned_hotel_id || rawBuildingIds[0] || null;
 
   // Fallback 1: check any manager_assignments (even if is_active was false)
   if (!primaryBuildingId) {
@@ -62,7 +76,14 @@ const getAreaScope = async (user) => {
     }
   }
 
-  // Fallback 2: check employees or users profile for assigned hotel
+  // Fallback 2: use the authenticated user's persisted branch assignment.
+  // This is also populated by the manager dashboard when the branch is
+  // assigned directly to the user profile rather than through a floor row.
+  if (!primaryBuildingId && user.assigned_hotel_id) {
+    primaryBuildingId = user.assigned_hotel_id;
+  }
+
+  // Fallback 3: check the employee profile for an assigned hotel
   if (!primaryBuildingId && user.email) {
     const { data: emp } = await supabase
       .from("employees")
@@ -81,99 +102,28 @@ const getAreaScope = async (user) => {
   // Include all floors belonging to the manager's assigned hotel branch
   let allFloorIds = [];
   if (primaryBuildingId) {
-    let { data: bFloors } = await supabase
+    const { data: bFloors, error: floorsError } = await supabase
       .from("parking_floors")
       .select("id, floor_name, floor_number")
       .eq("building_id", primaryBuildingId);
-
-    // If building has NO floors yet, create Ground Floor
-    if (!bFloors || bFloors.length === 0) {
-      const { data: newF } = await supabase
-        .from("parking_floors")
-        .insert([{ building_id: primaryBuildingId, floor_name: "Ground Floor", floor_number: 0 }])
-        .select()
-        .single();
-      if (newF) bFloors = [newF];
-    }
+    if (floorsError) throw floorsError;
 
     if (bFloors && bFloors.length > 0) {
       allFloorIds = bFloors.map((f) => f.id);
-
-      // Ensure manager is actively assigned to all floors of this building
-      for (const fId of allFloorIds) {
-        if (!directFloorIds.includes(fId)) {
-          const { data: ex } = await supabase
-            .from("manager_assignments")
-            .select("id")
-            .eq("manager_id", user.id)
-            .eq("floor_id", fId)
-            .maybeSingle();
-
-          if (ex) {
-            await supabase.from("manager_assignments").update({ is_active: true }).eq("id", ex.id);
-          } else {
-            await supabase.from("manager_assignments").insert([{
-              manager_id: user.id,
-              floor_id: fId,
-              is_active: true
-            }]);
-          }
-        }
-      }
     }
   } else if (directFloorIds.length > 0) {
     allFloorIds = directFloorIds;
   }
 
-  // Pre-load slot numbers for fast session / bay queries, auto-seed if 0 slots
+  // Pre-load existing slot numbers for fast session / bay queries. Scope
+  // resolution is read-only: floors and slots are created only by Configure.
   let slotNumbers = [];
   if (allFloorIds.length > 0) {
-    let { data: slots } = await supabase
+    const { data: slots, error: slotsError } = await supabase
       .from("parking_slots")
       .select("id, slot_number")
       .in("floor_id", allFloorIds);
-
-    // Auto-generate standard 30 slots if branch has 0 slots
-    if ((!slots || slots.length === 0) && primaryBuildingId) {
-      try {
-        const targetFloorId = allFloorIds[0];
-        const { data: bData } = await supabase
-          .from("parking_buildings")
-          .select("building_name")
-          .eq("id", primaryBuildingId)
-          .maybeSingle();
-
-        const bName = bData?.building_name || "BAY";
-        const prefix = bName.replace(/[^a-zA-Z0-9]/g, "").slice(0, 3).toUpperCase() || "BAY";
-
-        const { data: area } = await supabase
-          .from("parking_areas")
-          .insert([{
-            floor_id: targetFloorId,
-            block_code: prefix,
-            start_number: 1,
-            end_number: 30,
-            parking_type: "car"
-          }])
-          .select()
-          .single();
-
-        const newSlots = [];
-        for (let i = 1; i <= 30; i++) {
-          newSlots.push({
-            slot_number: `${prefix}-${String(i).padStart(2, "0")}`,
-            parking_type: "car",
-            status: "available",
-            floor_id: targetFloorId,
-            area_id: area?.id || null
-          });
-        }
-        const { data: insSlots } = await supabase.from("parking_slots").insert(newSlots).select("slot_number");
-        slots = insSlots || newSlots;
-      } catch (seedErr) {
-        console.warn("Auto-seed slots in areaScope warning:", seedErr.message);
-      }
-    }
+    if (slotsError) throw slotsError;
 
     slotNumbers = (slots || []).map((s) => s.slot_number).filter(Boolean);
   }
@@ -185,6 +135,87 @@ const getAreaScope = async (user) => {
     buildingId: buildingIds[0] || null,
     slotNumbers
   };
+};
+
+/** Resolve a valet's current area only from active valet_assignments. */
+const getValetAssignmentScope = async (user) => {
+  if (!user?.email) {
+    return { employeeId: null, floorIds: [], buildingIds: [], slotNumbers: [] };
+  }
+
+  const { data: employee, error: employeeError } = await supabase
+    .from("employees")
+    .select("id")
+    .eq("email", user.email)
+    .in("role", ["valet", "valet_attendant"])
+    .maybeSingle();
+
+  if (employeeError) throw employeeError;
+  if (!employee) {
+    return { employeeId: null, floorIds: [], buildingIds: [], slotNumbers: [] };
+  }
+
+  const { data: assignments, error: assignmentError } = await supabase
+    .from("valet_assignments")
+    .select("floor_id, floor:parking_floors ( id, building_id )")
+    .eq("valet_id", employee.id)
+    .eq("is_active", true);
+
+  if (assignmentError) throw assignmentError;
+
+  const validAssignments = (assignments || []).filter(
+    (assignment) => assignment.floor?.id && assignment.floor?.building_id
+  );
+  const floorIds = [...new Set(validAssignments.map((assignment) => assignment.floor.id))];
+  const buildingIds = [...new Set(validAssignments.map((assignment) => assignment.floor.building_id))];
+
+  let slotNumbers = [];
+  if (floorIds.length) {
+    const { data: slots, error: slotsError } = await supabase
+      .from("parking_slots")
+      .select("slot_number, floor_id")
+      .in("floor_id", floorIds);
+
+    if (slotsError) throw slotsError;
+    slotNumbers = [...new Set((slots || [])
+      .filter((slot) => floorIds.includes(slot.floor_id))
+      .map((slot) => slot.slot_number)
+      .filter(Boolean))];
+  }
+
+  return { employeeId: employee.id, floorIds, buildingIds, slotNumbers };
+};
+
+/** Confirm a session belongs to a valet's active floor before returning or changing it. */
+const sessionInValetScope = async (session, scope) => {
+  if (!session || !scope?.employeeId || !scope.floorIds?.length) return false;
+
+  let slotIsScoped = null;
+  if (session.parking_slot) {
+    slotIsScoped = scope.slotNumbers.includes(session.parking_slot);
+    if (!slotIsScoped) return false;
+  }
+
+  let positionIsScoped = null;
+  if (session.parking_position_id) {
+    const { data: position, error } = await supabase
+      .from("parking_positions")
+      .select("parking_system:parking_systems ( floor_id )")
+      .eq("id", session.parking_position_id)
+      .maybeSingle();
+    if (error) throw error;
+    positionIsScoped = scope.floorIds.includes(position?.parking_system?.floor_id);
+    if (!positionIsScoped) return false;
+  }
+
+  if (slotIsScoped !== null || positionIsScoped !== null) return true;
+
+  // Newly checked-in vehicles may not have a slot yet. They are in scope only
+  // while assigned to this valet and only during the active check-in state.
+  return !session.parking_slot &&
+    !session.parking_position_id &&
+    session.valet_id === scope.employeeId &&
+    session.status === "checked_in";
 };
 
 const floorInScope = (scope, floorId) =>
@@ -228,4 +259,11 @@ const getValetPost = async (user) => {
   return data ? { ...data, employee_id: employee.id } : { employee_id: employee.id };
 };
 
-module.exports = { getAreaScope, floorInScope, applyFloorScope, getValetPost };
+module.exports = {
+  getAreaScope,
+  floorInScope,
+  applyFloorScope,
+  getValetPost,
+  getValetAssignmentScope,
+  sessionInValetScope
+};

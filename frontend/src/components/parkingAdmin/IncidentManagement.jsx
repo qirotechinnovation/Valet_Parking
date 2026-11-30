@@ -624,7 +624,7 @@ const IncidentManagement = ({
             {canReport && showReport && (
                 <div className="incident-modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setShowReport(false)}>
                     <div className="incident-modal report-modal">
-                        <div className="modal-head"><div><span className="modal-kicker">NEW REPORT</span><h2>Report Incident</h2><p>The backend records the logged-in employee as the reporter.</p></div><button onClick={() => setShowReport(false)}><X /></button></div>
+                        <div className="modal-head"><div><span className="modal-kicker">NEW REPORT</span><h2>Report Incident</h2></div><button onClick={() => setShowReport(false)}><X /></button></div>
                         <form onSubmit={handleCreate}>
                             <label>Parking Session<IncidentFilterDropdown
                                 label="Parking Session"

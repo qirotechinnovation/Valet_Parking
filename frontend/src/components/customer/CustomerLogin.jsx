@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { getApiBaseUrl } from "../../api/apiConfig";
 import Hero from "../Hero";
 
 function CustomerLogin() {
@@ -34,7 +35,7 @@ function CustomerLogin() {
     try {
       setLoading(true);
 
-      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
+      const apiUrl = getApiBaseUrl();
 
       const response = await fetch(`${apiUrl}/api/auth/login`, {
         method: "POST",

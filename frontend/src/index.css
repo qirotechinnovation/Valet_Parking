@@ -263,10 +263,7 @@ html body #root .dash-layout .dash-page-content .profile-refresh-btn:hover:not(:
 html body #root .dash-layout .dash-page-content .reports-refresh-btn:hover:not(:disabled),
 html body #root .dash-layout .dash-page-content .parking-slots-refresh:hover:not(:disabled),
 html body #root .dash-layout .dash-page-content .sessions-refresh-button:hover:not(:disabled),
-html body #root .dash-layout .dash-page-content .feedback-admin-refresh:hover:not(:disabled),
-html body #root .customer-refresh-button:hover:not(:disabled),
-html body #root .customer-payments-refresh:hover:not(:disabled),
-html body #root .customer-page-header button.customer-action-button.secondary:has(svg.lucide-refresh-cw):hover:not(:disabled) {
+html body #root .dash-layout .dash-page-content .feedback-admin-refresh:hover:not(:disabled) {
   background: #fff !important;
 }
 
@@ -274,9 +271,13 @@ html body #root .dash-layout .dash-page-content .profile-refresh-btn:hover:not(:
 html body #root .dash-layout .dash-page-content .reports-refresh-btn:hover:not(:disabled) { border-color: #e8d4d9 !important; }
 html body #root .dash-layout .dash-page-content .sessions-refresh-button:hover:not(:disabled) { border-color: #ead9dd !important; }
 html body #root .dash-layout .dash-page-content .feedback-admin-refresh:hover:not(:disabled) { border-color: #f0dfe3 !important; }
-html body #root .customer-refresh-button:hover:not(:disabled) { border-color: #efd9de !important; }
-html body #root .customer-payments-refresh:hover:not(:disabled) { border-color: #f4ecde !important; }
-html body #root .customer-page-header button.customer-action-button.secondary:has(svg.lucide-refresh-cw):hover:not(:disabled) { border-color: #efd9de !important; }
+
+html body #root .dash-layout--customer .customer-module-refresh:hover:not(:disabled),
+html body #root .dash-layout--customer .customer-page-header button.customer-action-button.secondary:has(svg.lucide-refresh-cw):hover:not(:disabled) {
+  background: #b08d58 !important;
+  border-color: #b08d58 !important;
+  color: #fff !important;
+}
 
 html body #root .dash-layout .dash-page-content .dashboard-refresh-btn:hover:not(:disabled) {
   border-color: #2d1442 !important;
@@ -308,4 +309,86 @@ html body #root .dash-layout .dash-main--valet:not(.dash-main--dashboard) .compl
   background: #42235e !important;
   border-color: #42235e !important;
   color: #fff !important;
+}
+
+/* One compact, fixed toast treatment for action/status banners across roles. */
+[data-global-toast="true"] {
+  position: fixed !important;
+  inset: auto 22px calc(22px + var(--global-toast-offset, 0px)) auto !important;
+  z-index: 20000 !important;
+  box-sizing: border-box !important;
+  width: min(340px, calc(100vw - 32px)) !important;
+  min-height: 54px !important;
+  max-height: min(160px, calc(100vh - 40px)) !important;
+  overflow: auto !important;
+  margin: 0 !important;
+  padding: 13px 15px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  border: 1px solid rgba(188, 155, 106, 0.45) !important;
+  border-left: 3px solid #bc9b6a !important;
+  border-radius: 14px !important;
+  background: #fffdfb !important;
+  color: #32164d !important;
+  box-shadow: 0 12px 34px rgba(32, 13, 49, 0.2) !important;
+  font-size: 13px !important;
+  line-height: 1.45 !important;
+  animation: global-toast-in 220ms ease-out both !important;
+}
+
+[data-global-toast="true"]::before {
+  content: "i";
+  display: grid;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f1eee5;
+  color: #42235e;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+[data-global-toast-kind="success"] { border-left-color: #6c9a65 !important; }
+[data-global-toast-kind="success"]::before { content: "✓"; background: #edf5eb; color: #477642; }
+[data-global-toast-kind="error"] { border-left-color: #b84a4a !important; }
+[data-global-toast-kind="error"]::before { content: "!"; background: #fbefed; color: #a53a3a; }
+[data-global-toast="true"].vp-error-banner::before { display: none; }
+[data-global-toast="true"].staff-success-message::before,
+[data-global-toast="true"].staff-error-message::before { display: none; }
+[data-global-toast-kind="warning"] { border-left-color: #bc9b6a !important; }
+[data-global-toast-kind="warning"]::before { content: "!"; background: #f8f1e4; color: #8b642a; }
+[data-global-toast-kind="info"]::before { content: "i"; }
+
+[data-global-toast="true"] button {
+  flex: 0 0 auto;
+  margin-left: auto !important;
+  color: inherit !important;
+}
+
+[data-global-toast="true"].global-toast-leaving {
+  pointer-events: none !important;
+  animation: global-toast-out 280ms ease-in forwards !important;
+}
+
+[data-global-toast-dismissed="true"] { display: none !important; }
+
+@keyframes global-toast-in {
+  from { opacity: 0; transform: translate3d(18px, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes global-toast-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(18px, 8px, 0); }
+}
+
+@media (max-width: 600px) {
+  [data-global-toast="true"] {
+    right: 12px !important;
+    bottom: calc(12px + var(--global-toast-offset, 0px)) !important;
+    width: min(340px, calc(100vw - 24px)) !important;
+  }
 }

@@ -270,9 +270,11 @@ const ParkingAdminProfile = ({ onLogout }) => {
             {profile?.role || "Not available"}
           </strong>
 
-          <small>
-            Managed by system administration
-          </small>
+          {!['manager', 'parking_admin'].includes(
+            String(profile?.role || '').toLowerCase()
+          ) && (
+            <small>Managed by system administration</small>
+          )}
         </div>
 
       </section>

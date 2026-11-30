@@ -4,7 +4,6 @@ const {
   login,
   refreshSession,
   registerCustomer,
-  createCustomerPortalToken,
   customerTokenLogin,
   getPublicBranches,
   registerStaff
@@ -38,17 +37,7 @@ router.post("/staff-register", registerStaff);
 */
 router.post("/customer-register", registerCustomer);
 
-/*
-|--------------------------------------------------------------------------
-| Secure Customer Portal Access
-|--------------------------------------------------------------------------
-*/
-router.post(
-  "/customer-portal-token",
-  authenticate,
-  authorizeRoles("parking_admin", "super_admin", "valet", "valet_attendant"),
-  createCustomerPortalToken
-);
+/* Passwordless customer portal entry by the phone in the portal URL. */
 router.post("/customer-token-login", customerTokenLogin);
 
 /*

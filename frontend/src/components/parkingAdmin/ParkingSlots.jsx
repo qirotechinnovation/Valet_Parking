@@ -538,18 +538,17 @@ const ParkingSlots = ({
       setZoneFilter("all");
       shouldAutoSelectFirstBlock.current = false;
 
-      // Keep selected slot synchronized with the current branch
+      // Select the first ordered slot on page entry/branch change regardless
+      // of availability. Ordinary refreshes preserve a manual selection.
       setSelectedSlot((prev) => {
+        if (selectingNewBranch) return fetchedSlots[0] || null;
+
         // If prev slot is still in fetchedSlots, keep it updated with fresh backend data
         const stillPresent = prev ? fetchedSlots.find((slot) => slot.id === prev.id) : null;
         if (stillPresent) return stillPresent;
 
-        // If newly selected branch or no prev slot, pick first occupied or first slot
-        if (fetchedSlots.length > 0) {
-          const firstOccupied = fetchedSlots.find((s) => s.status === "occupied" || s.assigned_vehicle);
-          return firstOccupied || fetchedSlots[0];
-        }
-        return null;
+        // If the selected bay disappeared, fall back to the first ordered bay.
+        return fetchedSlots[0] || null;
       });
     } catch (err) {
       if (err?.name === "AbortError" || requestVersion !== slotsRequestVersion.current) return;

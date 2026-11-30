@@ -35,6 +35,35 @@
   margin-bottom: 24px;
 }
 
+.reception-sessions-back {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-items: center;
+  margin: -10px 0 16px;
+  padding: 0;
+  border: 1px solid #e8d9bc;
+  border-radius: 9px;
+  background: #fff;
+  color: #42235e;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.reception-sessions-back:hover {
+  background: #fbf6ed;
+  border-color: #c5a15f;
+}
+
+.reception-sessions-back:focus-visible {
+  outline: 2px solid #c5a15f;
+  outline-offset: 2px;
+}
+
 
 .reception-view-header>div:first-child {
   min-width: 0;

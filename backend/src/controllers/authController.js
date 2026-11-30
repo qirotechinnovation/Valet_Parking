@@ -1,7 +1,6 @@
 const supabase = require("../config/supabase");
 const { createAuthClient } = supabase;
 const { normalizeRole } = require("../middleware/roleMiddleware");
-const { generateCustomerToken, verifyCustomerToken } = require("../utils/customerToken");
 
 /*
 |--------------------------------------------------------------------------
@@ -29,11 +28,17 @@ const login = async (req, res) => {
       });
 
     if (error) {
-      console.error("SUPABASE LOGIN ERROR:", error);
+      // Log only safe error metadata; never log credentials or provider payloads.
+      console.warn("Supabase sign-in rejected:", {
+        status: error.status || null,
+        code: error.code || null
+      });
 
       return res.status(401).json({
         success: false,
-        message: error.message
+        message: error.code === "invalid_credentials"
+          ? "Invalid login credentials."
+          : "Login could not be completed. Check the authentication configuration and try again."
       });
     }
 
@@ -64,23 +69,57 @@ const login = async (req, res) => {
 
     const normalizedRole = normalizeRole(user.role);
     let assignedHotel = null;
+    let assignedHotelCount = 0;
 
     if (normalizedRole === "manager" || normalizedRole === "parking_admin") {
-      const { data: ma } = await supabase
+      const { data: assignments, error: assignmentError } = await supabase
         .from("manager_assignments")
         .select(`
           floor:parking_floors (
-            id,
             building:parking_buildings ( id, building_name, address )
           )
         `)
         .eq("manager_id", user.id)
-        .eq("is_active", true)
-        .limit(1)
+        .eq("is_active", true);
+
+      if (assignmentError) throw assignmentError;
+      const branches = new Map();
+      (assignments || []).forEach(({ floor }) => {
+        const branch = floor?.building;
+        if (branch?.id) branches.set(branch.id, branch);
+      });
+      assignedHotelCount = branches.size;
+      if (branches.size === 1) assignedHotel = branches.values().next().value;
+    } else if (normalizedRole === "valet" || normalizedRole === "valet_attendant") {
+      // Resolve the employee record from the authenticated application user,
+      // then derive its branch through active valet -> floor -> building rows.
+      const { data: employee, error: employeeError } = await supabase
+        .from("employees")
+        .select("id")
+        .eq("email", user.email)
+        .eq("role", "valet")
         .maybeSingle();
 
-      if (ma?.floor?.building) {
-        assignedHotel = ma.floor.building;
+      if (employeeError) throw employeeError;
+      if (employee) {
+        const { data: assignments, error: assignmentError } = await supabase
+          .from("valet_assignments")
+          .select(`
+            floor:parking_floors (
+              building:parking_buildings ( id, building_name, address )
+            )
+          `)
+          .eq("valet_id", employee.id)
+          .eq("is_active", true);
+
+        if (assignmentError) throw assignmentError;
+        const branches = new Map();
+        (assignments || []).forEach(({ floor }) => {
+          const branch = floor?.building;
+          if (branch?.id) branches.set(branch.id, branch);
+        });
+        assignedHotelCount = branches.size;
+        if (branches.size === 1) assignedHotel = branches.values().next().value;
       }
     }
 
@@ -92,13 +131,17 @@ const login = async (req, res) => {
         role: normalizedRole,
         assigned_hotel_id: assignedHotel?.id || null,
         assigned_hotel_name: assignedHotel?.building_name || null,
-        assigned_hotel: assignedHotel
+        assigned_hotel: assignedHotel,
+        assigned_hotel_count: assignedHotelCount
       },
       session: data.session
     });
 
   } catch (error) {
-    console.error("Login error:", error);
+    console.error("Login processing failed:", {
+      code: error.code || null,
+      status: error.status || null
+    });
 
     return res.status(500).json({
       success: false,
@@ -109,6 +152,8 @@ const login = async (req, res) => {
 
 const refreshSession = async (req, res) => {
   try {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+
     const { refresh_token } = req.body;
 
     if (!refresh_token) {
@@ -436,74 +481,46 @@ const registerCustomer = async (req, res) => {
 | CUSTOMER PORTAL LINK ACCESS
 |--------------------------------------------------------------------------
 */
-const createCustomerPortalToken = async (req, res) => {
-  try {
-    const { session_id: sessionId } = req.body;
-    if (!sessionId) {
-      return res.status(400).json({
-        success: false,
-        message: "Parking session is required."
-      });
-    }
-
-    const { data: session, error } = await supabase
-      .from("parking_sessions")
-      .select("id, vehicle:vehicles(customer:customers(id, name, phone, email))")
-      .eq("id", sessionId)
-      .maybeSingle();
-    if (error || !session) {
-      return res.status(404).json({
-        success: false,
-        message: "Parking session not found."
-      });
-    }
-
-    const vehicle = Array.isArray(session.vehicle) ? session.vehicle[0] : session.vehicle;
-    const customer = Array.isArray(vehicle?.customer) ? vehicle.customer[0] : vehicle?.customer;
-    if (!customer?.id) {
-      return res.status(404).json({ success: false, message: "Customer account not found for this session." });
-    }
-
-    const token = generateCustomerToken(customer);
-
-    return res.status(200).json({
-      success: true,
-      token
-    });
-  } catch (error) {
-    console.error("Customer portal token error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Unable to create customer portal link."
-    });
-  }
-};
-
 const customerTokenLogin = async (req, res) => {
   try {
-    const payload = verifyCustomerToken(req.body?.token);
-    if (!payload?.customerId) {
-      return res.status(401).json({ success: false, message: "This customer portal link is invalid or expired." });
+    // Passwordless legacy portal access: the customer phone in the public
+    // link is the identifier. This intentionally does not require a token.
+    const requestedPhone = String(req.body?.phone || "").replace(/\D/g, "");
+    const phoneLast10 = requestedPhone.slice(-10);
+    if (phoneLast10.length !== 10) {
+      return res.status(400).json({ success: false, message: "A valid customer phone number is required." });
     }
 
-    const { data: customer, error } = await supabase
+    const phoneVariants = [
+      phoneLast10,
+      `91${phoneLast10}`,
+      `+91${phoneLast10}`,
+      `+91 ${phoneLast10}`,
+      `91 ${phoneLast10}`,
+      `0${phoneLast10}`,
+      `+91 ${phoneLast10.slice(0, 5)} ${phoneLast10.slice(5)}`,
+      `+91-${phoneLast10.slice(0, 5)}-${phoneLast10.slice(5)}`
+    ];
+    const { data: matches, error } = await supabase
       .from("customers")
       .select("id, name, phone, email")
-      .eq("id", payload.customerId)
-      .maybeSingle();
-    if (error || !customer) {
-      return res.status(401).json({ success: false, message: "Customer account not found." });
+      .in("phone", phoneVariants);
+    if (error) throw error;
+    const customer = (matches || []).find(
+      (candidate) => String(candidate.phone || "").replace(/\D/g, "").slice(-10) === phoneLast10
+    );
+    if (!customer) {
+      return res.status(404).json({ success: false, message: "No customer account was found for this phone number." });
     }
 
     return res.status(200).json({
       success: true,
       user: { ...customer, role: "customer" },
-      session: { access_token: req.body.token, refresh_token: req.body.token }
+      session: { access_token: `cust_phone_${customer.id}` }
     });
   } catch (error) {
     console.error("Customer token login error:", error);
-    return res.status(500).json({ success: false, message: "Unable to sign in to the customer portal." });
+    return res.status(500).json({ success: false, message: "Unable to open the customer portal." });
   }
 };
 
@@ -591,7 +608,13 @@ const registerStaff = async (req, res) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const staffRole = role === "manager" ? "manager" : "valet";
+    if (role !== "manager" && role !== "valet") {
+      return res.status(400).json({
+        success: false,
+        message: "Select a valid staff role."
+      });
+    }
+    const staffRole = role;
 
     let selectedFloor = null;
     if (staffRole === "valet") {
@@ -656,8 +679,13 @@ const registerStaff = async (req, res) => {
           auth_user_id: authData.user.id,
           name: name.trim(),
           email: normalizedEmail,
+          phone: phone ? phone.trim() : null,
           role: staffRole,
-          is_active: false // PENDING APPROVAL
+          is_active: false,
+          approval_status: "pending",
+          ...(staffRole === "valet"
+            ? { admin_approval_status: "pending", manager_approval_status: "pending" }
+            : {})
         }
       ])
       .select()
@@ -876,7 +904,6 @@ module.exports = {
   login,
   refreshSession,
   registerCustomer,
-  createCustomerPortalToken,
   customerTokenLogin,
   getPublicBranches,
   registerStaff

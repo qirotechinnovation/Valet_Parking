@@ -1,7 +1,6 @@
 import {
   LayoutDashboard,
   CarFront,
-  History,
   UserRound,
   LogOut,
   PanelLeftClose,
@@ -22,11 +21,6 @@ const items = [
     id: "vehicles",
     label: "My Vehicles",
     icon: CarFront,
-  },
-  {
-    id: "history",
-    label: "Parking History",
-    icon: History,
   },
   {
     id: "payments",

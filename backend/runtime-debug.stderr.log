@@ -1,0 +1,1051 @@
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Employee mapping error for valet: demo-v1.valet-user@example.test null
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Employee mapping error for valet: demo-v1.valet-user@example.test null
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Employee mapping error for valet: demo-v1.valet-user@example.test null
+Employee mapping error for valet: demo-v1.valet-user@example.test null
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Get customer dashboard error: {
+  message: 'TypeError: fetch failed',
+  details: 'TypeError: fetch failed\n' +
+    '\n' +
+    'Caused by: Error: getaddrinfo ENOTFOUND chmpxhczsmwmqejbstim.supabase.co (ENOTFOUND)\n' +
+    'Error: getaddrinfo ENOTFOUND chmpxhczsmwmqejbstim.supabase.co\n' +
+    '    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)',
+  hint: '',
+  code: ''
+}
+SUPABASE LOGIN ERROR: AuthApiError: Invalid login credentials
+    at handleError (E:\Vallet Parking\Valet_Parking\backend\node_modules\@supabase\auth-js\dist\main\lib\fetch.js:88:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async _handleRequest (E:\Vallet Parking\Valet_Parking\backend\node_modules\@supabase\auth-js\dist\main\lib\fetch.js:133:9)
+    at async _request (E:\Vallet Parking\Valet_Parking\backend\node_modules\@supabase\auth-js\dist\main\lib\fetch.js:113:18)
+    at async SupabaseAuthClient.signInWithPassword (E:\Vallet Parking\Valet_Parking\backend\node_modules\@supabase\auth-js\dist\main\GoTrueClient.js:920:23)
+    at async login (E:\Vallet Parking\Valet_Parking\backend\src\controllers\authController.js:25:7) {
+  __isAuthError: true,
+  status: 400,
+  code: 'invalid_credentials'
+}
+Employee mapping error for valet: demo-v1.valet-user@example.test null
+Employee mapping error for valet: demo-v1.valet-user@example.test null
+Get active parking sessions error: {
+  message: 'TypeError: fetch failed',
+  details: 'TypeError: fetch failed\n' +
+    '\n' +
+    'Caused by: Error: getaddrinfo ENOTFOUND chmpxhczsmwmqejbstim.supabase.co (ENOTFOUND)\n' +
+    'Error: getaddrinfo ENOTFOUND chmpxhczsmwmqejbstim.supabase.co\n' +
+    '    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)',
+  hint: '',
+  code: ''
+}
+Get active parking sessions error: {
+  message: 'TypeError: fetch failed',
+  details: 'TypeError: fetch failed\n' +
+    '\n' +
+    'Caused by: Error: getaddrinfo ENOTFOUND chmpxhczsmwmqejbstim.supabase.co (ENOTFOUND)\n' +
+    'Error: getaddrinfo ENOTFOUND chmpxhczsmwmqejbstim.supabase.co\n' +
+    '    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)',
+  hint: '',
+  code: ''
+}
+getPublicBranches error: {
+  message: 'TypeError: fetch failed',
+  details: 'TypeError: fetch failed\n' +
+    '\n' +
+    'Caused by: Error: getaddrinfo ENOTFOUND chmpxhczsmwmqejbstim.supabase.co (ENOTFOUND)\n' +
+    'Error: getaddrinfo ENOTFOUND chmpxhczsmwmqejbstim.supabase.co\n' +
+    '    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)',
+  hint: '',
+  code: ''
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Employee mapping error for valet: demo-v1.valet-user@example.test null
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Employee mapping error for valet: demo-v1.valet-user@example.test null
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Employee mapping error for valet: demo-v1.valet-user@example.test null
+Employee mapping error for valet: demo-v1.valet-user@example.test null
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}
+Parking Admin dashboard error: {
+  code: '42703',
+  details: null,
+  hint: null,
+  message: 'column payments.session_id does not exist'
+}

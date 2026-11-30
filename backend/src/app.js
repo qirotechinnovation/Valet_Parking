@@ -23,11 +23,55 @@ const parkingPositionRoutes = require("./routes/parkingPositionRoutes");
 const areaRoutes = require("./routes/areaRoutes");
 const reportRoutes = require("./routes/reportRoutes");
 const revenueRoutes = require("./routes/revenueRoutes");
+const supabase = require("./config/supabase");
 console.log("PARKING FLOOR ROUTE LOADED");
 const app = express();
 
-app.use(cors());
+const allowedOrigins = new Set([
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:4173",
+  "https://frontend-2-sand-ten.vercel.app",
+  process.env.FRONTEND_URL,
+  ...(process.env.CORS_ORIGINS || "").split(",").map((origin) => origin.trim())
+].filter(Boolean).map((origin) => {
+  try {
+    return new URL(origin).origin;
+  } catch {
+    return origin;
+  }
+}));
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+    return callback(new Error(`CORS origin is not allowed: ${origin}`));
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"]
+}));
 app.use(express.json());
+
+app.get("/health", async (req, res) => {
+  try {
+    const { error } = await supabase.from("customers").select("id", { head: true }).limit(1);
+    if (error) throw error;
+    return res.status(200).json({
+      success: true,
+      message: "API and database are healthy.",
+      api: "ok",
+      database: "connected"
+    });
+  } catch (error) {
+    console.error("Health check database failure:", error.message);
+    return res.status(503).json({
+      success: false,
+      message: "API is running, but database connectivity is unavailable.",
+      api: "ok",
+      database: "unavailable"
+    });
+  }
+});
 
 /*
 |--------------------------------------------------------------------------
