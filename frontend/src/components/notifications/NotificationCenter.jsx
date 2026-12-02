@@ -312,11 +312,19 @@ const NotificationCenter = ({
     const role = currentUser?.role;
     const kind = notification?.notification_type || "";
     let destination = "dashboard";
+    let navigationOptions;
     if (kind === "incident_created") destination = "incidents";
-    else if (kind.includes("joining_request")) destination = role === "super_admin" ? "infra" : "staff-management";
+    else if (kind.includes("joining_request")) {
+      if (role === "super_admin") {
+        destination = "infra";
+        navigationOptions = { section: "staff" };
+      } else {
+        destination = "staff-management";
+      }
+    }
     else if (kind === "retrieval_requested") destination = ["valet", "valet_attendant"].includes(role) ? "retrieval-requests" : "retrievals";
     else if (kind === "valet_assigned") destination = role === "valet" ? "dashboard" : "staff-management";
-    onNavigate?.(destination);
+    onNavigate?.(destination, navigationOptions);
     setIsOpen(false);
   };
 
@@ -510,23 +518,12 @@ const NotificationCenter = ({
                             </span>
                           )}
 
-                          {status && (
+                          {status && status.toLowerCase() !== "sent" && (
                             <span className="notification-status">
                               {status}
                             </span>
                           )}
                         </div>
-
-                        {notification?.parking_session_id && (
-                          <div className="notification-session">
-                            Session:{" "}
-                            <span>
-                              {notification.parking_session
-                                ?.ticket_code ||
-                                notification.parking_session_id}
-                            </span>
-                          </div>
-                        )}
                       </div>
                       {unread && (
                         <button

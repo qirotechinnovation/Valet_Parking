@@ -42,13 +42,32 @@ import {
 } from "../../api/staffApi";
 import BranchSelector from "../common/BranchSelector";
 import BranchDetails from "./BranchDetails";
+import { getApiBaseUrl } from "../../api/apiConfig";
 import "./InfraManagement.css";
+
+const hotelImageSrc = (imagePath) => {
+  if (!imagePath) return "";
+  if (/^https?:\/\//i.test(imagePath) || imagePath.startsWith("data:")) return imagePath;
+  return `${getApiBaseUrl()}${imagePath.startsWith("/") ? "" : "/"}${imagePath}`;
+};
+
+const hotelFormData = (fields, imageFile, clearImage = false) => {
+  const formData = new FormData();
+  Object.entries(fields).forEach(([key, value]) => {
+    if (value !== undefined && value !== null) formData.append(key, String(value));
+  });
+  if (imageFile) formData.append("image", imageFile);
+  else if (clearImage) formData.append("remove_image", "true");
+  return formData;
+};
 
 const isPendingStaffRequest = (staff) => {
   if (!["manager", "parking_admin", "valet"].includes(staff?.role)) return false;
   return staff?.approval_status === "pending" ||
     (!staff?.approval_status && staff?.is_active === false);
 };
+
+const isInfraStaffRecord = (staff) => ["manager", "valet"].includes(staff?.role);
 
 const isAdminDecisionPending = (staff) => {
   if (!isPendingStaffRequest(staff)) return false;
@@ -315,8 +334,8 @@ function InfraSelect({
   );
 }
 
-export default function InfraManagement() {
-  const [activeTab, setActiveTab] = useState("hotels"); // "hotels" | "staff"
+export default function InfraManagement({ initialTab = "hotels" }) {
+  const [activeTab, setActiveTab] = useState(initialTab); // "hotels" | "staff"
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -347,6 +366,7 @@ export default function InfraManagement() {
     image_url: "",
   });
   const [hotelImagePreview, setHotelImagePreview] = useState(null);
+  const [hotelImageFile, setHotelImageFile] = useState(null);
 
   // Configure Infra Modal
   const [showConfigModal, setShowConfigModal] = useState(false);
@@ -389,14 +409,14 @@ export default function InfraManagement() {
       setError("");
       const [hotelsRes, staffRes] = await Promise.all([
         getBuildings(),
-        getAllStaff(),
+        getAllStaff({ staffScope: "infra_management" }),
       ]);
 
       if (hotelsRes?.buildings) {
         setHotels(hotelsRes.buildings);
       }
       if (staffRes?.users) {
-        setStaffList(staffRes.users);
+        setStaffList(staffRes.users.filter(isInfraStaffRecord));
       }
     } catch (err) {
       console.error("Error loading infra data:", err);
@@ -415,6 +435,10 @@ export default function InfraManagement() {
   useEffect(() => {
     if (activeTab === "staff") loadData();
   }, [activeTab, loadData]);
+
+  useEffect(() => {
+    setActiveTab(initialTab === "staff" ? "staff" : "hotels");
+  }, [initialTab]);
 
   const isFloorAssignedToOtherValet = useCallback(
     (floor) => {
@@ -577,12 +601,18 @@ export default function InfraManagement() {
     }
     try {
       setActionLoading(true);
-      const res = await createBuilding(hotelForm);
+      const res = await createBuilding(hotelFormData({
+        hotel_name: hotelForm.hotel_name,
+        location: hotelForm.location,
+        address: hotelForm.address,
+        manager_id: hotelForm.manager_id,
+      }, hotelImageFile));
       if (res?.success) {
         showNotification("Hotel branch added successfully.");
         setShowAddHotelModal(false);
         setHotelForm({ hotel_name: "", location: "", address: "", manager_id: "", image_url: "" });
         setHotelImagePreview(null);
+        setHotelImageFile(null);
         await loadData();
       } else {
         throw new Error(res?.message || "Failed to create hotel.");
@@ -599,14 +629,13 @@ export default function InfraManagement() {
     if (!editingHotel) return;
     try {
       setActionLoading(true);
-      const res = await updateBuilding(editingHotel.id, {
+      const res = await updateBuilding(editingHotel.id, hotelFormData({
         building_name: hotelForm.hotel_name,
         address: hotelForm.address,
         location: hotelForm.location,
         status: editingHotel.status || "active",
         manager_id: hotelForm.manager_id,
-        image_url: hotelForm.image_url ?? editingHotel.image_url ?? "",
-      });
+      }, hotelImageFile, !hotelForm.image_url));
       if (res?.success) {
         showNotification("Hotel branch updated successfully.");
         setShowEditHotelModal(false);
@@ -968,8 +997,8 @@ export default function InfraManagement() {
 
   const filteredStaff = useMemo(() => {
     return staffList.filter((s) => {
-      // Exclude customer accounts
-      if (s.role === "customer") return false;
+      // This page lists only Manager and Valet accounts.
+      if (!isInfraStaffRecord(s)) return false;
 
       // Hotel branch filter
       if (selectedStaffHotel !== "all") {
@@ -1000,13 +1029,14 @@ export default function InfraManagement() {
       <BranchDetails
         branchId={viewingBranch.id}
         initialBranch={viewingBranch}
+        fontScopeClass="infra-hotels-font-scope"
         onBack={() => setViewingBranch(null)}
       />
     );
   }
 
   return (
-    <div className="infra-container">
+    <div className={`infra-container ${activeTab === "hotels" ? "infra-hotels-font-scope" : ""}`}>
       <div className="infra-header">
         <div className="infra-header-row">
           <div className="infra-title-section">
@@ -1035,7 +1065,7 @@ export default function InfraManagement() {
               onClick={() => setActiveTab("staff")}
             >
               <Users size={16} />
-              Staff Members ({staffList.filter((s) => s.role !== "customer").length})
+              Staff Members ({staffList.filter(isInfraStaffRecord).length})
             </button>
           </div>
         </div>
@@ -1045,7 +1075,8 @@ export default function InfraManagement() {
             className="infra-btn-primary infra-add-hotel"
             onClick={() => {
               setHotelForm({ hotel_name: "", location: "", address: "", manager_id: "", image_url: "" });
-        setHotelImagePreview(null);
+              setHotelImagePreview(null);
+              setHotelImageFile(null);
               setShowAddHotelModal(true);
             }}
           >
@@ -1094,7 +1125,7 @@ export default function InfraManagement() {
             <div className="infra-summary-card">
               <div className="infra-summary-icon"><Users size={26} strokeWidth={2} /></div>
               <div className="infra-summary-copy">
-                <strong>{staffList.filter((staff) => staff.role !== "customer").length}</strong>
+                <strong>{staffList.filter(isInfraStaffRecord).length}</strong>
                 <span>Total Staff</span>
               </div>
               <Users className="infra-summary-decoration" size={72} strokeWidth={2} aria-hidden="true" />
@@ -1161,10 +1192,11 @@ export default function InfraManagement() {
                 ) : paginatedHotels.length === 0 ? (
                   <tr><td className="infra-table-message" colSpan="7">No hotel branches match the selected criteria.</td></tr>
                 ) : paginatedHotels.map((hotel) => {
-                  const imageUrl = hotel.image_url || hotel.building_image_url || hotel.photo_url || hotel.image;
+                  const imageUrl = hotelImageSrc(hotel.image_url || hotel.building_image_url || hotel.photo_url || hotel.image);
                   const isInactive = String(hotel.status || "active").toLowerCase() === "inactive";
-                  const staffCount = hotel.staff_count ?? hotel.total_staff ??
-                    staffList.filter((staff) => staff.hotel_id === hotel.id && staff.role !== "customer").length;
+                  const staffCount = staffList.filter(
+                    (staff) => staff.hotel_id === hotel.id && isInfraStaffRecord(staff)
+                  ).length;
                   return (
                     <tr key={hotel.id}>
                       <td>
@@ -1235,7 +1267,8 @@ export default function InfraManagement() {
                                 manager_id: hotel.manager?.id || "",
                                 image_url: existingImg,
                               });
-                              setHotelImagePreview(existingImg || null);
+                              setHotelImageFile(null);
+                              setHotelImagePreview(hotelImageSrc(existingImg) || null);
                               setShowEditHotelModal(true);
                             }}
                           >
@@ -1360,7 +1393,7 @@ export default function InfraManagement() {
               </div>
 
               <span className="infra-pending-request-count">
-                Pending requests: <strong>{staffList.filter(isPendingStaffRequest).length}</strong>
+                Pending requests: <strong>{staffList.filter((staff) => isInfraStaffRecord(staff) && isPendingStaffRequest(staff)).length}</strong>
               </span>
 
               <button
@@ -1474,7 +1507,7 @@ export default function InfraManagement() {
                           const pending = isPendingStaffRequest(staff);
                           const rejected = staff.approval_status === "rejected";
                           const label = pending && staff.role === "valet"
-                            ? `Admin ${staff.admin_approval_status === "accepted" ? "Accepted" : "Pending"} · Manager ${staff.manager_approval_status === "accepted" ? "Accepted" : "Pending"}`
+                            ? "Awaiting Request"
                             : pending
                             ? "Pending Approval"
                             : rejected
@@ -1489,22 +1522,9 @@ export default function InfraManagement() {
                               : staff.is_active
                                 ? "is-active"
                                 : "is-inactive";
-                          if (pending && staff.role === "valet") {
-                            const adminAccepted = staff.admin_approval_status === "accepted";
-                            const managerAccepted = staff.manager_approval_status === "accepted";
-                            return (
-                              <div className="infra-staff-approval-stack" aria-label={label}>
-                                <span className={`infra-staff-approval-cell ${adminAccepted ? "is-accepted" : "is-pending"}`}>
-                                  Admin · {adminAccepted ? "Accepted" : "Pending"}
-                                </span>
-                                <span className={`infra-staff-approval-cell ${managerAccepted ? "is-accepted" : "is-pending"}`}>
-                                  Manager · {managerAccepted ? "Accepted" : "Pending"}
-                                </span>
-                              </div>
-                            );
-                          }
-
-                          return <span className={`infra-staff-status-badge ${statusClass}`} aria-label={label}>{label}</span>;
+                          return (
+                            <span className={`infra-staff-status-badge ${statusClass}`} aria-label={label}>{label}</span>
+                          );
                         })()}
                       </td>
                       <td style={{ padding: "14px 18px", textAlign: "right" }}>
@@ -1647,17 +1667,19 @@ export default function InfraManagement() {
                     <input
                       id="hotel-img-upload"
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp"
                       className="infra-img-upload-input"
                       onChange={(e) => {
                         const file = e.target.files[0];
                         if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = (ev) => {
-                          setHotelImagePreview(ev.target.result);
-                          setHotelForm({ ...hotelForm, image_url: ev.target.result });
-                        };
-                        reader.readAsDataURL(file);
+                        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+                          showNotification("Choose a JPEG, PNG, or WebP image.", true);
+                          e.target.value = "";
+                          return;
+                        }
+                        setHotelImageFile(file);
+                        setHotelImagePreview(URL.createObjectURL(file));
+                        setHotelForm((current) => ({ ...current, image_url: file.name }));
                       }}
                     />
                   </label>
@@ -1669,6 +1691,7 @@ export default function InfraManagement() {
                         className="infra-img-remove-btn"
                         onClick={() => {
                           setHotelImagePreview(null);
+                          setHotelImageFile(null);
                           setHotelForm({ ...hotelForm, image_url: "" });
                         }}
                       >
@@ -1790,17 +1813,19 @@ export default function InfraManagement() {
                     <input
                       id="hotel-img-upload-edit"
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp"
                       className="infra-img-upload-input"
                       onChange={(e) => {
                         const file = e.target.files[0];
                         if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = (ev) => {
-                          setHotelImagePreview(ev.target.result);
-                          setHotelForm({ ...hotelForm, image_url: ev.target.result });
-                        };
-                        reader.readAsDataURL(file);
+                        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+                          showNotification("Choose a JPEG, PNG, or WebP image.", true);
+                          e.target.value = "";
+                          return;
+                        }
+                        setHotelImageFile(file);
+                        setHotelImagePreview(URL.createObjectURL(file));
+                        setHotelForm((current) => ({ ...current, image_url: file.name }));
                       }}
                     />
                   </label>
@@ -1812,6 +1837,7 @@ export default function InfraManagement() {
                         className="infra-img-remove-btn"
                         onClick={() => {
                           setHotelImagePreview(null);
+                          setHotelImageFile(null);
                           setHotelForm({ ...hotelForm, image_url: "" });
                         }}
                       >
@@ -2063,7 +2089,7 @@ export default function InfraManagement() {
             <p className="infra-staff-status-message">
               {isPendingStaffRequest(statusStaff)
                 ? statusStaff.role === "valet"
-                  ? `Record Admin approval for ${statusStaff.name}'s Valet joining request at ${statusStaff.hotel_name || "the selected branch"}. The account will activate after the Manager also approves.`
+                  ? `Approving ${statusStaff.name}'s Valet joining request at ${statusStaff.hotel_name || "the selected branch"} will activate the account and its existing branch/floor assignments immediately.`
                   : `Approve ${statusStaff.name}'s Manager joining request for ${statusStaff.hotel_name || "the selected branch"}? This will activate their staff account and branch assignments.`
                 : statusStaff.is_active
                   ? `Deactivate ${statusStaff.name}? They will lose access to their account. Their staff record will remain and can be reactivated later.`

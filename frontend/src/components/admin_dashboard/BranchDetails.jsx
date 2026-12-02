@@ -18,7 +18,14 @@ import {
 } from "lucide-react";
 import { getBuildingById } from "../../api/areaApi";
 import { getParkingSlots } from "../../api/parkingApi";
+import { getApiBaseUrl } from "../../api/apiConfig";
 import "./BranchDetails.css";
+
+const getHotelImageUrl = (imagePath) => {
+  if (!imagePath) return "";
+  if (/^https?:\/\//i.test(imagePath) || imagePath.startsWith("data:")) return imagePath;
+  return `${getApiBaseUrl()}${imagePath.startsWith("/") ? "" : "/"}${imagePath}`;
+};
 
 const ROLE_DISPLAY_NAMES = {
   super_admin: "Super Admin",
@@ -31,12 +38,13 @@ const ROLE_DISPLAY_NAMES = {
   customer: "Customer",
 };
 
-export default function BranchDetails({ branchId, initialBranch, onBack }) {
+export default function BranchDetails({ branchId, initialBranch, onBack, fontScopeClass = "" }) {
   const [branch, setBranch] = useState(initialBranch || null);
   const [loading, setLoading] = useState(!initialBranch?.floors);
   const [error, setError] = useState("");
   const [occupiedSlots, setOccupiedSlots] = useState([]);
   const [showAllOccupied, setShowAllOccupied] = useState(false);
+  const [hotelImageFailed, setHotelImageFailed] = useState(false);
 
   const loadDetails = async () => {
     if (!branchId) return;
@@ -84,13 +92,20 @@ export default function BranchDetails({ branchId, initialBranch, onBack }) {
   };
 
   const isInactive = String(branch?.status || "active").toLowerCase() === "inactive";
+  const hotelImageUrl = getHotelImageUrl(
+    branch?.image_url || branch?.building_image_url || branch?.photo_url || branch?.image
+  );
 
   const rawAddress = branch?.display_address || branch?.address || "";
   const locationName = branch?.location || "Not specified";
   const manager = branch?.manager || null;
 
+  useEffect(() => {
+    setHotelImageFailed(false);
+  }, [hotelImageUrl]);
+
   return (
-    <div className="branch-details-page">
+    <div className={`branch-details-page ${fontScopeClass}`}>
       {/* Top action header with Back button */}
       <div className="branch-details-header">
         <button
@@ -129,8 +144,16 @@ export default function BranchDetails({ branchId, initialBranch, onBack }) {
           {/* SECTION A: BRANCH OVERVIEW */}
           <section className="branch-section branch-overview-card">
             <div className="branch-overview-hero">
-              <div className="branch-overview-icon">
-                <Building2 size={32} />
+              <div className={`branch-overview-icon ${hotelImageUrl && !hotelImageFailed ? "has-hotel-image" : ""}`}>
+                {hotelImageUrl && !hotelImageFailed ? (
+                  <img
+                    src={hotelImageUrl}
+                    alt={`${branch.building_name} hotel`}
+                    onError={() => setHotelImageFailed(true)}
+                  />
+                ) : (
+                  <Building2 size={32} />
+                )}
               </div>
               <div className="branch-overview-title-block">
                 <div className="branch-tag-row">

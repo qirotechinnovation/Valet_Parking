@@ -81,6 +81,7 @@ const formatAxisMoney = (value) =>
  * dashboards; the /api/revenue endpoint enforces the same two roles.
  */
 const RevenueOverview = ({
+  adminFontScope = false,
   hotels: controlledHotels,
   selectedHotel: controlledHotel,
   onHotelChange: controlledOnHotelChange,
@@ -207,7 +208,7 @@ const RevenueOverview = ({
   const revenueTicks = [1, 0.75, 0.5, 0.25, 0].map((fraction) => peak * fraction);
 
   return (
-    <div className="revenue-page">
+    <div className={`revenue-page ${adminFontScope ? "admin-revenue-font-scope" : ""}`}>
       <div className="revenue-header">
         <div className="revenue-title-section">
           <span className="revenue-title-accent" aria-hidden="true" />

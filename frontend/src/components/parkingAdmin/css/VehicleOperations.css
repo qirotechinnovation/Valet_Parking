@@ -2088,7 +2088,13 @@ input:focus-visible {
 }
 
 .vehicle-details-modal .parking-operation-trigger:disabled {
+  border-color: #ebe4d8;
+  background: #f7f5f0;
   color: #82758a;
+  cursor: not-allowed;
+}
+
+.vehicle-details-modal .parking-operation-trigger.is-loading:disabled {
   cursor: wait;
 }
 
@@ -2103,18 +2109,15 @@ input:focus-visible {
 }
 
 .vehicle-details-modal .parking-operation-menu {
-  position: absolute;
-  z-index: 5;
-  right: 0;
-  bottom: calc(100% + 8px);
-  left: 0;
+  position: static;
+  margin-top: 8px;
   display: grid;
   gap: 4px;
   padding: 6px;
   border: 1px solid #e7ddcd;
   border-radius: 12px;
   background: #fff;
-  box-shadow: 0 14px 30px rgba(48, 40, 58, 0.18);
+  box-shadow: 0 10px 24px rgba(48, 40, 58, 0.12);
   animation: modalUp 140ms ease-out;
 }
 
@@ -2357,4 +2360,10 @@ input:focus-visible {
   .parking-page .parking-status-dropdown {
     width: 100%;
   }
+}
+#root .admin-parking-font-scope,
+#root .admin-parking-font-scope *,
+#root .admin-parking-font-scope *::before,
+#root .admin-parking-font-scope *::after {
+  font-family: "Sora Variable", "Sora Fallback", "Sora", ui-sans-serif, sans-serif !important;
 }

@@ -25,6 +25,7 @@ const DashboardLayout = ({
   onNavigate,
   user,
   children,
+  persistPage: persistPageOverride,
 }) => {
   const navigate = useNavigate();
   const [pageStateReady, setPageStateReady] = useState(false);
@@ -36,7 +37,7 @@ const DashboardLayout = ({
     // Keep page state isolated under a stable fallback if stored user data is invalid.
   }
   const pageStorageKey = `valet-parking:last-page:${config?.roleLabel || "dashboard"}:${storedIdentity}`;
-  const persistPage = config?.roleLabel !== "Valet";
+  const persistPage = persistPageOverride ?? (config?.roleLabel !== "Valet");
 
   useEffect(() => {
     if (!persistPage) return;
@@ -111,7 +112,7 @@ const DashboardLayout = ({
     <div
       className={`dash-layout ${
         useAdminVisualTheme ? "dash-layout--admin" : ""
-      } ${isCustomerDashboard ? "dash-layout--customer" : ""} ${activeTab === "infra" ? "dash-layout--infra" : ""}`}
+      } ${config?.roleLabel === "Administrator" ? "dash-layout--administrator" : ""} ${isCustomerDashboard ? "dash-layout--customer" : ""} ${activeTab === "infra" ? "dash-layout--infra" : ""}`}
     >
       <DashboardSidebar
         config={config}

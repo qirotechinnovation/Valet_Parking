@@ -1,5 +1,6 @@
 const express = require("express");
 const cors = require("cors");
+const path = require("path");
 
 const authRoutes = require("./routes/authRoutes");
 const userRoutes = require("./routes/userRoutes");
@@ -26,6 +27,8 @@ const revenueRoutes = require("./routes/revenueRoutes");
 const supabase = require("./config/supabase");
 console.log("PARKING FLOOR ROUTE LOADED");
 const app = express();
+
+app.use("/uploads", express.static(path.resolve(__dirname, "../uploads")));
 
 const allowedOrigins = new Set([
   "http://localhost:5173",

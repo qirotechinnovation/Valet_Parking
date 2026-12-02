@@ -362,6 +362,7 @@ html body #root .dash-layout .dash-main--valet:not(.dash-main--dashboard) .compl
 [data-global-toast-kind="warning"] { border-left-color: #bc9b6a !important; }
 [data-global-toast-kind="warning"]::before { content: "!"; background: #f8f1e4; color: #8b642a; }
 [data-global-toast-kind="info"]::before { content: "i"; }
+[data-global-toast="true"]:has(svg)::before { display: none !important; }
 
 [data-global-toast="true"] button {
   flex: 0 0 auto;
@@ -392,4 +393,16 @@ html body #root .dash-layout .dash-main--valet:not(.dash-main--dashboard) .compl
     bottom: calc(12px + var(--global-toast-offset, 0px)) !important;
     width: min(340px, calc(100vw - 24px)) !important;
   }
+}
+
+/* Use the loaded Sora variable font throughout dashboard panels and body-level
+   portals such as dropdowns, dialogs, and toast messages. */
+body:has(#root .dash-layout),
+body:has(#root .dash-layout) *,
+body:has(#root .dash-layout) *::before,
+body:has(#root .dash-layout) *::after,
+body:has(#root .dash-layout) *::placeholder,
+body:has(#root .dash-layout) *::-webkit-input-placeholder,
+body:has(#root .dash-layout) *::file-selector-button {
+  font-family: "Sora Variable", "Sora Fallback", "Sora", ui-sans-serif, sans-serif !important;
 }

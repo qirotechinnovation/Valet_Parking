@@ -381,6 +381,7 @@ function VehiclesOperations({
 
   const handleViewVehicle = (vehicle) => {
     setError("");
+    setOperationMenuOpen(false);
     setSelectedVehicle(vehicle);
   };
 
@@ -584,7 +585,7 @@ function VehiclesOperations({
   // ==========================================================
 
   return (
-    <div className="parking-page">
+    <div className={`parking-page ${scope === "admin" ? "admin-parking-font-scope" : ""}`}>
 
       {/* ======================================================
           SUCCESS MESSAGE
@@ -1482,101 +1483,107 @@ function VehiclesOperations({
                 { value: "ready", label: "Mark Ready for Pickup", visible: selectedVehicle.status === "retrieving" },
                 { value: "complete", label: "Complete Return", visible: selectedVehicle.status === "ready_for_pickup" },
               ].filter((option) => option.visible);
+              const hasOperations = operationOptions.length > 0;
 
               return (
-                <div
-                  className="form-group"
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape") setOperationMenuOpen(false);
-                  }}
-                  onBlur={(event) => {
-                    if (!event.currentTarget.contains(event.relatedTarget)) {
-                      setOperationMenuOpen(false);
-                    }
-                  }}
-                >
-                  <label id="parking-operation-label">Parking Operation</label>
-                  <div className="parking-operation-dropdown">
+                <>
+                  <div
+                    className="form-group"
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") setOperationMenuOpen(false);
+                    }}
+                    onBlur={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget)) {
+                        setOperationMenuOpen(false);
+                      }
+                    }}
+                  >
+                    <label id="parking-operation-label">Parking Operation</label>
+                    <div className="parking-operation-dropdown">
+                      <button
+                        type="button"
+                        className={`parking-operation-trigger${operationLoading ? " is-loading" : ""}`}
+                        aria-haspopup="listbox"
+                        aria-expanded={hasOperations && operationMenuOpen}
+                        aria-labelledby="parking-operation-label parking-operation-value"
+                        onClick={() => {
+                          if (!hasOperations) return;
+                          setOperationMenuOpen((open) => !open);
+                        }}
+                        disabled={operationLoading || !hasOperations}
+                      >
+                        <span id="parking-operation-value">
+                          {operationLoading
+                            ? "Updating operation..."
+                            : !hasOperations
+                              ? "No operations available"
+                              : "Select an operation"}
+                        </span>
+                        <ChevronDown
+                          size={17}
+                          aria-hidden="true"
+                          className={hasOperations && operationMenuOpen ? "is-open" : ""}
+                        />
+                      </button>
+
+                      {hasOperations && operationMenuOpen && (
+                        <div
+                          className="parking-operation-menu"
+                          role="listbox"
+                          aria-labelledby="parking-operation-label"
+                        >
+                          {operationOptions.map((option) => (
+                            <button
+                              key={option.value}
+                              type="button"
+                              role="option"
+                              aria-selected="false"
+                              className="parking-operation-option"
+                              onClick={() => {
+                                setOperationMenuOpen(false);
+                                updateVehicleStatus(selectedVehicle.id, option.value);
+                              }}
+                            >
+                              <span>{option.label}</span>
+                              <MoveUpRight size={16} aria-hidden="true" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* FOOTER */}
+
+                  <div className="modal-actions">
+
                     <button
-                      type="button"
-                      className="parking-operation-trigger"
-                      aria-haspopup="listbox"
-                      aria-expanded={operationMenuOpen}
-                      aria-labelledby="parking-operation-label parking-operation-value"
-                      onClick={() => setOperationMenuOpen((open) => !open)}
-                      disabled={operationLoading}
+                      className="cancel-btn"
+                      onClick={closeViewModal}
+                      disabled={
+                        operationLoading
+                      }
                     >
-                      <span id="parking-operation-value">
-                        {operationLoading
-                          ? "Updating operation..."
-                          : operationOptions.length === 0
-                            ? "No operations available"
-                            : "Select an operation"}
-                      </span>
-                      <ChevronDown
-                        size={17}
-                        aria-hidden="true"
-                        className={operationMenuOpen ? "is-open" : ""}
-                      />
+                      Close
                     </button>
 
-                    {operationMenuOpen && (
-                      <div
-                        className="parking-operation-menu"
-                        role="listbox"
-                        aria-labelledby="parking-operation-label"
+                    {!selectedVehicle.valet && (
+                      <button
+                        className="create-staff-btn"
+                        onClick={() => {
+                          closeViewModal();
+                          handleOpenAssign(selectedVehicle);
+                        }}
+                        disabled={operationLoading || selectedVehicle.status === "returned_completed"}
                       >
-                        {operationOptions.map((option) => (
-                          <button
-                            key={option.value}
-                            type="button"
-                            role="option"
-                            aria-selected="false"
-                            className="parking-operation-option"
-                            onClick={() => {
-                              setOperationMenuOpen(false);
-                              updateVehicleStatus(selectedVehicle.id, option.value);
-                            }}
-                          >
-                            <span>{option.label}</span>
-                            <MoveUpRight size={16} aria-hidden="true" />
-                          </button>
-                        ))}
-                      </div>
+                        Assign Valet
+                      </button>
                     )}
+
                   </div>
-                </div>
+                </>
               );
             })()}
-
-            {/* FOOTER */}
-
-            <div className="modal-actions">
-
-              <button
-                className="cancel-btn"
-                onClick={closeViewModal}
-                disabled={
-                  operationLoading
-                }
-              >
-                Close
-              </button>
-
-              {!selectedVehicle.valet && (
-                <button
-                  className="create-staff-btn"
-                  onClick={() => {
-                    closeViewModal();
-                    handleOpenAssign(selectedVehicle);
-                  }}
-                      disabled={operationLoading || operationOptions.length === 0}
-                >
-                  Assign Valet
-                </button>
-              )}
-
-            </div>
 
           </div>
 

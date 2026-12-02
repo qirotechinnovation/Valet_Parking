@@ -170,7 +170,9 @@ page.
 2. Run `backend/supabase/schema.sql` to create all tables, relationships, triggers, and storage buckets.
 3. Run `backend/supabase/seed.sql` (or run `node seed.js` in the `backend/` folder) to seed all default role accounts and sample slots with password `Password123!`.
 4. Run `backend/supabase/migrate_area_management.sql` (buildings, floors, manager assignment, valet posts), then `backend/supabase/migrate_parking_areas.sql` (parking areas). Both are safe to re-run.
-5. Run `backend/supabase/migrate_staff_joining_requests.sql` to add the independent Admin and Manager approval statuses and the atomic Valet approval function.
+5. Run `backend/supabase/migrate_staff_joining_requests.sql` to add staff joining-request approval fields.
+6. Run `backend/supabase/migrate_single_valet_approval.sql` to enable one-step atomic approval by either Admin or Manager. Run this after the joining-request migration on existing databases.
+7. Optionally run `backend/supabase/test_single_valet_approval.sql` to verify Admin-first, Manager-first, and repeat-approval behavior; it rolls back its fixture rows.
 
 ---
 

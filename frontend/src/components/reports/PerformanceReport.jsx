@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { addConradPuneLogo, loadConradPuneLogoDataUrl } from "../../utils/pdfBranding";
 import "./PerformanceReport.css";
 
 const periodLabels = {
@@ -77,11 +78,12 @@ function PerformanceReport({ type, report, hotelName, period, loading, selectedH
         ]
   );
 
-  const downloadPdf = () => {
+  const downloadPdf = async () => {
     if (!rows.length || exporting) return;
     setExporting(true);
     setExportError("");
     try {
+      const logoDataUrl = await loadConradPuneLogoDataUrl();
       const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
       const pageWidth = doc.internal.pageSize.getWidth();
       const date = new Date();
@@ -93,6 +95,7 @@ function PerformanceReport({ type, report, hotelName, period, loading, selectedH
 
       doc.setFillColor(66, 35, 94);
       doc.rect(0, 0, pageWidth, 27, "F");
+      addConradPuneLogo(doc, logoDataUrl, pageWidth - 14 - 36, 1, 36);
       doc.setTextColor(255, 255, 255);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(17);

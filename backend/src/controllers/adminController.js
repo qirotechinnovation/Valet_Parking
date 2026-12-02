@@ -2,7 +2,6 @@ const supabase = require("../config/supabase");
 const { getAreaScope } = require("../utils/areaScope");
 
 const STAFF_ROLES = [
-  "super_admin",
   "manager",
   "parking_admin",
   "valet_attendant",

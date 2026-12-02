@@ -734,17 +734,36 @@ function ValetDashboard() {
     }
   };
 
+  const statusCounts = useMemo(() => {
+    const counts = {
+      all: sessions.length,
+      checked_in: 0,
+      parked: 0,
+      retrieval_requested: 0,
+      retrieving: 0,
+      ready_for_pickup: 0,
+    };
+
+    sessions.forEach((session) => {
+      if (Object.prototype.hasOwnProperty.call(counts, session.status)) {
+        counts[session.status] += 1;
+      }
+    });
+
+    return counts;
+  }, [sessions]);
+
   const stats = [
-    { label: "To park", value: dashboard?.assigned_vehicles ?? 0, icon: Car, tone: "plain" },
-    { label: "Parked", value: dashboard?.parked_vehicles ?? 0, icon: Warehouse, tone: "plain" },
+    { label: "To park", value: statusCounts.checked_in, icon: Car, tone: "plain" },
+    { label: "Parked", value: statusCounts.parked, icon: Warehouse, tone: "plain" },
     {
       label: "Waiting for retrieval",
-      value: dashboard?.retrieval_requests ?? 0,
+      value: statusCounts.retrieval_requested,
       icon: Clock3,
-      tone: (dashboard?.retrieval_requests ?? 0) > 0 ? "alert" : "plain",
+      tone: statusCounts.retrieval_requested > 0 ? "alert" : "plain",
     },
-    { label: "Retrieving now", value: dashboard?.retrieving_vehicles ?? 0, icon: RefreshCw, tone: "plain" },
-    { label: "Ready for pickup", value: dashboard?.ready_for_pickup ?? 0, icon: PackageCheck, tone: "plain" },
+    { label: "Retrieving now", value: statusCounts.retrieving, icon: RefreshCw, tone: "plain" },
+    { label: "Ready for pickup", value: statusCounts.ready_for_pickup, icon: PackageCheck, tone: "plain" },
     { label: "Returned", value: dashboard?.completed_returns ?? 0, icon: CheckCircle2, tone: "done" },
   ];
 
@@ -921,10 +940,7 @@ function ValetDashboard() {
 
         <div className="vd-filters" role="tablist" aria-label="Filter vehicles by status">
           {FILTERS.map((filter) => {
-            const count =
-              filter.id === "all"
-                ? sessions.length
-                : sessions.filter((s) => s.status === filter.id).length;
+            const count = statusCounts[filter.id] ?? 0;
 
             return (
               <button
@@ -1125,7 +1141,7 @@ function ValetDashboard() {
           }}
         >
           <div
-            className="valet-modal"
+            className="valet-modal slot-assignment-modal"
             onClick={(event) =>
               event.stopPropagation()
             }

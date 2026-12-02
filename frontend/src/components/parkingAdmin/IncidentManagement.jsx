@@ -165,6 +165,7 @@ const IncidentFilterDropdown = ({ label, value, onChange, options, required = fa
     );
 };
 const IncidentManagement = ({
+    adminFontScope = false,
     canReport,
     canUpdateStatus,
     hotels: controlledHotels,
@@ -523,7 +524,7 @@ const IncidentManagement = ({
     );
 
     return (
-        <section className="incident-page">
+        <section className={`incident-page ${adminFontScope ? "admin-incident-font-scope" : ""}`}>
             <div className="incident-header">
                 <div className="incident-title-section">
                     <span className="incident-title-accent" aria-hidden="true" />

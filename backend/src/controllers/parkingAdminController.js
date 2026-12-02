@@ -165,7 +165,7 @@ const getParkingStaff = async (req, res) => {
   try {
     const { data: staff, error } = await supabase
       .from("users")
-      .select("id, name, email, role, is_active, created_at, approval_status, admin_approval_status, manager_approval_status")
+      .select("id, name, email, role, is_active, created_at, approval_status, admin_approval_status, manager_approval_status, approved_by, approved_by_role, approved_at")
       .in("role", ["valet", "reception_security", "cashier"])
       .order("created_at", { ascending: false });
 
@@ -178,10 +178,18 @@ const getParkingStaff = async (req, res) => {
       });
     }
 
+    const approverIds = [...new Set((staff || []).map((member) => member.approved_by).filter(Boolean))];
+    const { data: approvers, error: approverError } = approverIds.length
+      ? await supabase.from("users").select("id, name").in("id", approverIds)
+      : { data: [], error: null };
+    if (approverError) console.warn("Could not load staff approval names:", approverError.message);
+    const approverNames = new Map((approvers || []).map((approver) => [approver.id, approver.name]));
+
     const staffWithValetIds = await Promise.all(
       (staff || []).map(async (member) => {
+        const approved_by_name = member.approved_by ? approverNames.get(member.approved_by) || null : null;
         if (member.role !== "valet") {
-          return member;
+          return { ...member, approved_by_name };
         }
 
         const { data: employee, error: employeeError } = await supabase
@@ -202,6 +210,7 @@ const getParkingStaff = async (req, res) => {
 
         return {
           ...member,
+          approved_by_name,
           id: employee.id,
           user_id: member.id,
           phone: employee.phone || null

@@ -37,13 +37,17 @@ const EMPTY_STATS = {
 
 function Dashboard() {
   const [activePage, setActivePage] = useState("dashboard");
+  const [infraSection, setInfraSection] = useState("hotels");
 
   // Centralized branch selection state shared across all Admin Dashboard views
   const [hotels, setHotels] = useState([]);
   const [selectedHotel, setSelectedHotel] = useState("all");
 
-  const handlePageNavigation = useCallback((page) => {
+  const handlePageNavigation = useCallback((page, options) => {
     setSelectedHotel("all");
+    if (page === "infra") {
+      setInfraSection(options?.section === "staff" ? "staff" : "hotels");
+    }
     setActivePage(page);
   }, []);
 
@@ -207,10 +211,11 @@ function Dashboard() {
       activeTab={activePage}
       setActiveTab={handlePageNavigation}
       onNavigate={handlePageNavigation}
+      persistPage={false}
     >
       <div
         className={`dashboard-content ${
-          activePage === "dashboard" ? "dashboard-content--home" : ""
+          activePage === "dashboard" ? "dashboard-content--home dashboard-content--administrator-home" : ""
         } ${
           activePage === "revenue" ? "dashboard-content-revenue" : ""
         } ${
@@ -250,7 +255,7 @@ function Dashboard() {
         )}
 
         {/* 2. INFRA MANAGEMENT (A. Add Hotels & Config, B. Staff Members) */}
-        {activePage === "infra" && <InfraManagement />}
+        {activePage === "infra" && <InfraManagement initialTab={infraSection} />}
 
         {/* 3. PARKING OPERATIONS */}
         {activePage === "parking-operations" && (
@@ -275,6 +280,7 @@ function Dashboard() {
         {/* 5. REVENUE */}
         {activePage === "revenue" && (
           <RevenueOverview
+            adminFontScope
             hotels={hotels}
             selectedHotel={selectedHotel}
             onHotelChange={handleHotelChange}
@@ -284,6 +290,7 @@ function Dashboard() {
         {/* 6. INCIDENT MANAGEMENT (Read-only for Admin) */}
         {activePage === "incidents" && (
           <IncidentManagement
+            adminFontScope
             canReport={false}
             canUpdateStatus={false}
             hotels={hotels}

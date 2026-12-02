@@ -2401,3 +2401,9 @@
     color: #a79cae;
     cursor: not-allowed;
 }
+#root .admin-incident-font-scope,
+#root .admin-incident-font-scope *,
+#root .admin-incident-font-scope *::before,
+#root .admin-incident-font-scope *::after {
+  font-family: "Outfit", sans-serif !important;
+}

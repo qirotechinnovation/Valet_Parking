@@ -467,7 +467,8 @@ body:has(.dash-layout--admin) #root {
   margin-left: 0;
 }
 
-.dash-layout--admin .parking-admin-body--incidents > .incident-page {
+.dash-layout--admin .parking-admin-body--incidents > .incident-page,
+.dash-layout--admin .parking-admin-body--notifications > .admin-notifications-page {
   padding-right: 6px !important;
   padding-left: 6px !important;
 }
@@ -480,7 +481,8 @@ body:has(.dash-layout--admin) #root {
 
   .dash-layout--admin .parking-admin-body--parking-slots > .professional-parking-overview,
   .dash-layout--admin .parking-admin-body--reports > .reports-page,
-  .dash-layout--admin .parking-admin-body--incidents > .incident-page {
+  .dash-layout--admin .parking-admin-body--incidents > .incident-page,
+  .dash-layout--admin .parking-admin-body--notifications > .admin-notifications-page {
     padding-right: 22px !important;
     padding-left: 22px !important;
   }
@@ -494,7 +496,8 @@ body:has(.dash-layout--admin) #root {
 
   .dash-layout--admin .parking-admin-body--parking-slots > .professional-parking-overview,
   .dash-layout--admin .parking-admin-body--reports > .reports-page,
-  .dash-layout--admin .parking-admin-body--incidents > .incident-page {
+  .dash-layout--admin .parking-admin-body--incidents > .incident-page,
+  .dash-layout--admin .parking-admin-body--notifications > .admin-notifications-page {
     padding-right: 15px !important;
     padding-left: 15px !important;
   }

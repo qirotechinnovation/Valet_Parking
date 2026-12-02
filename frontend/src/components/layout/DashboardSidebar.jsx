@@ -29,29 +29,14 @@ const DashboardSidebar = ({
       {/* ========================================================
           1. LUXURY CONRAD PUNE BRAND LOGO (OFFICIAL ATTACHED LOGO)
       ======================================================== */}
-      <div className="dash-brand">
-        {collapsed ? (
-          <div className="dash-brand-collapsed-logo" title="CONRAD PUNE">
-            <img
-              src="/conrad-logo-gold.png"
-              alt="Conrad Pune"
-              style={{
-                width: "48px",
-                objectFit: "contain",
-                filter: "brightness(1.15)"
-              }}
-            />
-          </div>
-        ) : (
-          <div className="dash-brand-full">
-            <div className="dash-brand-text-block" style={{ padding: "8px 0 4px" }}>
-              <span className="dash-brand-title-gold">CONRAD</span>
-              <span className="dash-brand-pune-wordmark" role="img" aria-label="PUNE" />
-            </div>
-
-            <div className="dash-brand-gold-line" />
-          </div>
-        )}
+      <div className="dash-brand" title="CONRAD PUNE">
+        <div className={`dash-brand-full ${collapsed ? "is-collapsed" : ""}`}>
+          <img
+            className="dash-brand-image"
+            src="/conrad-pune-logo-transparent.png"
+            alt="Conrad Pune"
+          />
+        </div>
       </div>
 
       {/* ========================================================

@@ -37,11 +37,11 @@
 
 .reception-sessions-back {
   display: inline-grid;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   align-items: center;
   justify-items: center;
-  margin: -10px 0 16px;
+  margin: -32px 0 16px;
   padding: 0;
   border: 1px solid #e8d9bc;
   border-radius: 9px;

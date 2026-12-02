@@ -57,6 +57,20 @@ const formatDate = (date) => {
   });
 };
 
+const formatDateTime = (date) => {
+  if (!date) return "";
+  const parsedDate = new Date(date);
+  return Number.isNaN(parsedDate.getTime())
+    ? ""
+    : parsedDate.toLocaleString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+};
+
 function StaffManagement() {
   const [showAddStaff, setShowAddStaff] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -877,6 +891,12 @@ function StaffManagement() {
                             ? "Active"
                             : "Pending Approval"}
                         </span>
+                        {staffMember.approval_status === "approved" && staffMember.approved_by_role && (
+                          <small className="staff-approval-meta">
+                            Approved by {staffMember.approved_by_name || (staffMember.approved_by_role === "admin" ? "Admin" : "Manager")}
+                            {formatDateTime(staffMember.approved_at) && ` · ${formatDateTime(staffMember.approved_at)}`}
+                          </small>
+                        )}
                       </td>
 
                       <td>

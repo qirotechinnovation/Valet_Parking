@@ -1,7 +1,13 @@
 const PDFDocument = require("pdfkit");
+const fs = require("fs");
+const path = require("path");
 
 const supabase = require("../config/supabase");
 const { getAreaScope, floorInScope, applyFloorScope } = require("../utils/areaScope");
+
+const CONRAD_LOGO = fs.readFileSync(
+  path.resolve(__dirname, "../../../frontend/public/conrad-pune-logo-transparent.png")
+);
 
 const PAGE_SIZE = 1000;
 const MAX_ROWS = 20000;
@@ -679,8 +685,7 @@ const sendPdf = (res, report, fileBase) => {
   const headerBottom = 140;
   doc.save();
   doc.rect(0, 0, doc.page.width, headerBottom).fill("#32164d");
-  doc.font("Times-Bold").fontSize(13).fillColor("#c5a15a");
-  doc.text("CONRAD PUNE", left, 38, { characterSpacing: 1.5, lineBreak: false });
+  doc.image(CONRAD_LOGO, left, 30, { width: 84 });
   doc.font("Helvetica-Bold").fontSize(17).fillColor("#ffffff");
   doc.text("Valet Parking Report", left, 60, { lineBreak: false });
 
@@ -697,10 +702,12 @@ const sendPdf = (res, report, fileBase) => {
       .lineTo(doc.page.width - doc.page.margins.right, footerY - 4)
       .stroke();
     doc
+      .image(CONRAD_LOGO, left, footerY - 3, { width: 40 });
+    doc
       .font("Helvetica")
       .fontSize(8)
       .fillColor("#32164d")
-      .text("CONRAD PUNE  |  Valet Parking Management", left, footerY, {
+      .text("Valet Parking Management", left + 45, footerY, {
         lineBreak: false
       });
     doc

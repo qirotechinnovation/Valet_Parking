@@ -411,11 +411,15 @@
   border-color: var(--customer-border);
 }
 
-.dash-layout--customer :is(input, select, textarea, .feedback-comment-field) {
+.dash-layout--customer :is(input, select, textarea) {
   border-color: var(--customer-border);
   border-radius: 10px;
   background-color: var(--customer-control);
   color: var(--customer-navy);
+}
+
+.dash-layout--customer .feedback-comment-field textarea {
+  background-color: #fffdfb;
 }
 
 .dash-layout--customer :is(input, select, textarea):focus {
@@ -433,6 +437,7 @@
   box-shadow: 0 24px 64px rgba(33, 20, 44, .2);
 }
 
+.dash-layout--customer .feedback-stars button:not(:disabled):hover,
 .dash-layout--customer .feedback-stars button.selected {
   color: var(--customer-gold);
 }

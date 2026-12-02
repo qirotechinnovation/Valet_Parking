@@ -3474,9 +3474,7 @@ const getValetDashboard = async (req, res) => {
     );
 
     const assignedVehicles = activeSessions.filter(
-      (session) =>
-        session.status === "checked_in" ||
-        session.status === "parked"
+      (session) => session.status === "checked_in"
     ).length;
 
     const parkedVehicles = activeSessions.filter(

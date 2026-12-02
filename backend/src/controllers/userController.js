@@ -573,24 +573,44 @@ const getAllStaff = async (req, res) => {
   try {
     const hotelId = req.query.hotelId || req.query.building_id;
     const roleFilter = req.query.role;
+    const requestedStaffRoles = req.query.staffScope === "infra_management"
+      ? ["manager", "valet"]
+      : [
+          "super_admin",
+          "manager",
+          "parking_admin",
+          "valet_attendant",
+          "reception_security",
+          "valet",
+          "cashier"
+        ];
 
     let { data: users, error } = await supabase
       .from("users")
       .select(
-        "id, name, email, phone, role, created_at, auth_user_id, is_active, approval_status, admin_approval_status, manager_approval_status"
+        "id, name, email, phone, role, created_at, auth_user_id, is_active, approval_status, admin_approval_status, manager_approval_status, approved_by, approved_by_role, approved_at"
       )
-      .in("role", [
-        "super_admin",
-        "manager",
-        "parking_admin",
-        "valet_attendant",
-        "reception_security",
-        "valet",
-        "cashier"
-      ])
+      .in("role", requestedStaffRoles)
       .order("created_at", {
         ascending: false
       });
+
+    const missingApprovalMetadataColumn = error && error.code === "42703" &&
+      /approved_by|approved_by_role|approved_at/i.test(error.message || "");
+    if (missingApprovalMetadataColumn) {
+      const approvalResult = await supabase
+        .from("users")
+        .select("id, name, email, phone, role, created_at, auth_user_id, is_active, approval_status, admin_approval_status, manager_approval_status")
+        .in("role", requestedStaffRoles)
+        .order("created_at", { ascending: false });
+      users = (approvalResult.data || []).map((user) => ({
+        ...user,
+        approved_by: null,
+        approved_by_role: null,
+        approved_at: null,
+      }));
+      error = approvalResult.error;
+    }
 
     // Older Supabase databases may not have had the staff approval migration
     // applied yet. Keep the staff directory available using the legacy
@@ -604,15 +624,7 @@ const getAllStaff = async (req, res) => {
       const legacyResult = await supabase
         .from("users")
         .select("id, name, email, phone, role, created_at, auth_user_id, is_active")
-        .in("role", [
-          "super_admin",
-          "manager",
-          "parking_admin",
-          "valet_attendant",
-          "reception_security",
-          "valet",
-          "cashier"
-        ])
+        .in("role", requestedStaffRoles)
         .order("created_at", { ascending: false });
 
       users = (legacyResult.data || []).map((user) => ({
@@ -630,6 +642,12 @@ const getAllStaff = async (req, res) => {
         message: error.message
       });
     }
+
+    if (req.query.staffScope === "infra_management") {
+      users = (users || []).filter((user) => ["manager", "valet"].includes(user.role));
+    }
+
+    const userNamesById = new Map((users || []).map((user) => [user.id, user.name]));
 
     // Include inactive assignments so pending and deactivated staff retain their branch mapping.
     const [managerAssignRes, valetAssignRes] = await Promise.all([
@@ -722,6 +740,7 @@ const getAllStaff = async (req, res) => {
 
         return {
           ...user,
+          approved_by_name: user.approved_by ? userNamesById.get(user.approved_by) || null : null,
           phone,
           employee_id,
           employee_is_active,
@@ -1280,7 +1299,7 @@ const updateStaffStatus = async (req, res) => {
       if (
         !is_active ||
         existingUser.role !== "valet" ||
-        (existingUser.is_active && existingUser.approval_status !== "pending")
+        (existingUser.is_active && existingUser.approval_status !== "pending" && existingUser.approval_status !== "approved")
       ) {
         return res.status(403).json({
           success: false,
@@ -1315,11 +1334,19 @@ const updateStaffStatus = async (req, res) => {
         });
       }
       approvalBranchId = scope.buildingId;
+
+      if (existingUser.is_active && existingUser.approval_status === "approved") {
+        return res.status(200).json({
+          success: true,
+          message: `${existingUser.name}'s Valet request is already approved and active.`,
+          user: existingUser,
+        });
+      }
     }
 
-    // Public Valet joining requests require independent Admin and Manager
-    // decisions. The database function locks this users row and atomically
-    // records only this caller's decision before activating the account.
+    // A single Admin or authorized Manager decision atomically approves and
+    // activates a pending Valet request. The database function locks the user
+    // row so a concurrent second approval becomes an idempotent no-op.
     if (
       existingUser.role === "valet" &&
       existingUser.approval_status === "pending"
@@ -1334,7 +1361,7 @@ const updateStaffStatus = async (req, res) => {
       const approver = isManagerApprover ? "manager" : "admin";
       const { data: approvalResult, error: approvalError } = await supabase.rpc(
         "approve_valet_joining_request",
-        { p_user_id: id, p_approver: approver }
+        { p_user_id: id, p_approver: approver, p_approver_id: req.user.id }
       );
 
       if (approvalError) {
@@ -1349,31 +1376,14 @@ const updateStaffStatus = async (req, res) => {
         return res.status(500).json({ success: false, message: "The approval result was incomplete." });
       }
 
-      if (approvalResult.activated) {
-        const employee = await getEmployeeByEmail(existingUser.email);
-        if (employee) {
-          const { error: employeeError } = await supabase
-            .from("employees")
-            .update({ is_active: true })
-            .eq("id", employee.id);
-          if (employeeError) throw employeeError;
-
-          const { error: assignmentError } = await supabase
-            .from("valet_assignments")
-            .update({ is_active: true })
-            .eq("valet_id", employee.id);
-          if (assignmentError) throw assignmentError;
-        }
-      }
-
       const fullyApproved = user.approval_status === "approved" && user.is_active;
       const approverLabel = approver === "admin" ? "Admin" : "Manager";
       let message = fullyApproved
-        ? `${existingUser.name}'s Valet request is fully approved and the account is active.`
+        ? approvalResult.activated
+          ? `${existingUser.name}'s Valet request was approved by ${approverLabel} and the account is active.`
+          : `${existingUser.name}'s Valet request is already approved and active.`
         : !approvalResult.changed
-          ? `${approverLabel} approval is already recorded. Waiting for the other approval.`
-          : user[`${approver}_approval_status`] === "accepted"
-            ? `${approverLabel} approval is recorded. Waiting for the other approval.`
+          ? `${approverLabel} approval is already recorded.`
           : "Approval recorded.";
 
       // Keep the existing in-app Admin notice when a Manager approves a request.
@@ -1400,6 +1410,14 @@ const updateStaffStatus = async (req, res) => {
       }
 
       return res.status(200).json({ success: true, message, user });
+    }
+
+    if (is_active && existingUser.role === "valet" && existingUser.is_active && existingUser.approval_status === "approved") {
+      return res.status(200).json({
+        success: true,
+        message: `${existingUser.name}'s Valet request is already approved and active.`,
+        user: existingUser,
+      });
     }
 
     const {

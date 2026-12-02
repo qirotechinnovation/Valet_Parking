@@ -1232,3 +1232,9 @@
 .revenue-page .revenue-table th {
   background-color: #F8F9FA;
 }
+#root .admin-revenue-font-scope,
+#root .admin-revenue-font-scope *,
+#root .admin-revenue-font-scope *::before,
+#root .admin-revenue-font-scope *::after {
+  font-family: "Plus Jakarta Sans", sans-serif !important;
+}

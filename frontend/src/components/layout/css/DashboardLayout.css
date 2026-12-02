@@ -1010,6 +1010,21 @@
   align-items: center;
   text-align: center;
   width: 100%;
+  min-width: 0;
+}
+
+.dash-brand-image {
+  display: block;
+  width: min(100%, 165px);
+  max-height: 50px;
+  height: auto;
+  object-fit: contain;
+  object-position: center;
+}
+
+.dash-brand-full.is-collapsed .dash-brand-image {
+  width: min(100%, 36px);
+  max-height: 32px;
 }
 
 .dash-brand-emblem-wrap {
@@ -1021,53 +1036,6 @@
 
 .dash-gold-v-svg {
   filter: drop-shadow(0 2px 8px rgba(223, 183, 108, 0.35));
-}
-
-.dash-brand-text-block {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-}
-
-.dash-brand-title-gold {
-  font-family: 'Playfair Display', Georgia, serif !important;
-  font-size: 24px !important;
-  font-weight: 600 !important;
-  letter-spacing: 4px !important;
-  color: #bc9b6a !important;
-  margin: 0 !important;
-  line-height: 1.1 !important;
-  text-transform: uppercase;
-  white-space: nowrap;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;
-}
-
-.dash-brand-pune-wordmark {
-  display: block;
-  width: 48px;
-  height: 11px;
-  flex: 0 0 auto;
-  background: url("/conrad-logo-gold.png") center bottom / 130px 38px no-repeat;
-  filter: brightness(1.18);
-}
-
-.dash-brand-gold-line {
-  width: 52px;
-  height: 1.5px;
-  background: linear-gradient(90deg, transparent, #bc9b6a, transparent);
-  margin-top: 14px;
-}
-
-.dash-brand-collapsed-logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: rgba(223, 183, 108, 0.12);
-  border: 1px solid rgba(223, 183, 108, 0.3);
 }
 
 /* MENU ITEMS WITH GOLD ICONS & PURPLE ACTIVE PILL */
@@ -1719,4 +1687,14 @@
 
 .dash-sidebar:not(.is-collapsed) .dash-sidebar-footer {
   padding-top: 14px !important;
+}
+.dash-layout--administrator .dash-sidebar,
+.dash-layout--administrator .dash-sidebar *,
+.dash-layout--administrator .dash-sidebar *::before,
+.dash-layout--administrator .dash-sidebar *::after,
+#root .dashboard-content--administrator-home,
+#root .dashboard-content--administrator-home *,
+#root .dashboard-content--administrator-home *::before,
+#root .dashboard-content--administrator-home *::after {
+  font-family: "Sora Variable", "Sora Fallback", "Sora", ui-sans-serif, sans-serif !important;
 }

@@ -158,6 +158,9 @@ function LoginCard() {
       localStorage.setItem("access_token", data.session.access_token);
       localStorage.setItem("refresh_token", data.session.refresh_token);
       localStorage.setItem("user", JSON.stringify(data.user));
+      Object.keys(sessionStorage)
+        .filter((key) => key.startsWith("valet-parking:last-page:"))
+        .forEach((key) => sessionStorage.removeItem(key));
 
       const role = data.user?.role;
 

@@ -473,8 +473,9 @@ const ParkingAdminDashboard = ({ onLogout }) => {
       setActiveTab={setActiveTab}
       onNavigate={setActiveTab}
       onLogout={handleLogout}
+      persistPage={false}
     >
-      <div className={`parking-admin-body${activeTab === "dashboard" ? " parking-admin-body--dashboard" : ""}${activeTab === "parking-operations" ? " parking-admin-body--parking-operations" : ""}${activeTab === "parking-slots" ? " parking-admin-body--parking-slots" : ""}${activeTab === "reports" ? " parking-admin-body--reports" : ""}${activeTab === "incidents" ? " parking-admin-body--incidents" : ""}`}>
+      <div className={`parking-admin-body${activeTab === "dashboard" ? " parking-admin-body--dashboard" : ""}${activeTab === "parking-operations" ? " parking-admin-body--parking-operations" : ""}${activeTab === "parking-slots" ? " parking-admin-body--parking-slots" : ""}${activeTab === "reports" ? " parking-admin-body--reports" : ""}${activeTab === "incidents" ? " parking-admin-body--incidents" : ""}${activeTab === "notifications" ? " parking-admin-body--notifications" : ""}`}>
         {renderView()}
       </div>
     </DashboardLayout>

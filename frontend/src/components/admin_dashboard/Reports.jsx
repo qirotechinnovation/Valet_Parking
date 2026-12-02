@@ -8,6 +8,7 @@ import { getRevenue, getSystemReports } from "../../api/adminApi";
 import { getBuildings } from "../../api/areaApi";
 import { getIncidents } from "../../api/parkingApi";
 import BranchSelector from "../common/BranchSelector";
+import { addConradPuneLogo, loadConradPuneLogoDataUrl } from "../../utils/pdfBranding";
 import "./Reports.css";
 
 const formatDateInput = (date) => {
@@ -280,11 +281,12 @@ function Reports({
     return counts;
   }, { open: 0, in_review: 0, resolved: 0, closed: 0 });
 
-  const downloadVehicleReportPdf = () => {
+  const downloadVehicleReportPdf = async () => {
     if (loading) return;
     setVehiclePdfStatus(null);
 
     try {
+      const logoDataUrl = await loadConradPuneLogoDataUrl();
       const categories = systemReports?.vehicleCategories || [];
       const generatedAt = new Date();
       const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
@@ -305,7 +307,7 @@ function Reports({
       doc.setFont("helvetica", "bold");
       doc.setFontSize(15);
       doc.setTextColor(255, 255, 255);
-      doc.text("CONRAD PUNE", 14, 12);
+      addConradPuneLogo(doc, logoDataUrl, 14, 3, 42);
       doc.setFontSize(12);
       doc.text("Visiting Vehicle Categories", 14, 22);
       doc.setFont("helvetica", "normal");
@@ -361,11 +363,12 @@ function Reports({
     }
   };
 
-  const downloadRevenueReportPdf = () => {
+  const downloadRevenueReportPdf = async () => {
     if (revenueReportLoading || !revenueReportData) return;
     setRevenuePdfStatus(null);
 
     try {
+      const logoDataUrl = await loadConradPuneLogoDataUrl();
       const generatedAt = new Date();
       const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
       const pageWidth = doc.internal.pageSize.getWidth();
@@ -385,7 +388,7 @@ function Reports({
         doc.setFont("times", "bold");
         doc.setFontSize(13);
         doc.setTextColor(197, 161, 90);
-        doc.text("CONRAD PUNE", 14, 10);
+        addConradPuneLogo(doc, logoDataUrl, 14, 2, 36);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(17);
         doc.setTextColor(255, 255, 255);

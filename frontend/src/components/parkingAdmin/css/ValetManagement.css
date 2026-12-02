@@ -834,6 +834,14 @@
   color: #887479;
 }
 
+.parking-staff-page .staff-approval-attribution {
+  display: block;
+  margin-top: 4px;
+  color: #6b647b;
+  font-size: 9.5px;
+  line-height: 1.35;
+}
+
 
 /* ============================================================
    ACTIONS

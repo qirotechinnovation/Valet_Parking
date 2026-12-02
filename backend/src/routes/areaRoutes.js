@@ -3,6 +3,7 @@ const express = require("express");
 const area = require("../controllers/areaController");
 const authenticate = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
+const uploadHotelImage = require("../middleware/hotelImageUpload");
 
 const router = express.Router();
 
@@ -13,8 +14,8 @@ const valet = [authenticate, authorizeRoles("valet")];
 /* Super admin: buildings/hotels, floors, who manages what */
 router.get("/buildings", ...manager, area.getBuildings);
 router.get("/buildings/:id", ...manager, area.getBuildingById);
-router.post("/buildings", ...superAdmin, area.createBuilding);
-router.put("/buildings/:id", ...superAdmin, area.updateBuilding);
+router.post("/buildings", ...superAdmin, uploadHotelImage.single("image"), area.createBuilding);
+router.put("/buildings/:id", ...superAdmin, uploadHotelImage.single("image"), area.updateBuilding);
 router.delete("/buildings/:id", ...superAdmin, area.deleteBuilding);
 router.post("/configure-hotel", ...superAdmin, area.configureHotel);
 router.get("/floors", ...manager, area.getFloors);

@@ -443,10 +443,6 @@ const CheckInVehicleModal = ({
       >
         <div className="reception-modal-header">
           <div>
-            <p className="modal-eyebrow">
-              VEHICLE CHECK-IN
-            </p>
-
             <h3>Check-In Vehicle</h3>
 
             <span>

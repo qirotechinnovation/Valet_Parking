@@ -476,12 +476,16 @@
 }
 
 .start-retrieval-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   min-height: 38px;
   width: 100%;
   border: 1px solid #42235e;
   background: #42235e;
   color: #ffffff;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -643,7 +647,7 @@
 .whatsapp-retrieval-title span { font-size: 13px; color: #8a7a7e; }
 .whatsapp-retrieval-form { display: flex; gap: 8px; flex-wrap: wrap; }
 .whatsapp-retrieval-form input { flex: 1; min-width: 160px; padding: 10px 12px; border: 1px solid rgba(139, 18, 48, 0.2); border-radius: 10px; text-transform: uppercase; }
-.whatsapp-retrieval-form button { display: inline-flex; align-items: center; gap: 6px; }
+.whatsapp-retrieval-form button { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .whatsapp-retrieval-result { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: #f7f2fb; flex-wrap: wrap; }
 .whatsapp-retrieval-result div { display: grid; flex: 1; min-width: 140px; }
 .whatsapp-retrieval-result span { font-size: 13px; color: #6f6064; }

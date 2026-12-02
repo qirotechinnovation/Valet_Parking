@@ -154,11 +154,11 @@ const CombinedRegisterModal = ({ onClose, onSuccess }) => {
               {step === 1 ? "STEP 1 OF 2 • CUSTOMER" : "STEP 2 OF 2 • VEHICLE"}
             </p>
             <h3>{step === 1 ? "Register Customer" : "Register Vehicle"}</h3>
-            <span>
-              {step === 1
-                ? "Add customer contact information"
-                : `Link a vehicle to ${createdCustomer?.name || "customer"}`}
-            </span>
+            {step === 2 && (
+              <span>
+                Link a vehicle to {createdCustomer?.name || "customer"}
+              </span>
+            )}
           </div>
           <button className="modal-close-btn" type="button" onClick={onClose}>
             <X size={18} />
@@ -698,7 +698,7 @@ const SessionsView = ({ sessions, loading, onRefresh, onRequestRetrieval, onView
           aria-label="Back to Operations Center"
           title="Back to Operations Center"
         >
-          <ArrowLeft size={18} />
+          <ArrowLeft size={16} />
         </button>
       )}
       <div className="reception-view-header">
@@ -1210,7 +1210,7 @@ const ReceptionDashboard = ({
       )}
       {successMsg && (
         <div className="reception-global-success">
-          ✓ {successMsg}
+          {successMsg}
         </div>
       )}
       {renderView()}

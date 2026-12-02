@@ -3,6 +3,7 @@ import { Building2, FileText, Search } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { getSystemReports } from "../../api/adminApi";
+import { addConradPuneLogo, loadConradPuneLogoDataUrl } from "../../utils/pdfBranding";
 import "./css/ManagerReport.css";
 
 const PAGE_SIZE = 15;
@@ -36,12 +37,7 @@ const formatActivityDate = (value) => value
   : "—";
 
 export default function ManagerReport({ selectedHotel = "all", hotels = [], refreshKey = 0, managerView = false }) {
-  const [currentUser] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("user") || "null"); }
-    catch { return null; }
-  });
   const [managers, setManagers] = useState([]);
-  const [ownManagerReport, setOwnManagerReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -71,15 +67,12 @@ export default function ManagerReport({ selectedHotel = "all", hotels = [], refr
       if (controller.signal.aborted || reqId !== requestIdRef.current) return;
       if (!res?.success) throw new Error(res?.message || "Unable to load manager activity.");
       setManagers(res.managerPerformance || []);
-      const ownReport = managerView ? (res.currentManagerReport || null) : null;
-      setOwnManagerReport(ownReport);
-      if (managerView && !ownReport) {
+      if (managerView && !res.currentManagerReport) {
         setError("Your manager report data or authorized branch assignment could not be resolved.");
       }
     } catch (loadError) {
       if (loadError?.name !== "AbortError" && reqId === requestIdRef.current) {
         setManagers([]);
-        setOwnManagerReport(null);
         setError(loadError?.message || "Unable to load manager report.");
       }
     } finally {
@@ -131,8 +124,15 @@ export default function ManagerReport({ selectedHotel = "all", hotels = [], refr
     setAppliedRange({ ...dateRange });
   };
 
-  const downloadPDF = (manager = null) => {
+  const downloadPDF = async (manager = null) => {
     const exportManagers = manager ? [manager] : filtered;
+    let logoDataUrl;
+    try {
+      logoDataUrl = await loadConradPuneLogoDataUrl();
+    } catch (exportError) {
+      setError(exportError?.message || "Unable to load the Conrad Pune report logo.");
+      return;
+    }
     const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
@@ -151,6 +151,7 @@ export default function ManagerReport({ selectedHotel = "all", hotels = [], refr
 
     doc.setFillColor(50, 22, 77);
     doc.rect(0, 0, pageWidth, 28, "F");
+    addConradPuneLogo(doc, logoDataUrl, pageWidth - 14 - 36, 2, 36);
     doc.setFont("times", "bold");
     doc.setFontSize(13);
     doc.setTextColor(197, 161, 90);
@@ -266,123 +267,6 @@ export default function ManagerReport({ selectedHotel = "all", hotels = [], refr
     doc.save(filename);
   };
 
-  const downloadOwnManagerPDF = () => {
-    const manager = ownManagerReport?.manager_id === currentUser?.id ? ownManagerReport : null;
-    if (!manager) {
-      setError("Your manager report data is unavailable. Refresh the report and try again.");
-      return;
-    }
-
-    if (!manager.hotel_id || !manager.hotel_name || manager.hotel_name === "Unassigned") {
-      setError("Your authorized hotel branch could not be resolved. Contact an administrator before downloading this report.");
-      return;
-    }
-
-    const activities = Array.isArray(manager.activity_sessions) ? manager.activity_sessions : [];
-    const totalSessions = Number(manager.total_sessions);
-    if (manager.total_sessions == null || !Number.isFinite(totalSessions) || totalSessions !== activities.length) {
-      setError("The report API returned incomplete session details. Refresh the report before downloading.");
-      return;
-    }
-    if ([manager.completed_sessions, manager.active_sessions, manager.total_revenue].some((value) => value == null || !Number.isFinite(Number(value)))) {
-      setError("The report API returned incomplete summary values. Refresh the report before downloading.");
-      return;
-    }
-
-    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
-    const generatedAt = new Date();
-    const branchName = manager.hotel_name;
-    const managerName = manager.manager_name || manager.name || "—";
-    const displayMetric = (value) => value != null && Number.isFinite(Number(value)) ? String(Number(value)) : "—";
-    const footer = (data) => {
-      doc.setDrawColor(197, 161, 90);
-      doc.setLineWidth(0.3);
-      doc.line(14, pageHeight - 12, pageWidth - 14, pageHeight - 12);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8);
-      doc.setTextColor(50, 22, 77);
-      doc.text(`${branchName.toUpperCase()}  |  Manager Report`, 14, pageHeight - 7);
-      doc.setTextColor(107, 91, 116);
-      doc.text(`Page ${data.pageNumber}`, pageWidth - 14, pageHeight - 7, { align: "right" });
-    };
-
-    doc.setFillColor(50, 22, 77);
-    doc.rect(0, 0, pageWidth, 28, "F");
-    doc.setFont("times", "bold");
-    doc.setFontSize(13);
-    doc.setTextColor(197, 161, 90);
-    doc.text(branchName.toUpperCase(), 14, 10);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(17);
-    doc.setTextColor(255, 255, 255);
-    doc.text(`${managerName} — Manager Report`, 14, 19);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
-    doc.setTextColor(248, 245, 237);
-    doc.text(`Branch: ${branchName}    |    Period: ${appliedRange.fromDate} to ${appliedRange.toDate}    |    Generated: ${generatedAt.toLocaleDateString("en-IN")}`, 14, 25);
-
-    autoTable(doc, {
-      head: [["Report Information", "Database Value"]],
-      body: [
-        ["Manager Name", managerName],
-        ["Manager Email", manager.email || "—"],
-        ["Manager Phone", manager.phone || "—"],
-        ["Hotel Branch", branchName],
-        ["Branch Address", manager.branch_address || "—"],
-        ["Assigned Floors", manager.floor_name || "—"],
-        ["Total Sessions", displayMetric(manager.total_sessions)],
-        ["Completed Sessions", displayMetric(manager.completed_sessions)],
-        ["Active Sessions", displayMetric(manager.active_sessions)],
-        ["Paid Revenue", manager.total_revenue != null ? formatPdfMoney(manager.total_revenue) : "—"],
-      ],
-      startY: 34,
-      margin: { left: 14, right: 14, bottom: 16 },
-      styles: { font: "helvetica", fontSize: 9, cellPadding: 3, textColor: [50, 45, 54], lineColor: [229, 221, 206], lineWidth: 0.15 },
-      headStyles: { fillColor: [229, 221, 206], textColor: [50, 22, 77], fontStyle: "bold" },
-      alternateRowStyles: { fillColor: [250, 247, 240] },
-      columnStyles: { 0: { cellWidth: 64, fontStyle: "bold" }, 1: { cellWidth: "auto" } },
-      didDrawPage: footer,
-    });
-
-    const activityTableY = doc.lastAutoTable.finalY + 9;
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(11);
-    doc.setTextColor(50, 22, 77);
-    doc.text("Vehicle Parking Details", 14, activityTableY);
-    autoTable(doc, {
-      head: [["Ticket Number", "Vehicle Number", "Vehicle Model", "Parking Slot", "Status", "Checked In", "Completed", "Payment Status", "Amount"]],
-      body: activities.length
-        ? activities.map((activity) => [
-          activity.ticket_code || "—",
-          activity.vehicle_number || "—",
-          activity.vehicle_model || "—",
-          activity.parking_slot || "—",
-          String(activity.status || "—").replaceAll("_", " "),
-          formatActivityDate(activity.checked_in_at),
-          formatActivityDate(activity.completed_at),
-          activity.payment_status || "—",
-          activity.amount != null ? formatPdfMoney(activity.amount) : "—",
-        ])
-        : [["No parking sessions matched the selected date range.", "", "", "", "", "", "", "", ""]],
-      columnStyles: {
-        0: { cellWidth: 26 }, 1: { cellWidth: 29 }, 2: { cellWidth: 29 },
-        3: { cellWidth: 22 }, 4: { cellWidth: 27 }, 5: { cellWidth: 30 },
-        6: { cellWidth: 30 }, 7: { cellWidth: 28 }, 8: { cellWidth: 25, halign: "right" },
-      },
-      startY: activityTableY + 4,
-      margin: { left: 14, right: 14, bottom: 16 },
-      styles: { font: "helvetica", fontSize: 7.5, cellPadding: 2.5, textColor: [50, 45, 54], overflow: "linebreak" },
-      headStyles: { fillColor: [229, 221, 206], textColor: [50, 22, 77], fontStyle: "bold" },
-      alternateRowStyles: { fillColor: [250, 247, 240] },
-      didDrawPage: footer,
-    });
-
-    const safeName = String(managerName).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "manager";
-    doc.save(`manager-report-${safeName}-${generatedAt.toISOString().slice(0, 10)}.pdf`);
-  };
-
   return (
     <section className={`manager-report${managerView ? " manager-report-manager-view" : ""}`} style={{ background: "#fff", borderRadius: "14px", border: "1px solid #e5e7eb", overflow: "hidden" }}>
       {/* Header */}
@@ -391,17 +275,6 @@ export default function ManagerReport({ selectedHotel = "all", hotels = [], refr
           <h2 style={{ margin: 0, fontSize: "1.25rem", color: "#32164d" }}>
             Manager Report
           </h2>
-        </div>
-        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-          <button
-            type="button"
-            onClick={managerView ? downloadOwnManagerPDF : downloadPDF}
-            disabled={loading || (managerView ? ownManagerReport?.manager_id !== currentUser?.id : filtered.length === 0)}
-            className="manager-report-download"
-          >
-            <FileText size={13} />
-            Download PDF
-          </button>
         </div>
       </div>
 

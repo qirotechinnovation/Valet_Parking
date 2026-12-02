@@ -60,8 +60,13 @@ export const getBuildingById = async (id) => {
     },
   };
 };
-export const createBuilding = (data) => apiClient("/api/areas/buildings", json("POST", data));
-export const updateBuilding = (id, data) => apiClient(`/api/areas/buildings/${id}`, json("PUT", data));
+const buildingRequest = (method, data) =>
+  data instanceof FormData ? { method, body: data } : json(method, data);
+
+export const createBuilding = (data) =>
+  apiClient("/api/areas/buildings", buildingRequest("POST", data));
+export const updateBuilding = (id, data) =>
+  apiClient(`/api/areas/buildings/${id}`, buildingRequest("PUT", data));
 export const deleteBuilding = (id) => apiClient(`/api/areas/buildings/${id}`, { method: "DELETE" });
 export const configureHotel = (data) => apiClient("/api/areas/configure-hotel", json("POST", data));
 

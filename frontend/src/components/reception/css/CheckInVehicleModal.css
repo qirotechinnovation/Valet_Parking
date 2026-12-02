@@ -923,7 +923,10 @@
 
 .check-in-modal .reception-modal-header {
   flex: 0 0 auto;
+  align-items: center;
+  padding: 18px 24px;
   background: #ffffff;
+  border-bottom: 1px solid #f2e9eb;
 }
 
 .check-in-modal .modal-form-body {

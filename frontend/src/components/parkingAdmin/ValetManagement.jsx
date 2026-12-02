@@ -198,7 +198,6 @@ function ValetManagement() {
     hotel_id: "",
     floor_id: "",
     block_id: "",
-    slot_id: "",
   });
 
   // Dynamic assignment data for Add Staff
@@ -208,8 +207,6 @@ function ValetManagement() {
   const [floorsLoading, setFloorsLoading] = useState(false);
   const [blocks, setBlocks] = useState([]);
   const [blocksLoading, setBlocksLoading] = useState(false);
-  const [slots, setSlots] = useState([]);
-  const [slotsLoading, setSlotsLoading] = useState(false);
 
   // Edit Staff states
   const [showEditStaff, setShowEditStaff] = useState(false);
@@ -297,7 +294,6 @@ function ValetManagement() {
     let active = true;
     setFloorsLoading(true);
     setBlocks([]);
-    setSlots([]);
     getFloors(newStaff.hotel_id)
       .then((res) => {
         if (!active) return;
@@ -320,7 +316,6 @@ function ValetManagement() {
     }
     let active = true;
     setBlocksLoading(true);
-    setSlots([]);
     getBlocksByFloor(newStaff.floor_id)
       .then((res) => {
         if (!active) return;
@@ -334,32 +329,6 @@ function ValetManagement() {
       });
     return () => { active = false; };
   }, [showCreateStaff, newStaff.floor_id]);
-
-  // Load slots when block changes (Add Staff)
-  useEffect(() => {
-    if (!showCreateStaff || !newStaff.floor_id) {
-      setSlots([]);
-      return;
-    }
-    if (blocks.length > 0 && !newStaff.block_id) {
-      setSlots([]);
-      return;
-    }
-    let active = true;
-    setSlotsLoading(true);
-    getSlotsByFloor(newStaff.floor_id, newStaff.block_id || undefined)
-      .then((res) => {
-        if (!active) return;
-        setSlots(res?.slots || []);
-      })
-      .catch(() => {
-        if (active) setSlots([]);
-      })
-      .finally(() => {
-        if (active) setSlotsLoading(false);
-      });
-    return () => { active = false; };
-  }, [showCreateStaff, newStaff.floor_id, newStaff.block_id, blocks.length]);
 
   // Load floors when branch changes (Edit Staff)
   useEffect(() => {
@@ -460,15 +429,13 @@ function ValetManagement() {
           : member.approval_status === "rejected"
             ? "Rejected"
             : member.role === "valet" && member.approval_status === "pending"
-              ? member.manager_approval_status === "accepted"
-                ? "Accepted · Awaiting Admin"
-                : "Pending Approval"
+              ? "Awaiting Admin or Manager"
               : "Inactive",
         canApproveRequest:
           member.role === "valet" &&
           !member.is_active &&
           (member.approval_status === "approved" ||
-            (member.approval_status === "pending" && member.manager_approval_status !== "accepted")),
+            member.approval_status === "pending"),
       };
     });
   }, [staff, activeSessions]);
@@ -542,7 +509,6 @@ function ValetManagement() {
         hotel_id: newStaff.hotel_id || undefined,
         floor_id: newStaff.floor_id || undefined,
         block_id: newStaff.block_id || undefined,
-        slot_id: newStaff.slot_id || undefined,
       });
 
       if (!response?.success) {
@@ -550,10 +516,9 @@ function ValetManagement() {
       }
 
       setShowCreateStaff(false);
-      setNewStaff({ name: "", email: "", password: "", phone: "", hotel_id: "", floor_id: "", block_id: "", slot_id: "" });
+      setNewStaff({ name: "", email: "", password: "", phone: "", hotel_id: "", floor_id: "", block_id: "" });
       setFloors([]);
       setBlocks([]);
-      setSlots([]);
       setSuccessMessage(`${newStaff.name.trim()} added successfully.`);
       setTimeout(() => setSuccessMessage(""), 3500);
       await loadData();
@@ -1056,7 +1021,7 @@ function ValetManagement() {
                       ]}
                       placeholder={branchesLoading ? "Loading branches..." : "-- Select Branch --"}
                       disabled={creatingStaff || branchesLoading}
-                      onChange={(hotelId) => setNewStaff((prev) => ({ ...prev, hotel_id: hotelId, floor_id: "", block_id: "", slot_id: "" }))}
+                      onChange={(hotelId) => setNewStaff((prev) => ({ ...prev, hotel_id: hotelId, floor_id: "", block_id: "" }))}
                       ariaLabel="Select Branch"
                     />
                   </label>
@@ -1083,7 +1048,7 @@ function ValetManagement() {
                               : "-- Select Floor --"
                       }
                       disabled={creatingStaff || floorsLoading || !newStaff.hotel_id}
-                      onChange={(floorId) => setNewStaff((prev) => ({ ...prev, floor_id: floorId, block_id: "", slot_id: "" }))}
+                      onChange={(floorId) => setNewStaff((prev) => ({ ...prev, floor_id: floorId, block_id: "" }))}
                       ariaLabel="Assign Level or Floor"
                     />
                     {newStaff.hotel_id && !floorsLoading && floors.length > 0 && floors.every((f) => f.is_assigned) && (
@@ -1110,45 +1075,8 @@ function ValetManagement() {
                               : "-- Select Block --"
                       }
                       disabled={creatingStaff || blocksLoading || !newStaff.floor_id}
-                      onChange={(blockId) => setNewStaff((prev) => ({ ...prev, block_id: blockId, slot_id: "" }))}
+                      onChange={(blockId) => setNewStaff((prev) => ({ ...prev, block_id: blockId }))}
                       ariaLabel="Assign Block"
-                    />
-                  </label>
-
-                  {/* Slot / Space */}
-                  <label>
-                    Assign Slot / Space
-                    <ManagerSelect
-                      value={newStaff.slot_id}
-                      options={slots.map((s) => ({
-                        value: s.id,
-                        label: `${s.slot_number} (${s.parking_type || "car"})`,
-                        disabled: s.is_assigned,
-                        badge: s.is_assigned ? "assigned" : "available",
-                        badgeText: s.is_assigned ? "Assigned" : "Available",
-                      }))}
-                      placeholder={
-                        !newStaff.floor_id
-                          ? "Select a floor first"
-                          : blocks.length > 0 && !newStaff.block_id
-                            ? "Select a block first"
-                            : slotsLoading
-                              ? "Loading slots..."
-                              : slots.length === 0
-                                ? "No slots available"
-                                : "-- Select Slot --"
-                      }
-                      disabled={creatingStaff || slotsLoading || !newStaff.floor_id || (blocks.length > 0 && !newStaff.block_id)}
-                      onChange={(slotId) => {
-                        const foundSlot = slots.find((s) => s.id === slotId);
-                        setNewStaff((prev) => ({
-                          ...prev,
-                          slot_id: slotId,
-                          block_id: foundSlot?.area_id || prev.block_id,
-                          floor_id: foundSlot?.floor_id || prev.floor_id,
-                        }));
-                      }}
-                      ariaLabel="Assign Slot or Space"
                     />
                   </label>
 

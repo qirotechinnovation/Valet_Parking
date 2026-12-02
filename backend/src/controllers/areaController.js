@@ -1,4 +1,7 @@
 const supabase = require("../config/supabase");
+const fs = require("fs/promises");
+const path = require("path");
+const { hotelImageDirectory } = require("../middleware/hotelImageUpload");
 const { notifyManagerAssigned, notifyValetAssigned } = require("../services/inAppNotificationService");
 const {
   getAreaScope,
@@ -31,6 +34,20 @@ const FLOOR_SELECT = `
   id, floor_name, floor_number, status, building_id,
   building:parking_buildings ( id, building_name, address )
 `;
+
+const hotelImageUrl = (file) => file ? `/uploads/hotel-images/${file.filename}` : null;
+
+const removeHotelImage = async (imageUrl) => {
+  const prefix = "/uploads/hotel-images/";
+  if (typeof imageUrl !== "string" || !imageUrl.startsWith(prefix)) return;
+  const filename = path.basename(imageUrl.slice(prefix.length));
+  if (!filename || filename !== imageUrl.slice(prefix.length)) return;
+  try {
+    await fs.unlink(path.join(hotelImageDirectory, filename));
+  } catch (error) {
+    if (error.code !== "ENOENT") console.warn("Hotel image cleanup failed:", error.message);
+  }
+};
 
 /** Loads a row and checks the caller may manage its floor. */
 const loadScoped = async (req, res, table, id, select = "*") => {
@@ -332,9 +349,12 @@ const createBuilding = handle("create building", async (req, res) => {
   const building_name = String(req.body.building_name || req.body.hotel_name || "").trim();
   const rawAddress = String(req.body.address || "").trim();
   const rawLocation = String(req.body.location || "").trim();
-  const image_url = req.body.image_url ? String(req.body.image_url).trim() : null;
+  const image_url = hotelImageUrl(req.file);
 
-  if (!building_name) return fail(res, 400, "Hotel / Building name is required.");
+  if (!building_name) {
+    await removeHotelImage(image_url);
+    return fail(res, 400, "Hotel / Building name is required.");
+  }
 
   let address = rawAddress;
   if (rawLocation && rawLocation !== rawAddress) {
@@ -349,7 +369,10 @@ const createBuilding = handle("create building", async (req, res) => {
     .select()
     .single();
 
-  if (error) return fail(res, 400, error.message);
+  if (error) {
+    await removeHotelImage(image_url);
+    return fail(res, 400, error.message);
+  }
 
   const { address: cleanAddress, location: parsedLocation } = parseAddressAndLocation(data.address);
 
@@ -371,14 +394,22 @@ const updateBuilding = handle("update building", async (req, res) => {
   const rawLocation = req.body.location !== undefined ? String(req.body.location).trim() : undefined;
   const status = req.body.status;
 
+  const { data: existingBuilding, error: existingBuildingError } = await supabase
+    .from("parking_buildings")
+    .select("image_url")
+    .eq("id", id)
+    .single();
+  if (existingBuildingError) {
+    await removeHotelImage(hotelImageUrl(req.file));
+    return fail(res, 404, "Hotel branch not found.");
+  }
+
   const updateData = {};
   if (building_name) updateData.building_name = building_name;
   if (status) updateData.status = status;
 
-  // Handle image_url: allow explicit null to clear, allow new value to update
-  if (req.body.image_url !== undefined) {
-    updateData.image_url = req.body.image_url ? String(req.body.image_url).trim() : null;
-  }
+  if (req.file) updateData.image_url = hotelImageUrl(req.file);
+  else if (req.body.remove_image === "true" || req.body.image_url === "") updateData.image_url = null;
 
   if (rawAddress !== undefined || rawLocation !== undefined) {
     const addr = rawAddress || "";
@@ -397,7 +428,14 @@ const updateBuilding = handle("update building", async (req, res) => {
     .select()
     .single();
 
-  if (error) return fail(res, 400, error.message);
+  if (error) {
+    await removeHotelImage(hotelImageUrl(req.file));
+    return fail(res, 400, error.message);
+  }
+
+  if (updateData.image_url !== undefined && existingBuilding.image_url !== updateData.image_url) {
+    await removeHotelImage(existingBuilding.image_url);
+  }
 
   const { address: cleanAddress, location: parsedLocation } = parseAddressAndLocation(data.address);
 
@@ -452,6 +490,12 @@ const updateBuilding = handle("update building", async (req, res) => {
 const deleteBuilding = handle("delete building", async (req, res) => {
   const { id } = req.params;
 
+  const { data: existingBuilding } = await supabase
+    .from("parking_buildings")
+    .select("image_url")
+    .eq("id", id)
+    .maybeSingle();
+
   // Check if any active sessions in this hotel's slots
   const { data: floors } = await supabase
     .from("parking_floors")
@@ -492,6 +536,8 @@ const deleteBuilding = handle("delete building", async (req, res) => {
     .eq("id", id);
 
   if (error) return fail(res, 400, error.message);
+
+  await removeHotelImage(existingBuilding?.image_url);
 
   return res.json({ success: true, message: "Hotel branch deleted successfully." });
 });
@@ -688,27 +734,44 @@ const configureHotel = handle("configure hotel infrastructure", async (req, res)
     }
 
     if (slots.length < slot_count) {
-      const existingNames = new Set(slots.map((slot) => slot.slot_number));
-      const namesNeeded = [];
+      // Keep already-created slot numbers stable, regardless of whether they
+      // use the legacy or floor-scoped format.
+      const existingNumbers = new Set(slots
+        .map((slot) => Number(String(slot.slot_number || "").match(/(\d+)$/)?.[1]))
+        .filter(Number.isInteger));
+      const numbersNeeded = [];
       const padLength = Math.max(2, String(slot_count).length);
-      for (let number = 1; number <= slot_count && namesNeeded.length < slot_count - slots.length; number += 1) {
-        const slotNumber = `${buildingPrefix}-${block_code}-${String(number).padStart(padLength, "0")}`;
-        if (!existingNames.has(slotNumber)) namesNeeded.push(slotNumber);
+      for (let number = 1; number <= slot_count && numbersNeeded.length < slot_count - slots.length; number += 1) {
+        if (!existingNumbers.has(number)) numbersNeeded.push(number);
       }
+      let slotNumbersToCreate = numbersNeeded.map((number) =>
+        `${buildingPrefix}-${block_code}-${String(number).padStart(padLength, "0")}`
+      );
 
       const { data: clashes, error: clashError } = await supabase
         .from("parking_slots")
         .select("slot_number, floor_id")
-        .in("slot_number", namesNeeded);
+        .in("slot_number", slotNumbersToCreate);
       if (clashError) throw clashError;
-      const otherFloorClash = (clashes || []).find((slot) => slot.floor_id !== floor.id);
-      if (otherFloorClash) {
-        return fail(res, 409, `Parking slot code ${otherFloorClash.slot_number} is already used by another floor. Change this level's block code to keep branch slots unique.`);
+      const conflictingSlot = (clashes || []).find((slot) => slot.floor_id !== floor.id);
+      if (conflictingSlot) {
+        // The old format uses only a short hotel-name prefix, so unrelated
+        // hotels can produce the same code. Scope only these new codes by the
+        // globally unique floor ID; existing slot codes and assignments stay
+        // untouched, and parking_slots.slot_number remains globally unique.
+        slotNumbersToCreate = numbersNeeded.map((number) =>
+          `${buildingPrefix}-${block_code}-${floor.id}-${String(number).padStart(padLength, "0")}`
+        );
+        const { data: scopedClashes, error: scopedClashError } = await supabase
+          .from("parking_slots")
+          .select("slot_number, floor_id")
+          .in("slot_number", slotNumbersToCreate);
+        if (scopedClashError) throw scopedClashError;
+        if (scopedClashes?.length) {
+          return fail(res, 409, "Could not create floor-specific parking slot codes because one or more codes are already in use. Existing slots were preserved.");
+        }
       }
-      const occupiedNames = new Set((clashes || []).map((slot) => slot.slot_number));
-      const slotRows = namesNeeded
-        .filter((slotNumber) => !occupiedNames.has(slotNumber))
-        .map((slot_number) => ({
+      const slotRows = slotNumbersToCreate.map((slot_number) => ({
           slot_number,
           parking_type,
           status: "available",
@@ -716,10 +779,6 @@ const configureHotel = handle("configure hotel infrastructure", async (req, res)
           area_id: area.id,
           created_by: req.user?.id || null
         }));
-
-      if (slotRows.length !== slot_count - slots.length) {
-        return fail(res, 409, "Could not create the configured number of slots because slot codes already exist. Change the block code and save again.");
-      }
       const { error: insertSlotsError } = await supabase.from("parking_slots").insert(slotRows);
       if (insertSlotsError) throw insertSlotsError;
     }

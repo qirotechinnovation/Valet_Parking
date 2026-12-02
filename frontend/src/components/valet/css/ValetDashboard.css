@@ -887,6 +887,10 @@
   border-bottom: 1px solid #f2eff0;
 }
 
+.slot-assignment-modal > .modal-header {
+  border-bottom: 0;
+}
+
 .modal-header h2 {
   margin: 0;
   color: #342b2d;

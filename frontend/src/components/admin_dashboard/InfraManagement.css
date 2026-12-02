@@ -1715,7 +1715,9 @@
   font-size: 11.5px;
   font-weight: 700;
   line-height: 1.2;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .infra-staff-status-badge.is-active {
@@ -1781,6 +1783,15 @@
   border-color: #fecaca;
   background: #fff1f2;
   color: #b42318;
+}
+
+.infra-staff-approval-meta {
+  display: block;
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.3;
+  text-align: center;
 }
 
 @media (max-width: 1100px) {
@@ -2850,4 +2861,10 @@
 .infra-img-remove-btn:hover {
   background: rgba(239, 68, 68, 0.22);
   border-color: #f87171;
+}
+#root .infra-hotels-font-scope,
+#root .infra-hotels-font-scope *,
+#root .infra-hotels-font-scope *::before,
+#root .infra-hotels-font-scope *::after {
+  font-family: "Raleway", sans-serif !important;
 }
