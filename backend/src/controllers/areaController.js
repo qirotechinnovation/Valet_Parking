@@ -1579,13 +1579,19 @@ const getAssignableValets = handle("fetch valets", async (req, res) => {
   if (error) throw error;
   if (assignError) throw assignError;
 
-  const byValet = new Map((assignments || []).map((a) => [a.valet_id, a]));
+  const byValet = new Map();
+  (assignments || []).forEach((assignment) => {
+    const current = byValet.get(assignment.valet_id) || [];
+    current.push(assignment);
+    byValet.set(assignment.valet_id, current);
+  });
 
   return res.json({
     success: true,
     valets: (valets || []).map((valet) => {
-      const current = byValet.get(valet.id) || null;
-      const elsewhere = current && !floorInScope(scope, current.floor_id);
+      const currentAssignments = byValet.get(valet.id) || [];
+      const current = currentAssignments.find((assignment) => floorInScope(scope, assignment.floor_id)) || currentAssignments[0] || null;
+      const elsewhere = currentAssignments.some((assignment) => !floorInScope(scope, assignment.floor_id));
 
       return {
         ...valet,
@@ -1627,19 +1633,23 @@ const assignValetToPost = handle("assign valet to post", async (req, res) => {
   if (!valet) return fail(res, 404, "Valet not found.");
   if (!valet.is_active) return fail(res, 400, "Valet is inactive.");
 
-  const { data: current } = await supabase
+  const { data: assignmentHistory, error: currentError } = await supabase
     .from("valet_assignments")
-    .select("id, post_id, floor_id")
+    .select("id, post_id, floor_id, is_active, assigned_at")
     .eq("valet_id", valet_id)
-    .eq("is_active", true)
-    .maybeSingle();
+    .order("assigned_at", { ascending: false });
+  if (currentError) throw currentError;
 
-  if (current && current.post_id === post_id) {
-    return fail(res, 409, "This valet already stands at that post.");
+  const currentAssignments = (assignmentHistory || []).filter((assignment) => assignment.is_active);
+  const currentOutsideArea = (currentAssignments || []).some((assignment) => !floorInScope(scope, assignment.floor_id));
+  if (currentOutsideArea) {
+    return fail(res, 409, "This valet is assigned to another manager's area.");
   }
 
-  if (current && !floorInScope(scope, current.floor_id)) {
-    return fail(res, 409, "This valet is assigned to another manager's area.");
+  const current = currentAssignments.find((assignment) => assignment.floor_id === post.floor_id);
+  const priorFloorAssignment = current || assignmentHistory?.find((assignment) => assignment.floor_id === post.floor_id);
+  if (current && current.post_id === post_id) {
+    return fail(res, 409, "This valet already stands at that post.");
   }
 
   const { count } = await supabase
@@ -1652,15 +1662,10 @@ const assignValetToPost = handle("assign valet to post", async (req, res) => {
     return fail(res, 400, `${post.post_name} is full (${post.capacity}/${post.capacity}).`);
   }
 
-  if (current) {
-    await supabase.from("valet_assignments").update({ is_active: false }).eq("id", current.id);
-  }
-
-  const { data, error } = await supabase
-    .from("valet_assignments")
-    .insert([{ valet_id, post_id, floor_id: post.floor_id, assigned_by: req.user.id }])
-    .select()
-    .single();
+  const assignmentQuery = priorFloorAssignment
+    ? supabase.from("valet_assignments").update({ post_id, is_active: true, assigned_by: req.user.id }).eq("id", priorFloorAssignment.id)
+    : supabase.from("valet_assignments").insert([{ valet_id, post_id, floor_id: post.floor_id, assigned_by: req.user.id }]);
+  const { data, error } = await assignmentQuery.select().single();
 
   if (error) return fail(res, 400, error.message);
 

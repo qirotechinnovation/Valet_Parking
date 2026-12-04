@@ -167,6 +167,8 @@ function ValetDashboard() {
   const detailPhotoInputRef = useRef(null);
   const detailPhotoFilesRef = useRef([]);
   const [selectedSlot, setSelectedSlot] = useState("");
+  const [selectedSlotBlockId, setSelectedSlotBlockId] = useState("");
+  const [parkingBlocks, setParkingBlocks] = useState([]);
 
   const [slotModalSession, setSlotModalSession] = useState(null);
   const [confirmationSession, setConfirmationSession] = useState(null);
@@ -224,6 +226,7 @@ function ValetDashboard() {
       const data = response?.slots || [];
 
       setSlots(Array.isArray(data) ? data : []);
+      setParkingBlocks(Array.isArray(response?.blocks) ? response.blocks : []);
     } catch (err) {
       console.error("Failed to load parking slots:", err);
     }
@@ -515,6 +518,61 @@ function ValetDashboard() {
       return status === "available" && !slot?.session_id;
     });
   }, [slots]);
+
+  const slotBlocks = useMemo(() => {
+    const getSlotBlockCode = (slot) => {
+      const configuredCode = String(slot?.area?.block_code || slot?.block_code || "").trim();
+      if (configuredCode) return configuredCode;
+
+      // Older area records may not have block_code populated. Slot numbers are
+      // generated as <hotel prefix>-<block code>-<slot number>, so infer only
+      // the missing label from the existing slot identifier.
+      const slotNumber = String(slot?.slot_number || "").trim();
+      const trailingNumber = slotNumber.match(/-(\d+)$/);
+      let numberPrefix = trailingNumber
+        ? slotNumber.slice(0, -trailingNumber[0].length)
+        : "";
+      const floorId = String(slot?.floor_id || "").trim();
+      if (floorId && numberPrefix.endsWith(`-${floorId}`)) {
+        numberPrefix = numberPrefix.slice(0, -(floorId.length + 1));
+      }
+      const inferredCode = numberPrefix.split("-").filter(Boolean).at(-1);
+      return inferredCode || "Other";
+    };
+    const blocksById = new Map(parkingBlocks.map((block) => [block.id, {
+      id: block.id,
+      code: String(block.block_code || "").trim(),
+      slots: [],
+    }]));
+    slots.forEach((slot) => {
+      const areaId = slot?.area_id || slot?.area?.id || slot?.block_code || "unmapped";
+      const blockCode = getSlotBlockCode(slot);
+      if (!blocksById.has(areaId)) {
+        blocksById.set(areaId, {
+          id: areaId,
+          code: blockCode,
+          slots: [],
+        });
+      }
+      const block = blocksById.get(areaId);
+      if (!block.code || block.code === "Other") block.code = blockCode;
+      block.slots.push(slot);
+    });
+
+    return [...blocksById.values()]
+      .map((block) => ({
+        ...block,
+        code: block.code || "Other",
+        totalSlots: block.slots.length || block.total_slots || 0,
+        availableSlots: block.slots.filter((slot) => availableSlots.includes(slot)).length,
+      }))
+      .sort((first, second) => first.code.localeCompare(second.code, undefined, { numeric: true }));
+  }, [slots, availableSlots, parkingBlocks]);
+
+  const activeSlotBlockId = slotBlocks.some((block) => block.id === selectedSlotBlockId)
+    ? selectedSlotBlockId
+    : slotBlocks[0]?.id || "";
+  const activeSlotBlock = slotBlocks.find((block) => block.id === activeSlotBlockId) || null;
 
   const filteredSessions = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -1070,6 +1128,7 @@ function ValetDashboard() {
                         onClick={() => {
                           setSlotModalSession(session);
                           setSelectedSlot("");
+                          setSelectedSlotBlockId(slotBlocks[0]?.id || "");
                         }}
                         disabled={isLoading}
                       >
@@ -1166,7 +1225,32 @@ function ValetDashboard() {
               </button>
             </div>
 
-            <div className="slot-selection-grid">
+            {slotBlocks.length > 0 && (
+              <div className="slot-block-selector" role="tablist" aria-label="Parking blocks">
+                {slotBlocks.map((block) => {
+                  const selected = block.id === activeSlotBlockId;
+                  return (
+                    <button
+                      key={block.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      className={`slot-block-tab ${selected ? "selected" : ""}`}
+                      onClick={() => {
+                        setSelectedSlotBlockId(block.id);
+                        setSelectedSlot("");
+                        setError("");
+                      }}
+                    >
+                      <strong>Block {block.code}</strong>
+                      <span>{block.totalSlots} total · {block.availableSlots} available</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="slot-selection-grid" role="tabpanel" aria-label={`Slots in Block ${activeSlotBlock?.code || ""}`}>
               {slots.length === 0 ? (
                 <div className="no-slots">
                   <MapPin size={24} />
@@ -1177,8 +1261,13 @@ function ValetDashboard() {
                     Contact your administrator to configure this floor.
                   </span>
                 </div>
+              ) : !activeSlotBlock || activeSlotBlock.slots.length === 0 ? (
+                <div className="no-slots">
+                  <MapPin size={24} />
+                  <strong>No parking slots in this block</strong>
+                </div>
               ) : (
-                slots.map((slot) => {
+                activeSlotBlock.slots.map((slot) => {
                   const slotNumber =
                     slot?.slot_number ??
                     slot?.slotNumber ??
@@ -1186,7 +1275,18 @@ function ValetDashboard() {
                     slot?.id;
                   const slotStatus = String(slot?.status || "unavailable").toLowerCase();
                   const isAvailable = availableSlots.includes(slot);
-                  const isAssigned = Boolean(slot?.session_id) || slotStatus === "occupied";
+                  const isAssigned = Boolean(slot?.session_id) || ["occupied", "assigned", "reserved"].includes(slotStatus);
+                  const statusLabel = isAvailable
+                    ? "Available"
+                    : slotStatus === "maintenance"
+                    ? "Maintenance"
+                    : slotStatus === "occupied" || Boolean(slot?.session_id)
+                    ? "Occupied"
+                    : slotStatus === "assigned"
+                    ? "Already Assigned"
+                    : slotStatus === "reserved"
+                    ? "Already Assigned"
+                    : formatStatus(slotStatus);
 
                   const selected =
                     String(selectedSlot) ===
@@ -1196,11 +1296,11 @@ function ValetDashboard() {
                     <button
                       key={slot.id || slotNumber}
                       type="button"
-                      className={`slot-option ${selected ? "selected" : ""} ${!isAvailable ? (isAssigned ? "occupied" : "unavailable") : ""}`}
+                      className={`slot-option ${selected ? "selected" : ""} ${isAvailable ? "available" : slotStatus === "maintenance" ? "maintenance" : slotStatus === "occupied" || Boolean(slot?.session_id) ? "occupied" : slotStatus === "assigned" || slotStatus === "reserved" ? "assigned" : "unavailable"}`}
                       disabled={!isAvailable}
                       title={isAssigned
                         ? `Already assigned${slot?.assigned_vehicle ? ` to ${slot.assigned_vehicle}` : ""}`
-                        : !isAvailable ? `Slot ${slotStatus}` : `Select slot ${slotNumber}`}
+                        : !isAvailable ? `Slot ${statusLabel}` : `Select slot ${slotNumber}`}
                       onClick={() =>
                         isAvailable && setSelectedSlot(slotNumber)
                       }
@@ -1208,9 +1308,7 @@ function ValetDashboard() {
                       {isAvailable ? <MapPin size={17} /> : <Car size={17} />}
                       <span className="slot-option-label">
                         <span>Slot {slotNumber}</span>
-                        {!isAvailable && (
-                          <small>{isAssigned ? "Assigned" : slotStatus === "maintenance" ? "Maintenance" : "Unavailable"}</small>
-                        )}
+                        <small>{statusLabel}</small>
                       </span>
                     </button>
                   );

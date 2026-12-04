@@ -18,6 +18,135 @@ const ACTIVE_SESSION_STATUSES = [
 ];
 
 const NULL_UUID = "00000000-0000-0000-0000-000000000000";
+const RETRIEVAL_QUERY_PAGE_SIZE = 1000;
+
+const getKolkataDateKey = (date) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(date);
+
+const getKolkataHour = (date) =>
+  Number(new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    hour12: false,
+    timeZone: "Asia/Kolkata",
+  }).format(date));
+
+const roundMinutes = (milliseconds) => Math.round((milliseconds / 60000) * 10) / 10;
+
+const buildRetrievalTimeAnalytics = (completedSessions, requestCreatedAtBySession, kolkataTodayStart) => {
+  const todayKey = getKolkataDateKey(kolkataTodayStart);
+  const todaySums = new Map();
+  const weeklySums = new Map();
+  let todayTotalMs = 0;
+  let todayCount = 0;
+  let weeklyTotalMs = 0;
+  let weeklyCount = 0;
+
+  (completedSessions || []).forEach((session) => {
+    const completedMs = Date.parse(session.completed_at || "");
+    const requestedMs = Date.parse(requestCreatedAtBySession.get(session.id) || "");
+    if (!Number.isFinite(completedMs) || !Number.isFinite(requestedMs) || completedMs < requestedMs) return;
+
+    const durationMs = completedMs - requestedMs;
+    const completedAt = new Date(completedMs);
+    const dateKey = getKolkataDateKey(completedAt);
+    const daily = weeklySums.get(dateKey) || { totalMs: 0, count: 0 };
+    daily.totalMs += durationMs;
+    daily.count += 1;
+    weeklySums.set(dateKey, daily);
+    weeklyTotalMs += durationMs;
+    weeklyCount += 1;
+
+    if (dateKey === todayKey) {
+      todayTotalMs += durationMs;
+      todayCount += 1;
+      const hour = getKolkataHour(completedAt);
+      const bucketStart = Math.floor(hour / 2) * 2;
+      const bucket = todaySums.get(bucketStart) || { totalMs: 0, count: 0 };
+      bucket.totalMs += durationMs;
+      bucket.count += 1;
+      todaySums.set(bucketStart, bucket);
+    }
+  });
+
+  const hourlyTrend = [];
+  for (let hour = 8; hour <= 22; hour += 2) {
+    const bucket = todaySums.get(hour);
+    const time = hour === 12 ? "12 PM" : hour < 12 ? `${hour} AM` : `${hour - 12} PM`;
+    hourlyTrend.push({
+      time,
+      averageMinutes: bucket ? roundMinutes(bucket.totalMs / bucket.count) : null,
+      count: bucket?.count || 0,
+    });
+  }
+
+  const weeklyTrend = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const date = new Date(kolkataTodayStart);
+    date.setUTCDate(date.getUTCDate() - offset);
+    const dateKey = getKolkataDateKey(date);
+    const bucket = weeklySums.get(dateKey);
+    weeklyTrend.push({
+      time: new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "Asia/Kolkata" }).format(date),
+      averageMinutes: bucket ? roundMinutes(bucket.totalMs / bucket.count) : null,
+      count: bucket?.count || 0,
+    });
+  }
+
+  return {
+    retrievalTimeHourlyTrend: hourlyTrend,
+    retrievalTimeWeeklyTrend: weeklyTrend,
+    averageRetrievalMinutesToday: todayCount ? roundMinutes(todayTotalMs / todayCount) : null,
+    averageRetrievalMinutesWeek: weeklyCount ? roundMinutes(weeklyTotalMs / weeklyCount) : null,
+  };
+};
+
+const fetchCompletedRetrievalSessions = async (scope, fromISO) => {
+  const completedSessions = [];
+  for (let from = 0; ; from += RETRIEVAL_QUERY_PAGE_SIZE) {
+    let query = supabase
+      .from("parking_sessions")
+      .select("id, status, completed_at")
+      .eq("status", "returned_completed")
+      .gte("completed_at", fromISO)
+      .lte("completed_at", new Date().toISOString())
+      .not("completed_at", "is", null)
+      .order("completed_at", { ascending: true })
+      .range(from, from + RETRIEVAL_QUERY_PAGE_SIZE - 1);
+    query = applyScopedSessionFilter(query, scope);
+    const { data, error } = await query;
+    if (error) throw error;
+    completedSessions.push(...(data || []));
+    if (!data || data.length < RETRIEVAL_QUERY_PAGE_SIZE) break;
+  }
+  return completedSessions;
+};
+
+const fetchRetrievalRequestTimestamps = async (sessionIds) => {
+  const requestCreatedAtBySession = new Map();
+  const idChunkSize = 500;
+  for (let index = 0; index < sessionIds.length; index += idChunkSize) {
+    const ids = sessionIds.slice(index, index + idChunkSize);
+    for (let from = 0; ; from += RETRIEVAL_QUERY_PAGE_SIZE) {
+      const { data, error } = await supabase
+        .from("notifications")
+        .select("related_entity_id, created_at")
+        .eq("notification_type", "retrieval_requested")
+        .in("related_entity_id", ids)
+        .order("created_at", { ascending: true })
+        .range(from, from + RETRIEVAL_QUERY_PAGE_SIZE - 1);
+      if (error) throw error;
+      (data || []).forEach((row) => {
+        const createdAtMs = Date.parse(row.created_at || "");
+        if (!row.related_entity_id || !Number.isFinite(createdAtMs)) return;
+        if (!requestCreatedAtBySession.has(row.related_entity_id)) {
+          requestCreatedAtBySession.set(row.related_entity_id, row.created_at);
+        }
+      });
+      if (!data || data.length < RETRIEVAL_QUERY_PAGE_SIZE) break;
+    }
+  }
+  return requestCreatedAtBySession;
+};
 
 const fetchAllMatchingSessionIds = async (slotNumbers, branchValetIds) => {
   const sessionIdSet = new Set();
@@ -444,6 +573,18 @@ const getDashboardAnalytics = async (req, res) => {
     past7DaysStart.setDate(past7DaysStart.getDate() - 6);
     const past7DaysISO = past7DaysStart.toISOString();
 
+    // Retrieval response time is measured from the request event to the final
+    // vehicle return completion, bucketed by the completion timestamp.
+    const completedRetrievalSessions = await fetchCompletedRetrievalSessions(scope, past7DaysISO);
+    const retrievalRequestCreatedAtBySession = await fetchRetrievalRequestTimestamps(
+      completedRetrievalSessions.map((session) => session.id)
+    );
+    const retrievalTimeAnalytics = buildRetrievalTimeAnalytics(
+      completedRetrievalSessions,
+      retrievalRequestCreatedAtBySession,
+      kolkataTodayStart
+    );
+
     // 1. All sessions created today with vehicle info
     let sessionQuery = supabase
       .from("parking_sessions")
@@ -684,6 +825,14 @@ const getDashboardAnalytics = async (req, res) => {
     const { count: activeParkingSessions, error: activeErr } = await activeQuery;
     if (activeErr) throw activeErr;
 
+    let parkedVehiclesQuery = supabase
+      .from("parking_sessions")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "parked");
+    parkedVehiclesQuery = applyScopedSessionFilter(parkedVehiclesQuery, scope);
+    const { count: parkedVehicleCount, error: parkedVehiclesError } = await parkedVehiclesQuery;
+    if (parkedVehiclesError) throw parkedVehiclesError;
+
     // 7. Customer satisfaction
     let satisfaction = 4.8;
     try {
@@ -797,10 +946,12 @@ const getDashboardAnalytics = async (req, res) => {
         totalVehiclesToday: (sessions || []).length,
         totalVehiclesAllTime: totalCategorized,
         activeParkingSessions: activeParkingSessions || 0,
+        parkedVehicleCount: parkedVehicleCount || 0,
         todayCheckouts,
         satisfaction,
         hourlyTrend,
         weeklyTrend,
+        ...retrievalTimeAnalytics,
         vehicleTypes,
         recentActivity,
         hotelId: hotelId || "all",

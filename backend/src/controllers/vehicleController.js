@@ -4,13 +4,15 @@ const { getValetAssignmentScope, sessionInValetScope } = require("../utils/areaS
 const ACTIVE_VEHICLE_SESSION_STATUSES = [
   "checked_in", "parked", "retrieval_requested", "retrieving", "ready_for_pickup"
 ];
+const OWNED_VEHICLE_SESSION_STATUSES = [...ACTIVE_VEHICLE_SESSION_STATUSES, "returned_completed"];
 
 const getScopedVehicleSessions = async (vehicleId, scope) => {
   const { data: sessions, error } = await supabase
     .from("parking_sessions")
     .select("id, ticket_code, parking_type, status, parking_slot, parking_position_id, valet_id, checked_in_at, parked_at, completed_at")
     .eq("vehicle_id", vehicleId)
-    .in("status", ACTIVE_VEHICLE_SESSION_STATUSES);
+    .eq("valet_id", scope.employeeId)
+    .in("status", OWNED_VEHICLE_SESSION_STATUSES);
   if (error) throw error;
 
   const scoped = [];
@@ -254,30 +256,17 @@ const getVehicles = async (req, res) => {
         return res.status(200).json({ success: true, count: 0, vehicles: [] });
       }
 
-      // Restrict the database vehicle query itself to vehicles from sessions
-      // that belong to this Valet's active assigned floor(s).
-      const candidates = [];
-      if (scope.slotNumbers.length) {
-        const { data, error } = await supabase
-          .from("parking_sessions")
-          .select("id, vehicle_id, ticket_code, status, parking_slot, parking_position_id, valet_id, checked_in_at")
-          .in("parking_slot", scope.slotNumbers)
-          .in("status", ACTIVE_VEHICLE_SESSION_STATUSES);
-        if (error) throw error;
-        candidates.push(...(data || []));
-      }
-
-      const { data: unslottedSessions, error: unslottedError } = await supabase
+      // Scope sessions by authenticated employee ownership before vehicle or
+      // customer records are queried. A shared branch is not shared ownership.
+      const { data: candidates, error: sessionsError } = await supabase
         .from("parking_sessions")
         .select("id, vehicle_id, ticket_code, status, parking_slot, parking_position_id, valet_id, checked_in_at")
         .eq("valet_id", scope.employeeId)
-        .eq("status", "checked_in")
-        .is("parking_slot", null);
-      if (unslottedError) throw unslottedError;
-      candidates.push(...(unslottedSessions || []));
+        .in("status", ACTIVE_VEHICLE_SESSION_STATUSES);
+      if (sessionsError) throw sessionsError;
 
       valetSessionsByVehicle = new Map();
-      for (const session of new Map(candidates.map((session) => [session.id, session])).values()) {
+      for (const session of candidates || []) {
         if (!(await sessionInValetScope(session, scope))) continue;
         const current = valetSessionsByVehicle.get(session.vehicle_id) || [];
         current.push(session);

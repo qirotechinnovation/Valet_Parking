@@ -5,7 +5,8 @@ const {
   getValetParkingSlots,
   getParkingSlotById,
   updateParkingSlot,
-  updateParkingSlotStatus
+  updateParkingSlotStatus,
+  updateParkingSlotMaintenance
 } = require("../controllers/parkingSlotController");
 const authenticate = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
@@ -45,5 +46,12 @@ router.patch(
   authenticate,
   authorizeRoles("super_admin", "parking_admin"),
   updateParkingSlotStatus
+);
+
+router.patch(
+  "/:id/maintenance",
+  authenticate,
+  authorizeRoles("super_admin", "parking_admin"),
+  updateParkingSlotMaintenance
 );
 module.exports = router;

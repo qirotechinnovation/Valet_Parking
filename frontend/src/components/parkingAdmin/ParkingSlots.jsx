@@ -230,55 +230,53 @@ const ParkingBayItem = ({ slot, selected, onClick }) => {
   const isCharging = status === "charging";
 
   return (
-    <button
-      type="button"
-      className={`luxury-parking-bay ${status} ${selected ? "is-selected" : ""}`}
-      onClick={() => onClick(slot)}
-      aria-label={`Parking slot ${slot.slot_number}, ${status}`}
-      aria-pressed={selected}
-    >
-      {/* Top Bar: Slot ID & Status Pill */}
-      <div className="bay-top-row">
-        <span className="bay-slot-id">{slot.slot_number}</span>
-        <span className={`bay-status-pulse ${status}`} title={status} />
-      </div>
+    <div className="parking-bay-item-wrap">
+      <button
+        type="button"
+        className={`luxury-parking-bay ${status} ${selected ? "is-selected" : ""}`}
+        onClick={() => onClick(slot)}
+        aria-label={`Parking slot ${slot.slot_number}, ${status}`}
+        aria-pressed={selected}
+      >
+        <div className="bay-top-row">
+          <span className="bay-slot-id">{slot.slot_number}</span>
+          <span className={`bay-status-pulse ${status}`} title={status} />
+        </div>
 
-      {/* Bay Center Space */}
-      <div className="bay-vehicle-canvas">
-        {isOccupied ? (
-          <TopDownRealisticCar color={slot.vehicle_color || "white"} />
-        ) : isMaintenance ? (
-          <div className="bay-maintenance-icon" title="Under Maintenance">
-            <Settings2 size={20} />
-            <span>SERVICE</span>
-          </div>
-        ) : (
-          <div className="bay-open-target">
-            <span className="open-crosshair" />
-            <span className="open-label">FREE</span>
-          </div>
-        )}
-      </div>
+        <div className="bay-vehicle-canvas">
+          {isOccupied ? (
+            <TopDownRealisticCar color={slot.vehicle_color || "white"} />
+          ) : isMaintenance ? (
+            <div className="bay-maintenance-icon" title="Under Maintenance">
+              <Settings2 size={20} />
+              <span>SERVICE</span>
+            </div>
+          ) : (
+            <div className="bay-open-target">
+              <span className="open-crosshair" />
+              <span className="open-label">FREE</span>
+            </div>
+          )}
+        </div>
 
-      {/* Bay Footer: Registration Plate or In-Charge Badge */}
-      <div className="bay-footer-info">
-        {slot.assigned_vehicle ? (
-          <div className="bay-license-pill">
-            <span className="plate-text">{slot.assigned_vehicle}</span>
-          </div>
-        ) : slot.parking_type === "ev" ? (
-          <div className="bay-spec-pill ev">
-            <Zap size={10} />
-            <span>EV BAY</span>
-          </div>
-        ) : (
-          <span className="bay-available-hint">Vacant</span>
-        )}
-      </div>
+        <div className="bay-footer-info">
+          {slot.assigned_vehicle ? (
+            <div className="bay-license-pill">
+              <span className="plate-text">{slot.assigned_vehicle}</span>
+            </div>
+          ) : slot.parking_type === "ev" ? (
+            <div className="bay-spec-pill ev">
+              <Zap size={10} />
+              <span>EV BAY</span>
+            </div>
+          ) : (
+            <span className="bay-available-hint">Vacant</span>
+          )}
+        </div>
 
-      {/* High-Contrast Selected Indicator */}
-      {selected && <div className="bay-golden-glow-ring" />}
-    </button>
+        {selected && <div className="bay-golden-glow-ring" />}
+      </button>
+    </div>
   );
 };
 
@@ -444,6 +442,7 @@ const ParkingSlots = ({
   hotels: controlledHotels,
   selectedHotel: controlledHotel,
   onHotelChange: controlledOnHotelChange,
+  initialStatusFilter = "all",
 }) => {
   const isValetScope = scope === "valet";
   const isAdminScope = scope === "admin";
@@ -465,7 +464,7 @@ const ParkingSlots = ({
   const [error, setError] = useState("");
 
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
   const [zoneFilter, setZoneFilter] = useState("all");
   const [activeZone, setActiveZone] = useState("all");
 
@@ -474,9 +473,22 @@ const ParkingSlots = ({
   const [selectedStatus, setSelectedStatus] = useState("");
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [statusUpdateError, setStatusUpdateError] = useState("");
+  const [maintenanceDialogSlotId, setMaintenanceDialogSlotId] = useState(null);
+  const [maintenanceDialogMode, setMaintenanceDialogMode] = useState("view");
+  const [maintenanceReason, setMaintenanceReason] = useState("");
+  const [maintenanceNotes, setMaintenanceNotes] = useState("");
+  const [maintenanceSaving, setMaintenanceSaving] = useState(false);
+  const [maintenanceError, setMaintenanceError] = useState("");
   const slotsRequestVersion = React.useRef(0);
   const slotsAbortRef = React.useRef(null);
   const shouldAutoSelectFirstBlock = React.useRef(true);
+
+  useEffect(() => {
+    setStatusFilter(["all", "available", "occupied", "maintenance", "retrieval"].includes(initialStatusFilter)
+      ? initialStatusFilter
+      : "all");
+    setSearch("");
+  }, [initialStatusFilter]);
 
   useEffect(() => {
     if (isValetScope) return undefined;
@@ -641,6 +653,18 @@ const ParkingSlots = ({
     setStatusUpdateError("");
   };
 
+  const openMaintenanceDetails = (slot, mode = "view") => {
+    setMaintenanceDialogSlotId(slot.id);
+    setMaintenanceDialogMode(mode);
+    setMaintenanceReason("");
+    setMaintenanceNotes("");
+    setMaintenanceError("");
+  };
+
+  const maintenanceDialogSlot = maintenanceDialogSlotId
+    ? slots.find((slot) => slot.id === maintenanceDialogSlotId) || null
+    : null;
+
   // Live duration timer for selected parked vehicle
   const activeDuration = useElapsedTimer(selectedSlot?.parked_at || selectedSlot?.checked_in_at);
 
@@ -649,13 +673,21 @@ const ParkingSlots = ({
     const targetStatus = overrideStatus || selectedStatus;
     if (!selectedSlot || !targetStatus) return;
 
+    if (targetStatus === "maintenance") {
+      openMaintenanceDetails(selectedSlot, "report");
+      return;
+    }
+
     try {
       setUpdatingStatus(true);
       setStatusUpdateError("");
 
-      const response = await apiClient(`/api/parking-slots/${selectedSlot.id}/status`, {
+      const resolvingMaintenance = targetStatus === "available" && selectedSlot.status === "maintenance";
+      const response = await apiClient(resolvingMaintenance
+        ? `/api/parking-slots/${selectedSlot.id}/maintenance`
+        : `/api/parking-slots/${selectedSlot.id}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ status: targetStatus }),
+        body: JSON.stringify(resolvingMaintenance ? { action: "resolve" } : { status: targetStatus }),
       });
 
       if (!response || response.success !== true) {
@@ -664,17 +696,78 @@ const ParkingSlots = ({
 
       setSlots((currentSlots) =>
         currentSlots.map((slot) =>
-          slot.id === selectedSlot.id ? { ...slot, status: targetStatus } : slot
+          slot.id === selectedSlot.id
+            ? { ...slot, status: targetStatus, ...(resolvingMaintenance ? { maintenance_details: null } : {}) }
+            : slot
         )
       );
 
-      setSelectedSlot((prev) => (prev ? { ...prev, status: targetStatus } : prev));
+      setSelectedSlot((prev) => (prev ? {
+        ...prev,
+        status: targetStatus,
+        ...(resolvingMaintenance ? { maintenance_details: null } : {}),
+      } : prev));
       setSelectedStatus(targetStatus);
     } catch (err) {
       console.error("Update slot status error:", err);
       setStatusUpdateError(err?.message || "Failed to update parking slot status.");
     } finally {
       setUpdatingStatus(false);
+    }
+  };
+
+  const handleStartMaintenance = async (event) => {
+    event.preventDefault();
+    if (!maintenanceDialogSlot || !maintenanceReason.trim()) return;
+
+    try {
+      setMaintenanceSaving(true);
+      setMaintenanceError("");
+      const response = await apiClient(`/api/parking-slots/${maintenanceDialogSlot.id}/maintenance`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          action: "start",
+          reason: maintenanceReason.trim(),
+          notes: maintenanceNotes.trim() || null,
+        }),
+      });
+
+      if (!response?.success) {
+        throw new Error(response?.message || "Failed to mark bay for maintenance.");
+      }
+
+      await fetchSlots(true);
+      setSelectedStatus("maintenance");
+      setMaintenanceDialogSlotId(null);
+    } catch (err) {
+      setMaintenanceError(err?.message || "Failed to mark bay for maintenance.");
+    } finally {
+      setMaintenanceSaving(false);
+    }
+  };
+
+  const handleResolveMaintenance = async () => {
+    if (!maintenanceDialogSlot) return;
+
+    try {
+      setMaintenanceSaving(true);
+      setMaintenanceError("");
+      const response = await apiClient(`/api/parking-slots/${maintenanceDialogSlot.id}/maintenance`, {
+        method: "PATCH",
+        body: JSON.stringify({ action: "resolve" }),
+      });
+
+      if (!response?.success) {
+        throw new Error(response?.message || "Failed to update bay availability.");
+      }
+
+      await fetchSlots(true);
+      setMaintenanceDialogSlotId(null);
+      if (selectedSlot?.id === maintenanceDialogSlot.id) setSelectedStatus("available");
+    } catch (err) {
+      setMaintenanceError(err?.message || "Failed to update bay availability.");
+    } finally {
+      setMaintenanceSaving(false);
     }
   };
 
@@ -698,9 +791,12 @@ const ParkingSlots = ({
         valet.includes(searchTerm) ||
         carModel.includes(searchTerm);
 
-      const matchesStatus =
-        statusFilter === "all" ||
-        String(slot.status || "").toLowerCase() === statusFilter.toLowerCase();
+      const normalizedStatus = String(slot.status || "").toLowerCase();
+      const matchesStatus = statusFilter === "all" || (
+        statusFilter === "available"
+          ? normalizedStatus === "available" && !slot.assigned_vehicle
+          : normalizedStatus === statusFilter.toLowerCase()
+      );
 
       const matchesActiveZone =
         activeZone === "all" || zone.toLowerCase() === activeZone.toLowerCase();
@@ -722,6 +818,8 @@ const ParkingSlots = ({
 
   // Filtered slots according to search, status, and active block
   const mapFilteredSlots = filteredSlots;
+  const showAllBranchesEmptyState =
+    !isValetScope && hotels.length > 0 && selectedHotel === "all" && activeZone === "all";
 
   // Active zone object if a specific block is selected
   const activeMapZone = useMemo(() => {
@@ -814,7 +912,7 @@ const ParkingSlots = ({
             <CarIcon size={26} strokeWidth={2} />
           </div>
           <div className="kpi-details">
-            <span className="kpi-label">Occupied Bays</span>
+            <span className="kpi-label">Occupied Slots</span>
             <div className="kpi-number-row">
               <h3>{slotCounts.occupied}</h3>
               <span className="kpi-badge occupied">{slotCounts.occupancyRate}% Rate</span>
@@ -948,9 +1046,11 @@ const ParkingSlots = ({
                 <h2>
                   {activeZone === "all" ? "All Spaces" : getZoneName(activeZone)}
                 </h2>
-                <span className="bays-counter-pill">
-                  {mapFilteredSlots.length} Bays Active
-                </span>
+                {!showAllBranchesEmptyState && (
+                  <span className="bays-counter-pill">
+                    {mapFilteredSlots.length} Bays Active
+                  </span>
+                )}
                 
                 {/* View Mode Switcher */}
                 <div className="facility-view-toggle">
@@ -973,7 +1073,7 @@ const ParkingSlots = ({
                 </div>
               </div>
 
-              <div className="map-status-legend">
+              {!showAllBranchesEmptyState && <div className="map-status-legend">
                 {slotViewMode === "cinema" ? (
                   <>
                     <span className="legend-chip">
@@ -1005,12 +1105,16 @@ const ParkingSlots = ({
                     </span>
                   </>
                 )}
-              </div>
+              </div>}
             </div>
 
             {/* Asphault Road & Parking Floor */}
             <div className="parking-asphalt-floor">
-              {slotViewMode === "cinema" ? (
+              {showAllBranchesEmptyState ? (
+                <div className="map-no-results parking-all-branches-empty-state">
+                  <p>Select a Branch and Space to view parking slots.</p>
+                </div>
+              ) : slotViewMode === "cinema" ? (
                 /* CINEMA SEAT STYLE SMALL ICON MATRIX — 20 per row */
                 <div className="cinema-seat-matrix">
                   <div className="cinema-matrix-heading">
@@ -1041,14 +1145,15 @@ const ParkingSlots = ({
                             {rowBays.map((slot, sIdx) => {
                               const isOccupied = slot.status === "occupied" || !!slot.assigned_vehicle;
                               const isSelected = selectedSlot?.id === slot.id;
-                              const seatBg = isSelected ? "#eab308" : isOccupied ? "#dc2626" : "#16a34a";
+                              const isMaintenance = String(slot.status || "").toLowerCase() === "maintenance";
+                              const seatBg = isSelected ? "#eab308" : isMaintenance ? "#a78bfa" : isOccupied ? "#dc2626" : "#16a34a";
 
                               return (
                                 <button
                                   key={slot.id}
                                   type="button"
                                   onClick={() => handleSlotClick(slot)}
-                                  title={`${slot.slot_number} - ${isOccupied ? "Occupied" : "Free"}${slot.assigned_vehicle ? ` (${slot.assigned_vehicle})` : ""}`}
+                                  title={`${slot.slot_number} - ${isMaintenance ? "Maintenance" : isOccupied ? "Occupied" : "Free"}${slot.assigned_vehicle ? ` (${slot.assigned_vehicle})` : ""}`}
                                   className={`cinema-seat-bay ${isSelected ? "is-selected" : ""}`}
                                   style={{ backgroundColor: seatBg }}
                                 >
@@ -1144,19 +1249,21 @@ const ParkingSlots = ({
             </div>
 
             {/* Exit Lane Road Marker */}
-            <div className="facility-road-lane exit">
-              <div className="lane-stripe-dashed" />
-              <div className="lane-arrow-box exit">
-                <span>{gatesForSide("back") || "No exit gate mapped"}</span>
-                <ArrowUp size={15} />
+            {!showAllBranchesEmptyState && (
+              <div className="facility-road-lane exit">
+                <div className="lane-stripe-dashed" />
+                <div className="lane-arrow-box exit">
+                  <span>{gatesForSide("back") || "No exit gate mapped"}</span>
+                  <ArrowUp size={15} />
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </section>
 
         {/* RIGHT COLUMN: DEDICATED SPACE DETAIL INSPECTOR PANEL (MATCHES IMAGES 1 & 2) */}
         <aside className="facility-inspector-column">
-          {selectedSlot ? (
+          {!showAllBranchesEmptyState && selectedSlot ? (
             <div className="space-inspector-card">
               {/* Inspector Header */}
               <div className="inspector-card-header">
@@ -1176,6 +1283,35 @@ const ParkingSlots = ({
               </div>
 
               <div className="inspector-scrollable-body">
+                {String(selectedSlot.status || "").toLowerCase() === "maintenance" && (
+                  <div className="inspector-section maintenance-telemetry-details">
+                    <div className="section-mini-heading">MAINTENANCE DETAILS</div>
+                    <div className="maintenance-telemetry-row">
+                      <span>Reason</span>
+                      <strong>{selectedSlot.maintenance_details?.reason || "Details not recorded"}</strong>
+                    </div>
+                    <div className="maintenance-telemetry-row">
+                      <span>Reported By</span>
+                      <strong>{selectedSlot.maintenance_details?.reported_by || "Not available"}</strong>
+                    </div>
+                    <div className="maintenance-telemetry-row">
+                      <span>Date &amp; Time</span>
+                      <strong>
+                        {selectedSlot.maintenance_details?.reported_at
+                          ? new Date(selectedSlot.maintenance_details.reported_at).toLocaleString("en-IN", {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })
+                          : "Not available"}
+                      </strong>
+                    </div>
+                    <div className="maintenance-telemetry-notes">
+                      <span>Notes</span>
+                      <p>{selectedSlot.maintenance_details?.notes || "No additional notes."}</p>
+                    </div>
+                  </div>
+                )}
+
                 {/* 3D / Perspective Luxury Car Visual Render (matching Image 1) */}
                 {selectedSlot.assigned_vehicle || selectedSlot.status === "occupied" ? (
                   <div className="inspector-section vehicle-showcase">
@@ -1211,9 +1347,13 @@ const ParkingSlots = ({
                   </div>
                 ) : (
                   <div className="inspector-empty-bay-banner">
-                    <CircleParking size={38} />
-                    <h4>Bay is Open & Ready</h4>
-                    <p>Automated bay sensors report clean clearance for arrival.</p>
+                    {String(selectedSlot.status || "").toLowerCase() === "maintenance"
+                      ? <Settings2 size={38} />
+                      : <CircleParking size={38} />}
+                    <h4>{String(selectedSlot.status || "").toLowerCase() === "maintenance" ? "Bay Under Maintenance" : "Bay is Open & Ready"}</h4>
+                    <p>{String(selectedSlot.status || "").toLowerCase() === "maintenance"
+                      ? (selectedSlot.maintenance_details?.reason || "This bay is unavailable while maintenance is in progress.")
+                      : "Automated bay sensors report clean clearance for arrival."}</p>
                   </div>
                 )}
 
@@ -1312,26 +1452,17 @@ const ParkingSlots = ({
                     <div className="section-mini-heading">UPDATE BAY OPERATIONAL STATE</div>
 
                     <div className="status-selector-row">
-                      <button
-                        type="button"
-                        className={`status-btn available ${selectedStatus === "available" ? "active" : ""}`}
-                        onClick={() => setSelectedStatus("available")}
-                        disabled={updatingStatus}
-                      >
-                        <span className="btn-dot green" />
-                        <span>Available</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        className={`status-btn occupied ${selectedStatus === "occupied" ? "active" : ""}`}
-                        onClick={() => setSelectedStatus("occupied")}
-                        disabled={updatingStatus}
-                      >
-                        <span className="btn-dot purple" />
-                        <span>Occupied</span>
-                      </button>
-
+                      {String(selectedSlot.status || "").toLowerCase() === "maintenance" && (
+                        <button
+                          type="button"
+                          className={`status-btn available ${selectedStatus === "available" ? "active" : ""}`}
+                          onClick={() => setSelectedStatus("available")}
+                          disabled={updatingStatus}
+                        >
+                          <span className="btn-dot green" />
+                          <span>Mark as Available</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={`status-btn maintenance ${selectedStatus === "maintenance" ? "active" : ""}`}
@@ -1372,12 +1503,148 @@ const ParkingSlots = ({
           ) : (
             <div className="space-inspector-placeholder">
               <CircleParking size={42} />
-              <h3>Select a Parking Bay</h3>
-              <p>Click any bay on the facility map to view real-time vehicle render, valet in charge, and sensor feed.</p>
+              <h3>{showAllBranchesEmptyState ? "Select a Branch and Space" : "Select a Parking Bay"}</h3>
+              <p>{showAllBranchesEmptyState
+                ? "Select a branch and space to view parking slots."
+                : "Click any bay on the facility map to view real-time vehicle render, valet in charge, and sensor feed."}</p>
             </div>
           )}
         </aside>
       </div>
+
+      {maintenanceDialogSlot && (
+        <div
+          className="maintenance-dialog-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !maintenanceSaving) setMaintenanceDialogSlotId(null);
+          }}
+        >
+          <section
+            className="maintenance-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="maintenance-dialog-title"
+          >
+            <header className="maintenance-dialog-header">
+              <div>
+                <span className="maintenance-dialog-eyebrow">PARKING BAY</span>
+                <h2 id="maintenance-dialog-title">
+                  {maintenanceDialogMode === "report" ? "Report Bay Maintenance" : "Maintenance Details"}
+                </h2>
+                <p>Bay {maintenanceDialogSlot.slot_number}</p>
+              </div>
+              <button
+                type="button"
+                className="maintenance-dialog-close"
+                aria-label="Close maintenance details"
+                disabled={maintenanceSaving}
+                onClick={() => setMaintenanceDialogSlotId(null)}
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            {maintenanceDialogSlot.maintenance_details ? (
+              <div className="maintenance-dialog-details">
+                <div className="maintenance-detail-row">
+                  <span>Maintenance Reason</span>
+                  <strong>{maintenanceDialogSlot.maintenance_details.reason}</strong>
+                </div>
+                <div className="maintenance-detail-row">
+                  <span>Reported By</span>
+                  <strong>
+                    {maintenanceDialogSlot.maintenance_details.reported_by}
+                    {maintenanceDialogSlot.maintenance_details.reported_by_role
+                      ? ` (${formatStatus(maintenanceDialogSlot.maintenance_details.reported_by_role)})`
+                      : ""}
+                  </strong>
+                </div>
+                <div className="maintenance-detail-row">
+                  <span>Date &amp; Time</span>
+                  <strong>
+                    {maintenanceDialogSlot.maintenance_details.reported_at
+                      ? new Date(maintenanceDialogSlot.maintenance_details.reported_at).toLocaleString("en-IN", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })
+                      : "Unavailable"}
+                  </strong>
+                </div>
+                <div className="maintenance-detail-row maintenance-detail-notes">
+                  <span>Notes</span>
+                  <p>{maintenanceDialogSlot.maintenance_details.notes || "No additional notes."}</p>
+                </div>
+              </div>
+            ) : !isValetScope && (maintenanceDialogMode === "report" || maintenanceDialogSlot.status === "maintenance") ? (
+              <form className="maintenance-dialog-form" onSubmit={handleStartMaintenance}>
+                {maintenanceDialogSlot.status === "maintenance" && (
+                  <p className="maintenance-legacy-note">
+                    This bay is already marked for maintenance. Add the missing details below.
+                  </p>
+                )}
+                <label>
+                  Maintenance Reason
+                  <input
+                    type="text"
+                    value={maintenanceReason}
+                    onChange={(event) => setMaintenanceReason(event.target.value)}
+                    required
+                    maxLength={160}
+                    placeholder="Type a maintenance reason"
+                    disabled={maintenanceSaving}
+                  />
+                </label>
+                <label>
+                  <span className="maintenance-dialog-label-line">
+                    Notes <span className="maintenance-dialog-optional">(Optional)</span>
+                  </span>
+                  <textarea
+                    value={maintenanceNotes}
+                    onChange={(event) => setMaintenanceNotes(event.target.value)}
+                    rows={3}
+                    maxLength={2000}
+                    placeholder="Add helpful details about the issue"
+                    disabled={maintenanceSaving}
+                  />
+                </label>
+                {maintenanceError && <p className="maintenance-dialog-error" role="alert">{maintenanceError}</p>}
+                <footer className="maintenance-dialog-actions">
+                  <button type="button" onClick={() => setMaintenanceDialogSlotId(null)} disabled={maintenanceSaving}>Cancel</button>
+                  <button type="submit" className="maintenance-dialog-primary" disabled={maintenanceSaving || !maintenanceReason.trim()}>
+                    {maintenanceSaving ? <><Loader2 size={15} className="spin-animation" /> Saving...</> : "Mark as Maintenance"}
+                  </button>
+                </footer>
+              </form>
+            ) : (
+              <div className="maintenance-dialog-empty">
+                <Settings2 size={22} />
+                <p>No maintenance details have been recorded for this bay.</p>
+              </div>
+            )}
+
+            {maintenanceDialogSlot.maintenance_details && !isValetScope && (
+              <>
+                {maintenanceError && <p className="maintenance-dialog-error" role="alert">{maintenanceError}</p>}
+                <footer className="maintenance-dialog-actions">
+                  <button type="button" onClick={() => setMaintenanceDialogSlotId(null)} disabled={maintenanceSaving}>Close</button>
+                  <button type="button" className="maintenance-dialog-primary" onClick={handleResolveMaintenance} disabled={maintenanceSaving}>
+                    {maintenanceSaving ? <><Loader2 size={15} className="spin-animation" /> Updating...</> : "Mark as Available"}
+                  </button>
+                </footer>
+              </>
+            )}
+
+            {maintenanceDialogSlot.maintenance_details && isValetScope && (
+              <footer className="maintenance-dialog-actions maintenance-dialog-actions--readonly">
+                <button type="button" onClick={() => setMaintenanceDialogSlotId(null)}>Close</button>
+              </footer>
+            )}
+          </section>
+        </div>
+      )}
 
     </div>
   );

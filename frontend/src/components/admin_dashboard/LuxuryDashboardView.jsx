@@ -9,9 +9,11 @@ import {
   PieChart,
   Calendar,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CheckCircle2,
   ArrowUpRight,
-  Shield,
+  ParkingSquare,
   KeyRound,
   Eye,
   Building2,
@@ -19,18 +21,18 @@ import {
   Users,
 } from "lucide-react";
 import { getBuildings } from "../../api/areaApi";
-import { getSystemReports } from "../../api/adminApi";
+import { getAllStaff, getSystemReports } from "../../api/adminApi";
 import DashboardHero from "../layout/DashboardHero";
 
 function LuxuryDashboardView({
   stats = {},
   analytics: directAnalytics = null,
   incidentRecords = null,
-  hotelReports: directHotelReports = null,
   loading = false,
   hotels,
   selectedHotel = "all",
   onHotelChange = () => {},
+  onNavigate = () => {},
 }) {
   const [internalHotels, setInternalHotels] = useState(hotels || []);
 
@@ -65,44 +67,67 @@ function LuxuryDashboardView({
   }, []);
 
   const isManager = user?.role === "manager" || user?.role === "parking_admin";
+  const showHotelComparison = !isManager && (!selectedHotel || selectedHotel === "all");
+  const isSingleBranchAdminView = !isManager && !showHotelComparison;
 
-  // Hotel-Wise Comparison Data (from reports; controlled by parent when provided)
-  const [internalHotelReports, setInternalHotelReports] = useState([]);
+  const [staffCounts, setStaffCounts] = useState({ manager: null, valet: null });
+  const [hotelReports, setHotelReports] = useState([]);
 
   useEffect(() => {
-    if (directHotelReports !== null) {
+    if (!showHotelComparison) {
+      setHotelReports([]);
       return undefined;
     }
-    if (isManager) {
-      setInternalHotelReports([]);
-      return undefined;
-    }
-
     const controller = new AbortController();
     let cancelled = false;
-    getSystemReports({ hotelId: selectedHotel, period: "monthly" }, { signal: controller.signal })
+    getSystemReports({ hotelId: "all", period: "monthly" }, { signal: controller.signal })
       .then((res) => {
-        if (!cancelled && res?.success) {
-          const rows = Array.isArray(res?.reports?.hotelReports)
-            ? res.reports.hotelReports
-            : Array.isArray(res?.hotelReports)
-            ? res.hotelReports
-            : [];
-          setInternalHotelReports(rows);
-        }
+        if (cancelled) return;
+        const rows = Array.isArray(res?.reports?.hotelReports)
+          ? res.reports.hotelReports
+          : Array.isArray(res?.hotelReports)
+          ? res.hotelReports
+          : [];
+        setHotelReports(rows);
       })
       .catch((err) => {
         if (err?.name !== "AbortError") {
-          console.warn("Failed to load hotel reports for dashboard:", err);
+          console.warn("Failed to load hotel comparison data:", err);
+          if (!cancelled) setHotelReports([]);
         }
       });
     return () => {
       cancelled = true;
       controller.abort();
     };
-  }, [directHotelReports, isManager, selectedHotel]);
+  }, [showHotelComparison]);
 
-  const hotelReports = directHotelReports !== null ? directHotelReports : internalHotelReports;
+  useEffect(() => {
+    const controller = new AbortController();
+    let cancelled = false;
+    getAllStaff(
+      { hotelId: selectedHotel || "all" },
+      { signal: controller.signal }
+    )
+      .then((res) => {
+        if (cancelled) return;
+        const staff = Array.isArray(res?.users) ? res.users : [];
+        setStaffCounts({
+          manager: staff.filter((member) => member.role === "manager").length,
+          valet: staff.filter((member) => member.role === "valet").length,
+        });
+      })
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.warn("Failed to load dashboard staff counts:", err);
+          if (!cancelled) setStaffCounts({ manager: null, valet: null });
+        }
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [selectedHotel]);
 
   const rawHotels = useMemo(
     () => (internalHotels.length > 0 ? internalHotels : (hotels || [])),
@@ -141,6 +166,62 @@ function LuxuryDashboardView({
   const [activeSegment, setActiveSegment] = useState(null);
   const [hoveredIncidentPoint, setHoveredIncidentPoint] = useState(null);
   const branchDragRef = useRef({ active: false, moved: false, startX: 0, scrollLeft: 0 });
+  const branchListRef = useRef(null);
+  const [branchScrollState, setBranchScrollState] = useState({ left: false, right: false });
+
+  useEffect(() => {
+    const branchList = branchListRef.current;
+    if (!branchList) return undefined;
+
+    const updateBranchOverflow = () => {
+      const maxScrollLeft = branchList.scrollWidth - branchList.clientWidth;
+      setBranchScrollState({
+        left: branchList.scrollLeft > 1,
+        right: maxScrollLeft - branchList.scrollLeft > 1,
+      });
+    };
+
+    updateBranchOverflow();
+    const resizeObserver = new ResizeObserver(updateBranchOverflow);
+    resizeObserver.observe(branchList);
+    branchList.addEventListener("scroll", updateBranchOverflow, { passive: true });
+    return () => {
+      resizeObserver.disconnect();
+      branchList.removeEventListener("scroll", updateBranchOverflow);
+    };
+  }, [displayHotels, selectedHotel]);
+
+  const scrollBranches = (direction) => {
+    const branchList = branchListRef.current;
+    if (!branchList) return;
+    if (isManager) {
+      branchList.scrollBy({
+        left: direction * Math.max(branchList.clientWidth * 0.72, 180),
+        behavior: "smooth",
+      });
+      return;
+    }
+
+    const viewport = branchList.getBoundingClientRect();
+    const branchButtons = [...branchList.querySelectorAll(":scope > button")];
+    const targetBranch = direction > 0
+      ? branchButtons.find((button) => button.getBoundingClientRect().right > viewport.right - 1)
+      : [...branchButtons].reverse().find((button) => button.getBoundingClientRect().left < viewport.left + 1);
+    let left = branchList.scrollLeft + direction * Math.max(branchList.clientWidth * 0.72, 180);
+
+    if (targetBranch) {
+      const targetBounds = targetBranch.getBoundingClientRect();
+      left = direction > 0
+        ? branchList.scrollLeft + targetBounds.right - viewport.right + 10
+        : branchList.scrollLeft + targetBounds.left - viewport.left - 10;
+    }
+
+    const maxScrollLeft = branchList.scrollWidth - branchList.clientWidth;
+    branchList.scrollBy({
+      left: Math.max(0, Math.min(maxScrollLeft, left)) - branchList.scrollLeft,
+      behavior: "smooth",
+    });
+  };
 
   const handleBranchDragStart = (event) => {
     if (event.button !== 0) return;
@@ -230,13 +311,25 @@ function LuxuryDashboardView({
 
   // Real-time KPI values (zeroed fallbacks; never fabricate mock counts)
   const kpiTotalVehicles = analytics?.totalVehiclesToday ?? stats?.totalVehicles ?? 0;
-  const kpiActiveParked = analytics?.activeParkingSessions ?? stats?.activeParkingSessions ?? 0;
+  const kpiActiveParked = analytics?.parkedVehicleCount ?? stats?.parkedVehicleCount ?? 0;
   const kpiEmptySlots = analytics?.availableSlots ?? stats?.availableSlots ?? 0;
   const kpiRevenueToday = analytics?.revenueToday ?? stats?.revenueToday ?? 0;
   const isSingleBranchSelected = isManager || (Boolean(selectedHotel) && selectedHotel !== "all");
   const kpiTotalHotels = isSingleBranchSelected ? 1 : displayHotels.length;
-  const kpiTotalStaff = stats?.totalStaff ?? null;
-  const staffCountError = stats?.staffCountError || "";
+  const kpiTotalManagers = staffCounts.manager;
+  const kpiTotalValets = staffCounts.valet;
+
+  const summaryCardNavigation = (page, options = {}) => ({
+    role: "button",
+    tabIndex: 0,
+    onClick: () => onNavigate(page, options),
+    onKeyDown: (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        onNavigate(page, options);
+      }
+    },
+  });
 
   // Deterministic zero-filled trend fallback when analytics has not loaded yet
   const emptyHourlyTrend = useMemo(() => [
@@ -276,6 +369,21 @@ function LuxuryDashboardView({
     }
     return timeFilter === "This Week" ? emptyWeeklyTrend : emptyHourlyTrend;
   }, [timeFilter, analytics?.hourlyTrend, analytics?.weeklyTrend, emptyHourlyTrend, emptyWeeklyTrend]);
+
+  const retrievalTimeTrend = useMemo(() => {
+    const rawTrend = timeFilter === "This Week"
+      ? analytics?.retrievalTimeWeeklyTrend
+      : analytics?.retrievalTimeHourlyTrend;
+    return Array.isArray(rawTrend) ? rawTrend : [];
+  }, [timeFilter, analytics?.retrievalTimeHourlyTrend, analytics?.retrievalTimeWeeklyTrend]);
+
+  const averageRetrievalMinutes = timeFilter === "This Week"
+    ? analytics?.averageRetrievalMinutesWeek
+    : analytics?.averageRetrievalMinutesToday;
+  const maxRetrievalMinutes = Math.max(
+    ...retrievalTimeTrend.map((point) => Number(point.averageMinutes) || 0),
+    0
+  );
 
   // SVG Chart dimensions & dynamic path calculation
   const chartWidth = 620;
@@ -416,7 +524,7 @@ function LuxuryDashboardView({
   }, [analytics?.recentActivity]);
 
   return (
-    <div className="lux-dashboard">
+    <div className={`lux-dashboard${isManager ? " lux-dashboard--manager-view" : " lux-dashboard--admin-view"}${isSingleBranchAdminView ? " lux-dashboard--single-branch" : " lux-dashboard--all-branches"}`}>
       {/* ========================================================
           1. WELCOME HERO BANNER (MATCHING IMAGE 1 & 2)
       ======================================================== */}
@@ -468,17 +576,28 @@ function LuxuryDashboardView({
                   </button>
             )}
 
-            <div
-              className="lux-branch-list"
-              role="region"
-              aria-label="Hotel branches"
-              tabIndex={0}
-              onMouseDown={handleBranchDragStart}
-              onMouseMove={handleBranchDragMove}
-              onMouseUp={handleBranchDragEnd}
-              onMouseLeave={handleBranchDragEnd}
-              onClickCapture={suppressBranchClickAfterDrag}
-            >
+            <div className="lux-branch-scroll-wrap">
+              <div
+                className="lux-branch-list"
+                ref={branchListRef}
+                role="region"
+                aria-label="Hotel branches"
+                tabIndex={0}
+                onMouseDown={handleBranchDragStart}
+                onMouseMove={handleBranchDragMove}
+                onMouseUp={handleBranchDragEnd}
+                onMouseLeave={handleBranchDragEnd}
+                onScroll={() => {
+                  const branchList = branchListRef.current;
+                  if (!branchList) return;
+                  const maxScrollLeft = branchList.scrollWidth - branchList.clientWidth;
+                  setBranchScrollState({
+                    left: branchList.scrollLeft > 1,
+                    right: maxScrollLeft - branchList.scrollLeft > 1,
+                  });
+                }}
+                onClickCapture={suppressBranchClickAfterDrag}
+              >
                 {displayHotels.map((h) => {
                   const name = h.building_name || h.name || "Hotel Branch";
                   const loc = h.location && h.location !== name ? h.location : "";
@@ -542,6 +661,29 @@ function LuxuryDashboardView({
                     Loading hotel branches...
                   </span>
                 )}
+              </div>
+              <button
+                type="button"
+                className={`lux-branch-scroll-control lux-branch-scroll-control--left${branchScrollState.left ? " is-visible" : ""}`}
+                title="Show previous branches"
+                aria-label="Show previous branches"
+                aria-hidden={!branchScrollState.left}
+                disabled={!branchScrollState.left}
+                onClick={(event) => { event.preventDefault(); event.stopPropagation(); scrollBranches(-1); }}
+              >
+                <ChevronLeft size={15} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className={`lux-branch-scroll-control lux-branch-scroll-control--right${branchScrollState.right ? " is-visible" : ""}`}
+                title="Show more branches"
+                aria-label="Show more branches"
+                aria-hidden={!branchScrollState.right}
+                disabled={!branchScrollState.right}
+                onClick={(event) => { event.preventDefault(); event.stopPropagation(); scrollBranches(1); }}
+              >
+                <ChevronRight size={15} aria-hidden="true" />
+              </button>
             </div>
           </div>
       </DashboardHero>
@@ -550,58 +692,69 @@ function LuxuryDashboardView({
           2. KPI STAT CARDS
       ======================================================== */}
       <section className="lux-stats-grid">
-        {/* Card 1: Total Hotels */}
-        <div className="lux-kpi-card">
-          <div className="lux-kpi-icon-wrap rose">
-            <Building2 size={16} className="lux-kpi-icon" />
-          </div>
-          <div className="lux-kpi-content-row">
-            <div className="lux-kpi-left-col">
-              <div className="lux-kpi-value">
-                {loading ? "--" : kpiTotalHotels}
-              </div>
-              <div className="lux-kpi-title">Total Hotels</div>
+        {/* Total Hotels appears first only in the All Branches view. */}
+        {!isSingleBranchSelected && (
+          <div className="lux-kpi-card lux-kpi-card--clickable" {...summaryCardNavigation("infra", { section: "hotels" })}>
+            <div className="lux-kpi-icon-wrap rose">
+              <Building2 size={16} className="lux-kpi-icon" />
             </div>
-            <div className="lux-kpi-right-col">
-              <div className="lux-kpi-badge green">
-                <span className="lux-trend-arrow">↑</span>
-                <span className="lux-trend-num">Active</span>
+            <div className="lux-kpi-content-row">
+              <div className="lux-kpi-left-col">
+                <div className="lux-kpi-value">{loading ? "--" : kpiTotalHotels}</div>
+                <div className="lux-kpi-title">Total Hotels</div>
               </div>
-              <div className="lux-kpi-compare">{isSingleBranchSelected ? "selected branch" : "all locations"}</div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* Card 2: Total Staff */}
-        <div className="lux-kpi-card">
+        {/* Total Valet Manager */}
+        <div
+          className={`lux-kpi-card lux-kpi-card--primary${isManager ? " lux-kpi-card--not-navigable" : " lux-kpi-card--clickable"}`}
+          {...(!isManager ? summaryCardNavigation("infra", { section: "staff", roleFilter: "manager" }) : { "aria-disabled": true, title: "Manager staff records are not available in this panel" })}
+        >
           <div className="lux-kpi-icon-wrap rose">
             <Users size={16} className="lux-kpi-icon" />
           </div>
           <div className="lux-kpi-content-row">
             <div className="lux-kpi-left-col">
               <div className="lux-kpi-value">
-                {loading && kpiTotalStaff === null ? "--" : staffCountError ? "—" : (kpiTotalStaff ?? "—")}
+                {loading && kpiTotalManagers === null ? "--" : kpiTotalManagers ?? "—"}
               </div>
-              <div className="lux-kpi-title">Total Staff</div>
-            </div>
-            <div className="lux-kpi-right-col">
-              <div className="lux-kpi-badge green">
-                <span className="lux-trend-arrow">↑</span>
-                <span className="lux-trend-num">Duty</span>
-              </div>
-              <div
-                className="lux-kpi-compare"
-                role={staffCountError ? "alert" : undefined}
-                title={staffCountError || undefined}
-              >
-                {staffCountError ? "Count unavailable" : "team active"}
-              </div>
+              <div className="lux-kpi-title">Total Valet Manager</div>
             </div>
           </div>
         </div>
 
-        {/* Card 3: Active Parked Vehicles */}
-        <div className="lux-kpi-card">
+        {/* Card 2: Total Valet Staff */}
+        <div className="lux-kpi-card lux-kpi-card--primary lux-kpi-card--clickable" {...summaryCardNavigation(isManager ? "staff-management" : "infra", isManager ? { roleFilter: "valet" } : { section: "staff", roleFilter: "valet" })}>
+          <div className="lux-kpi-icon-wrap rose">
+            <Users size={16} className="lux-kpi-icon" />
+          </div>
+          <div className="lux-kpi-content-row">
+            <div className="lux-kpi-left-col">
+              <div className="lux-kpi-value">
+                {loading && kpiTotalValets === null ? "--" : kpiTotalValets ?? "—"}
+              </div>
+              <div className="lux-kpi-title">Total Valet Staff</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 3: Total Vehicles */}
+        <div className="lux-kpi-card lux-kpi-card--primary lux-kpi-card--clickable" {...summaryCardNavigation("parking-operations")}>
+          <div className="lux-kpi-icon-wrap rose">
+            <Car size={16} className="lux-kpi-icon" />
+          </div>
+          <div className="lux-kpi-content-row">
+            <div className="lux-kpi-left-col">
+              <div className="lux-kpi-value">{loading ? "--" : kpiTotalVehicles}</div>
+              <div className="lux-kpi-title">Total Vehicles</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 4: Active Parked */}
+        <div className="lux-kpi-card lux-kpi-card--primary lux-kpi-card--clickable" {...summaryCardNavigation("parking-operations", { statusFilter: "parked" })}>
           <div className="lux-kpi-icon-wrap rose">
             <Clock size={16} className="lux-kpi-icon" />
           </div>
@@ -610,64 +763,31 @@ function LuxuryDashboardView({
               <div className="lux-kpi-value">
                 {loading ? "--" : kpiActiveParked}
               </div>
-              <div className="lux-kpi-title">Active Parked Vehicles</div>
-            </div>
-            <div className="lux-kpi-right-col">
-              <div className="lux-kpi-badge green">
-                <span className="lux-trend-arrow">↑</span>
-                <span className="lux-trend-num">8%</span>
-              </div>
-              <div className="lux-kpi-compare">vs. yesterday</div>
+              <div className="lux-kpi-title">Active Parked</div>
             </div>
           </div>
         </div>
 
-        {/* Card 4: Total Vehicles Today */}
-        <div className="lux-kpi-card">
+        {/* Card 5: Empty Slots */}
+        <div className="lux-kpi-card lux-kpi-card--clickable" {...summaryCardNavigation("parking-slots", { statusFilter: "available" })}>
           <div className="lux-kpi-icon-wrap rose">
-            <Car size={16} className="lux-kpi-icon" />
-          </div>
-          <div className="lux-kpi-content-row">
-            <div className="lux-kpi-left-col">
-              <div className="lux-kpi-value">
-                {loading ? "--" : kpiTotalVehicles}
-              </div>
-              <div className="lux-kpi-title">Total Vehicles Today</div>
-            </div>
-            <div className="lux-kpi-right-col">
-              <div className="lux-kpi-badge green">
-                <span className="lux-trend-arrow">↑</span>
-                <span className="lux-trend-num">12%</span>
-              </div>
-              <div className="lux-kpi-compare">vs. yesterday</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 5: Empty Slots Available */}
-        <div className="lux-kpi-card">
-          <div className="lux-kpi-icon-wrap rose">
-            <Shield size={16} className="lux-kpi-icon" />
+            <ParkingSquare size={16} className="lux-kpi-icon" />
           </div>
           <div className="lux-kpi-content-row">
             <div className="lux-kpi-left-col">
               <div className="lux-kpi-value">
                 {loading ? "--" : kpiEmptySlots}
               </div>
-              <div className="lux-kpi-title">Empty Slots Available</div>
-            </div>
-            <div className="lux-kpi-right-col">
-              <div className="lux-kpi-badge green">
-                <span className="lux-trend-arrow">↑</span>
-                <span className="lux-trend-num">Live</span>
-              </div>
-              <div className="lux-kpi-compare">current status</div>
+              <div className="lux-kpi-title">Empty Slots</div>
             </div>
           </div>
         </div>
 
         {/* Card 6: Revenue Today */}
-        <div className="lux-kpi-card">
+        <div
+          className={`lux-kpi-card${isManager ? " lux-kpi-card--not-navigable" : " lux-kpi-card--clickable"}`}
+          {...(!isManager ? summaryCardNavigation("revenue") : { "aria-disabled": true, title: "Revenue is not available in this panel" })}
+        >
           <div className="lux-kpi-icon-wrap rose">
             <TrendingUp size={16} className="lux-kpi-icon" />
           </div>
@@ -677,13 +797,6 @@ function LuxuryDashboardView({
                 ₹{loading ? "--" : (kpiRevenueToday?.toLocaleString?.() ?? kpiRevenueToday)}
               </div>
               <div className="lux-kpi-title">Revenue Today</div>
-            </div>
-            <div className="lux-kpi-right-col">
-              <div className="lux-kpi-badge green">
-                <span className="lux-trend-arrow">↑</span>
-                <span className="lux-trend-num">today</span>
-              </div>
-              <div className="lux-kpi-compare">vs. yesterday</div>
             </div>
           </div>
         </div>
@@ -931,6 +1044,50 @@ function LuxuryDashboardView({
         </div>
       </section>
 
+      {showHotelComparison && (
+        <section className="lux-hotel-comparison-row">
+          <div className="lux-card lux-analytics-card lux-hotel-revenue-card">
+            <div className="lux-card-topbar">
+              <div className="lux-card-title-group">
+                <Building2 size={18} className="lux-card-header-icon" />
+                <h3>Hotel-Wise Revenue Comparison</h3>
+              </div>
+              <span className="lux-chart-meta">This Month</span>
+            </div>
+            {hotelReports.length === 0 ? (
+              <div className="lux-incident-empty">
+                <span>{loading ? "Loading hotel revenue..." : "No hotel revenue data"}</span>
+              </div>
+            ) : (() => {
+              const rows = hotelReports.map((hotel) => ({
+                id: hotel.hotel_id,
+                name: hotel.hotel_name || "Hotel",
+                revenue: Math.max(0, Number(hotel.period_revenue ?? hotel.periodRevenue ?? 0) || 0),
+              }));
+              const maximum = Math.max(...rows.map((hotel) => hotel.revenue), 0);
+              const currency = new Intl.NumberFormat("en-IN", {
+                style: "currency",
+                currency: "INR",
+                maximumFractionDigits: 0,
+              });
+              return (
+                <div className="lux-revenue-bar-chart" role="img" aria-label="Hotel revenue comparison for this month">
+                  {rows.map((hotel) => (
+                    <div className="lux-revenue-bar-column" key={hotel.id} title={`${hotel.name}: ${currency.format(hotel.revenue)}`}>
+                      <strong className="lux-revenue-bar-value">{currency.format(hotel.revenue)}</strong>
+                      <div className="lux-revenue-bar-track" aria-hidden="true">
+                        <span style={{ height: `${maximum > 0 ? Math.max(hotel.revenue > 0 ? 3 : 0, (hotel.revenue / maximum) * 100) : 0}%` }} />
+                      </div>
+                      <span className="lux-revenue-bar-name" title={hotel.name}>{hotel.name}</span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+        </section>
+      )}
+
       {/* ========================================================
           4. BOTTOM ROW: RECENT ACTIVITY & PROMO BANNER (IMAGE 2)
       ======================================================== */}
@@ -1103,7 +1260,38 @@ function LuxuryDashboardView({
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
               <div style={{ background: "#fdfbf9", border: "1px solid #ebdcd5", borderRadius: "10px", padding: "10px 12px" }}>
                 <span style={{ fontSize: "11px", color: "#8a757b", display: "block" }}>Avg Retrieval Time</span>
-                <strong style={{ fontSize: "15px", color: "#28103c", fontWeight: "700" }}>4.2 min</strong>
+                <strong style={{ fontSize: "15px", color: "#28103c", fontWeight: "700" }}>
+                  {averageRetrievalMinutes !== null && averageRetrievalMinutes !== undefined &&
+                  Number.isFinite(Number(averageRetrievalMinutes))
+                    ? `${Number(averageRetrievalMinutes).toFixed(1)} min`
+                    : "—"}
+                </strong>
+                <div
+                  aria-label={`Average retrieval time by ${timeFilter === "This Week" ? "day" : "two-hour interval"}`}
+                  style={{ display: "flex", alignItems: "end", gap: "3px", height: "28px", marginTop: "6px" }}
+                >
+                  {retrievalTimeTrend.map((point, index) => {
+                    const minutes = Number(point.averageMinutes);
+                    const hasValue = point.averageMinutes !== null &&
+                      point.averageMinutes !== undefined && Number.isFinite(minutes);
+                    const height = hasValue && maxRetrievalMinutes > 0
+                      ? Math.max(4, Math.round((minutes / maxRetrievalMinutes) * 22))
+                      : 2;
+                    return (
+                      <span
+                        key={`${point.time}-${index}`}
+                        title={`${point.time}: ${hasValue ? `${minutes.toFixed(1)} min average (${point.count} completed)` : "no completed retrievals"}`}
+                        style={{
+                          flex: 1,
+                          minWidth: "2px",
+                          height: `${height}px`,
+                          borderRadius: "3px 3px 0 0",
+                          background: hasValue ? "#bc9b6a" : "#e9e1dc",
+                        }}
+                      />
+                    );
+                  })}
+                </div>
               </div>
               <div style={{ background: "#fdfbf9", border: "1px solid #ebdcd5", borderRadius: "10px", padding: "10px 12px" }}>
                 <span style={{ fontSize: "11px", color: "#8a757b", display: "block" }}>Active Staff on Duty</span>
@@ -1123,12 +1311,7 @@ function LuxuryDashboardView({
           5. ANALYTICS ROW: STAFF BAR + INCIDENT PIE + INCIDENT TREND
       ======================================================== */}
       {(() => {
-        const showHotelComparison = !isManager && (!selectedHotel || selectedHotel === "all");
-        const rowModifiers = isManager
-          ? " lux-staff-incident-row--manager"
-          : !showHotelComparison
-          ? " lux-staff-incident-row--single-branch"
-          : "";
+        const rowModifiers = isManager ? " lux-staff-incident-row--manager" : "";
 
         return (
           <section className={`lux-staff-incident-row${rowModifiers}`}>
@@ -1380,55 +1563,6 @@ function LuxuryDashboardView({
           })()}
         </div>
 
-        {/* Hotel-Wise Comparison Bar Chart (only shown for All Branches) */}
-        {showHotelComparison && (() => {
-          const allReports = Array.isArray(hotelReports) ? hotelReports : [];
-
-          return (
-            <div className="lux-card lux-analytics-card">
-              <div className="lux-card-topbar">
-                <div className="lux-card-title-group">
-                  <Building2 size={18} className="lux-card-header-icon" />
-                  <h3>Hotel-Wise Comparison</h3>
-                </div>
-                <span style={{ fontSize: "11px", fontWeight: "700", color: "#bc9b6a", background: "rgba(188, 155, 106, 0.12)", padding: "2px 8px", borderRadius: "10px" }}>
-                  {`${allReports.length} ${allReports.length === 1 ? "Branch" : "Branches"}`}
-                </span>
-              </div>
-              {loading && allReports.length === 0 ? (
-                <div style={{ color: "#8a757b", fontSize: "13px", textAlign: "center", padding: "32px 0" }}>
-                  Loading hotel comparison...
-                </div>
-              ) : allReports.length === 0 ? (
-                <div style={{ color: "#8a757b", fontSize: "13px", textAlign: "center", padding: "32px 0" }}>
-                  No hotel comparison data
-                </div>
-              ) : (
-                <div className="lux-chart-shell lux-hotel-chart-shell" role="img" aria-label="Hotel occupancy comparison bar chart">
-                  <div className="lux-chart-y-axis" aria-hidden="true">
-                    <span>100%</span>
-                    <span>50%</span>
-                    <span>0%</span>
-                  </div>
-                  <div className="lux-hotel-comparison-chart">
-                    {allReports.map((h) => {
-                      const rate = Math.min(100, Math.max(0, Number(h.occupancyRate || 0)));
-                      return (
-                        <div key={h.hotel_id} className="lux-hotel-chart-column" title={`${h.hotel_name}: ${rate}% occupancy`}>
-                          <strong className="lux-hotel-chart-value">{rate}%</strong>
-                          <div className="lux-hotel-chart-track">
-                            <div className="lux-hotel-chart-bar" style={{ height: `${Math.max(3, rate)}%` }} />
-                          </div>
-                          <span className="lux-hotel-chart-name" title={h.hotel_name}>{h.hotel_name}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })()}
           </section>
         );
       })()}

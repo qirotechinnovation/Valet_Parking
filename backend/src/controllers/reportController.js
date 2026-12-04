@@ -1043,6 +1043,12 @@ const getSystemReports = async (req, res) => {
       const bSlotNumbers = new Set(bSlots.map((s) => s.slot_number));
 
       const bSessions = allSessions.filter((s) => s.parking_slot && bSlotNumbers.has(s.parking_slot));
+      const bSlotIds = new Set(bSlots.map((slot) => slot.id));
+      const bPeriodSessions = periodSessions.filter((session) => {
+        if (session.parking_position_id) return bSlotIds.has(session.parking_position_id);
+        const slotInfo = session.parking_slot ? slotInfoMap.get(session.parking_slot) : null;
+        return slotInfo ? slotInfo.hotel_id === b.id : bSlotNumbers.has(session.parking_slot);
+      });
       const bCheckouts = bSessions.filter((s) => s.status === "returned_completed");
       const bActive = bSessions.filter((s) => ["checked_in", "parked", "retrieval_requested", "retrieving"].includes(s.status));
       const occupiedSlots = bSlots.filter((s) => s.status === "occupied").length;
@@ -1055,6 +1061,10 @@ const getSystemReports = async (req, res) => {
           return sum + Number(p.total_amount || 0);
         }
         return sum;
+      }, 0);
+      const periodRevenue = bPeriodSessions.reduce((sum, s) => {
+        const p = Array.isArray(s.payment) ? s.payment[0] : s.payment;
+        return p?.payment_status === "paid" ? sum + Number(p.total_amount || 0) : sum;
       }, 0);
 
       return {
@@ -1075,6 +1085,8 @@ const getSystemReports = async (req, res) => {
         active_sessions: bActive.length,
         total_revenue: revenue,
         revenue,
+        period_revenue: periodRevenue,
+        periodRevenue,
         staffCount: staffByHotel.get(b.id)?.size || 0
       };
     });

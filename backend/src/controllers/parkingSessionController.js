@@ -60,54 +60,18 @@ const getParkingSessions = async (req, res) => {
         });
       }
 
+      // Query only this employee's sessions. Branch membership alone does not
+      // grant one valet visibility into another valet's vehicle/customer data.
+      const { data: ownedSessions, error: ownedSessionsError } = await supabase
+        .from("parking_sessions")
+        .select("id, valet_id, parking_slot, parking_position_id, status")
+        .eq("valet_id", valetScope.employeeId);
+      if (ownedSessionsError) throw ownedSessionsError;
+
       const scopedIds = new Set();
-      const lookups = [];
-
-      if (valetScope.slotNumbers.length) {
-        lookups.push(
-          supabase
-            .from("parking_sessions")
-            .select("id")
-            .in("parking_slot", valetScope.slotNumbers)
-        );
+      for (const session of ownedSessions || []) {
+        if (await sessionInValetScope(session, valetScope)) scopedIds.add(session.id);
       }
-
-      const { data: scopedPositions, error: positionsError } = await supabase
-        .from("parking_positions")
-        .select("id, parking_system:parking_systems ( floor_id )")
-        .in("parking_system.floor_id", valetScope.floorIds);
-
-      if (positionsError) throw positionsError;
-      const positionIds = (scopedPositions || [])
-        .filter((position) => valetScope.floorIds.includes(position.parking_system?.floor_id))
-        .map((position) => position.id)
-        .filter(Boolean);
-
-      if (positionIds.length) {
-        lookups.push(
-          supabase
-            .from("parking_sessions")
-            .select("id")
-            .in("parking_position_id", positionIds)
-        );
-      }
-
-      // Include newly checked-in vehicles that are assigned to this Valet
-      // before a parking slot is allocated. sessionInValetScope validates
-      // the status and rejects any session that already points outside scope.
-      lookups.push(
-        supabase
-          .from("parking_sessions")
-          .select("id")
-          .eq("valet_id", valetScope.employeeId)
-      );
-
-      const lookupResults = await Promise.all(lookups);
-      for (const lookup of lookupResults) {
-        if (lookup.error) throw lookup.error;
-        (lookup.data || []).forEach((row) => row.id && scopedIds.add(row.id));
-      }
-
       scopedSessionIds = [...scopedIds];
       if (!scopedSessionIds.length) {
         return res.status(200).json({
@@ -1431,14 +1395,14 @@ const assignValet = async (req, res) => {
     if (req.user?.role === "manager") {
       const scope = await getAreaScope(req.user);
 
-      const { data: post } = await supabase
+      const { data: posts, error: postError } = await supabase
         .from("valet_assignments")
         .select("floor_id")
         .eq("valet_id", valet_id)
-        .eq("is_active", true)
-        .maybeSingle();
+        .eq("is_active", true);
+      if (postError) throw postError;
 
-      if (!post || !floorInScope(scope, post.floor_id)) {
+      if (!(posts || []).length || !(posts || []).every((post) => floorInScope(scope, post.floor_id))) {
         return res.status(403).json({
           success: false,
           message: "This valet is not posted in your area. Assign them to a post first."
@@ -1474,6 +1438,16 @@ const assignValet = async (req, res) => {
     }
 
     if (!(await enforceValetSessionScope(req, res, session))) return;
+
+    if (["valet", "valet_attendant"].includes(req.user?.role)) {
+      const scope = await getValetAssignmentScope(req.user);
+      if (valet_id !== scope.employeeId) {
+        return res.status(403).json({
+          success: false,
+          message: "A valet cannot transfer vehicle ownership to another valet."
+        });
+      }
+    }
 
     if (session.parking_type !== "valet") {
       return res.status(400).json({
@@ -1729,9 +1703,8 @@ const startRetrieval = async (req, res) => {
       });
     }
 
-    // Any valet can pick up a requested car (e.g. one asked for over WhatsApp):
-    // it does not have to be the valet who parked it, and nobody has to be
-    // "free" first. The valet who starts the retrieval takes the job over.
+    // A valet may retrieve only a vehicle they own; session ownership remains
+    // the check-in valet throughout the retrieval lifecycle.
     let takeOver = null;
 
     if (req.user?.role === "valet") {
@@ -1781,23 +1754,8 @@ const startRetrieval = async (req, res) => {
       });
     }
 
-    // Hand the session and its key to the valet who is retrieving the car.
+    // Hand the key to the authenticated owner without changing session owner.
     if (takeOver) {
-      if (session.valet_id !== takeOver.id) {
-        const { error: reassignError } = await supabase
-          .from("parking_sessions")
-          .update({ valet_id: takeOver.id })
-          .eq("id", id);
-
-        if (reassignError) {
-          return res.status(400).json({
-            success: false,
-            message: reassignError.message
-          });
-        }
-        session.valet_id = takeOver.id;
-      }
-
       const keyPatch = {
         assigned_to: req.user.id,
         status: "assigned",
@@ -3428,30 +3386,17 @@ const getValetDashboard = async (req, res) => {
     const resolvedAssignedHotel = valetScope.floorIds.length ? assignedHotelFromFloors : null;
     const resolvedAssignmentCount = resolvedAssignedHotel ? assignedBranches.size : 0;
 
-    // Sessions have no direct floor_id in the current schema. Resolve them
-    // through the assigned floor's slots, with an additional checked-in-only
-    // path for this valet's not-yet-slotted check-ins.
+    // The session's valet_id is its owner. Query by that employee id first,
+    // then verify any slot/position still belongs to the assigned branch.
     const fetchScopedCandidates = async (status) => {
-      const queries = [];
-      if (valetScope.slotNumbers.length) {
-        let query = supabase.from("parking_sessions").select(VALET_SESSION_SELECT)
-          .in("parking_slot", valetScope.slotNumbers);
-        if (status) query = query.eq("status", status);
-        queries.push(query);
-      }
-      let ownQuery = supabase.from("parking_sessions").select(VALET_SESSION_SELECT)
-        .eq("valet_id", valet.id);
-      if (status) ownQuery = ownQuery.eq("status", status);
-      queries.push(ownQuery);
-
-      const results = await Promise.all(queries);
-      const failed = results.find((item) => item.error);
-      if (failed) throw failed.error;
-
-      const unique = new Map();
-      results.forEach(({ data }) => (data || []).forEach((session) => unique.set(session.id, session)));
       const scoped = [];
-      for (const session of unique.values()) {
+      let query = supabase.from("parking_sessions").select(VALET_SESSION_SELECT)
+        .eq("valet_id", valet.id);
+      if (status) query = query.eq("status", status);
+      const { data, error } = await query;
+      if (error) throw error;
+
+      for (const session of data || []) {
         if (await sessionInValetScope(session, valetScope)) scoped.push(session);
       }
       return scoped.sort((a, b) => new Date(b.checked_in_at || 0) - new Date(a.checked_in_at || 0));
@@ -3463,7 +3408,7 @@ const getValetDashboard = async (req, res) => {
     const branchId = resolvedAssignedHotel?.id || null;
     const branchName = resolvedAssignedHotel?.building_name || null;
 
-    // Retrieval jobs are shared only among valets assigned to the same floor.
+    // Retrieval jobs are shared among valets scoped to the same branch.
     const retrievalRequestList = valetScope.floorIds.length
       ? (await fetchScopedCandidates("retrieval_requested"))
         .sort((a, b) => new Date(a.checked_in_at || 0) - new Date(b.checked_in_at || 0))

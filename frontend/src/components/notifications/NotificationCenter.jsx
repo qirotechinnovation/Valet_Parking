@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Bell,
@@ -17,7 +17,6 @@ import {
 
 import {
   getMyNotifications,
-  getUnreadNotificationCount,
   markAllNotificationsRead,
   markNotificationRead,
 } from "../../api/parkingApi";
@@ -167,14 +166,27 @@ const NotificationCenter = ({
   const [error, setError] = useState("");
 
   const containerRef = useRef(null);
+  const fetchInFlightRef = useRef(false);
+  const refreshQueuedRef = useRef(false);
+  const pendingReadIdsRef = useRef(new Set());
   const currentUser = useMemo(() => {
     if (user) return user;
     try { return JSON.parse(localStorage.getItem("user") || "{}"); }
     catch { return {}; }
   }, [user]);
   const authUserId = getAuthUserId(currentUser);
+  const isCustomer = currentUser?.role === "customer";
+  const notificationRecipientId = isCustomer
+    ? currentUser?.id
+    : authUserId;
 
-  const fetchNotifications = async (showLoader = true) => {
+  const fetchNotifications = useCallback(async (showLoader = true) => {
+    if (fetchInFlightRef.current) {
+      refreshQueuedRef.current = true;
+      return;
+    }
+
+    fetchInFlightRef.current = true;
     try {
       if (showLoader) {
         setLoading(true);
@@ -195,66 +207,90 @@ const NotificationCenter = ({
         const second = new Date(b?.created_at || 0).getTime();
 
         return second - first;
-      });
+      }).map((notification) => pendingReadIdsRef.current.has(notification.id)
+        ? { ...notification, is_read: true }
+        : notification);
 
       setNotifications(sorted);
-      try {
-        const countResponse = await getUnreadNotificationCount();
-        setUnreadCount(Number(countResponse?.unread_count) || 0);
-      } catch {
-        setUnreadCount(sorted.filter(isUnread).length);
-      }
+      setUnreadCount(
+        Number.isFinite(Number(response?.unread_count))
+          ? Math.max(0, Number(response.unread_count) - pendingReadIdsRef.current.size)
+          : sorted.filter(isUnread).length
+      );
     } catch (err) {
       console.error("Failed to load notifications:", err);
       setError(
         err?.message || "Unable to load notifications."
       );
     } finally {
+      fetchInFlightRef.current = false;
       setLoading(false);
       setRefreshing(false);
+      if (refreshQueuedRef.current) {
+        refreshQueuedRef.current = false;
+        window.setTimeout(() => fetchNotifications(false), 0);
+      }
     }
-  };
-
-  useEffect(() => {
-    fetchNotifications();
   }, []);
 
   useEffect(() => {
-    if (!supabase || !authUserId) return undefined;
+    fetchNotifications();
+  }, [fetchNotifications]);
+
+  useEffect(() => {
+    if (!supabase || !notificationRecipientId) return undefined;
     let channel;
     let alive = true;
+    let realtimeReady = false;
+    let pollingTimer = null;
     const connect = async () => {
       const accessToken = localStorage.getItem("access_token");
+      // Customer phone-link sessions use an API-scoped token, not a Supabase
+      // JWT. Keep the existing polling fallback for these sessions.
+      if (accessToken?.startsWith("cust_phone_")) return;
       try {
         if (accessToken) await supabase.realtime.setAuth(accessToken);
         if (!alive) return;
         channel = supabase
-          .channel(`notifications:${authUserId}`)
+          .channel(`notifications:${notificationRecipientId}`)
           .on("postgres_changes", {
             event: "INSERT",
             schema: "public",
             table: "notifications",
-            filter: `recipient_auth_id=eq.${authUserId}`,
+            filter: `${isCustomer ? "recipient_id" : "recipient_auth_id"}=eq.${notificationRecipientId}`,
           }, () => fetchNotifications(false))
-          .subscribe();
-      } catch (error) {
+          .subscribe((status) => {
+            realtimeReady = status === "SUBSCRIBED";
+          });
+      } catch {
         // The API polling below remains available if Realtime isn't configured.
         console.warn("Notification realtime connection unavailable.");
       }
     };
     connect();
-    const polling = window.setInterval(() => fetchNotifications(false), 20000);
+    const pollNotifications = async () => {
+      if (!alive) return;
+      if (!document.hidden) await fetchNotifications(false);
+      const delay = document.hidden ? 30000 : realtimeReady ? 30000 : 5000;
+      pollingTimer = window.setTimeout(pollNotifications, delay);
+    };
+    pollingTimer = window.setTimeout(pollNotifications, 5000);
     const refreshRealtimeAuth = window.setInterval(() => {
       const token = localStorage.getItem("access_token");
       if (token) supabase.realtime.setAuth(token).catch(() => {});
     }, 45000);
+    const handleVisibilityChange = () => {
+      if (!document.hidden) fetchNotifications(false);
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       alive = false;
-      window.clearInterval(polling);
+      window.clearTimeout(pollingTimer);
       window.clearInterval(refreshRealtimeAuth);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (channel) supabase.removeChannel(channel);
     };
-  }, [authUserId]);
+  }, [fetchNotifications, isCustomer, notificationRecipientId]);
 
   useEffect(() => {
     const handleOutsideClick = (event) => {
@@ -287,11 +323,16 @@ const NotificationCenter = ({
 
   const handleMarkRead = async (notification) => {
     if (!notification?.id || !isUnread(notification)) return;
+    pendingReadIdsRef.current.add(notification.id);
+    setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, is_read: true } : item));
+    setUnreadCount((count) => Math.max(0, count - 1));
     try {
       await markNotificationRead(notification.id);
-      setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, is_read: true } : item));
-      setUnreadCount((count) => Math.max(0, count - 1));
+      pendingReadIdsRef.current.delete(notification.id);
     } catch (err) {
+      pendingReadIdsRef.current.delete(notification.id);
+      setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, is_read: false } : item));
+      setUnreadCount((count) => count + 1);
       setError(err?.message || "Unable to update notification.");
     }
   };

@@ -38,13 +38,26 @@ import FeedbackManagement from "./FeedbackManagement";
 
 import apiClient from "../../api/apiClient";
 import { getBuildings } from "../../api/areaApi";
-import { getIncidents, getParkingStaff } from "../../api/parkingApi";
+import { getIncidents } from "../../api/parkingApi";
 
 import "./css/ParkingAdminDashboard.css";
 
 const ParkingAdminDashboard = ({ onLogout }) => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("dashboard");
+  const [operationsStatusFilter, setOperationsStatusFilter] = useState("all");
+  const [slotsStatusFilter, setSlotsStatusFilter] = useState("all");
+  const [staffRoleFilter, setStaffRoleFilter] = useState("all");
+
+  const handleDashboardNavigation = useCallback((page, options = {}) => {
+    const permittedPages = new Set(parkingAdminConfig.menu.map((item) => item.id));
+    if (!permittedPages.has(page)) return;
+
+    setOperationsStatusFilter(page === "parking-operations" ? options.statusFilter || "all" : "all");
+    setSlotsStatusFilter(page === "parking-slots" ? options.statusFilter || "all" : "all");
+    setStaffRoleFilter(page === "staff-management" && options.roleFilter === "valet" ? "valet" : "all");
+    setActiveTab(page);
+  }, []);
 
   const handleLogout = () => {
     localStorage.removeItem("access_token");
@@ -67,8 +80,6 @@ const ParkingAdminDashboard = ({ onLogout }) => {
     todayCheckIns: 0,
     todayCompletedReturns: 0,
     todayRevenue: 0,
-    totalStaff: null,
-    staffCountError: "",
   });
 
   const [analyticsData, setAnalyticsData] = useState(null);
@@ -117,31 +128,11 @@ const ParkingAdminDashboard = ({ onLogout }) => {
       if (!silent) setLoading(true);
       setError("");
 
-      const [dashRes, analyticsRes, incidentsRes, staffRes] = await Promise.allSettled([
+      const [dashRes, analyticsRes, incidentsRes] = await Promise.allSettled([
         apiClient("/api/parking-admin/dashboard"),
-        apiClient("/api/admin/dashboard-analytics"),
+        apiClient(`/api/admin/dashboard-analytics${selectedHotel && selectedHotel !== "all" ? `?hotelId=${encodeURIComponent(selectedHotel)}` : ""}`),
         getIncidents(selectedHotel ? { hotelId: selectedHotel } : {}),
-        getParkingStaff(),
       ]);
-
-      // The staff roster has its own endpoint and should not depend on the
-      // dashboard statistics request succeeding.
-      if (staffRes.status === "fulfilled" && staffRes.value?.success) {
-        setDashboardStats((current) => ({
-          ...current,
-          totalStaff: staffRes.value.count ?? staffRes.value.staff?.length ?? 0,
-          staffCountError: "",
-        }));
-      } else {
-        const staffError = staffRes.status === "rejected"
-          ? staffRes.reason?.message
-          : staffRes.value?.message;
-        setDashboardStats((current) => ({
-          ...current,
-          totalStaff: null,
-          staffCountError: staffError || "Staff count is unavailable. Please refresh to try again.",
-        }));
-      }
 
       if (dashRes.status === "fulfilled" && dashRes.value?.success) {
         const stats = dashRes.value.stats || {};
@@ -329,11 +320,9 @@ const ParkingAdminDashboard = ({ onLogout }) => {
         return (
           <LuxuryDashboardView
             stats={{
-              totalVehicles: dashboardStats.todayCheckIns || 124,
-              activeParkingSessions: dashboardStats.activeSessions || 38,
+              totalVehicles: dashboardStats.todayCheckIns || 0,
+              activeParkingSessions: dashboardStats.activeSessions || 0,
               todayCheckouts: dashboardStats.todayCompletedReturns || 32,
-              totalStaff: dashboardStats.totalStaff,
-              staffCountError: dashboardStats.staffCountError,
               availableSlots: dashboardStats.availableSlots ?? 0,
               revenueToday: dashboardStats.todayRevenue ?? 0,
             }}
@@ -343,11 +332,12 @@ const ParkingAdminDashboard = ({ onLogout }) => {
             hotels={hotels}
             selectedHotel={selectedHotel}
             onHotelChange={setSelectedHotel}
+            onNavigate={handleDashboardNavigation}
           />
         );
 
       case "parking-slots":
-        return <ParkingSlots />;
+        return <ParkingSlots initialStatusFilter={slotsStatusFilter} />;
 
       // ========================================================
       // PARKING SESSIONS
@@ -361,7 +351,7 @@ const ParkingAdminDashboard = ({ onLogout }) => {
       // ========================================================
 
       case "parking-operations":
-        return <VehicleOperations />;
+        return <VehicleOperations initialStatusFilter={operationsStatusFilter} />;
 
       // ========================================================
       // RETRIEVAL REQUESTS
@@ -383,7 +373,7 @@ const ParkingAdminDashboard = ({ onLogout }) => {
 
       case "staff-management":
       case "valet-management":
-        return <ValetManagement />;
+        return <ValetManagement initialRoleFilter={staffRoleFilter} />;
 
       // ========================================================
       // VALET POSITIONS
@@ -470,8 +460,8 @@ const ParkingAdminDashboard = ({ onLogout }) => {
     <DashboardLayout
       config={parkingAdminConfig}
       activeTab={activeTab}
-      setActiveTab={setActiveTab}
-      onNavigate={setActiveTab}
+      setActiveTab={handleDashboardNavigation}
+      onNavigate={handleDashboardNavigation}
       onLogout={handleLogout}
       persistPage={false}
     >

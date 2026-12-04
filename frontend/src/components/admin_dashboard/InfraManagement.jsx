@@ -29,7 +29,6 @@ import {
   deleteBuilding,
   configureHotel,
   getFloors,
-  getBlocksByFloor,
 } from "../../api/areaApi";
 import {
   getAllStaff,
@@ -46,10 +45,25 @@ import { getApiBaseUrl } from "../../api/apiConfig";
 import "./InfraManagement.css";
 
 const hotelImageSrc = (imagePath) => {
-  if (!imagePath) return "";
-  if (/^https?:\/\//i.test(imagePath) || imagePath.startsWith("data:")) return imagePath;
-  return `${getApiBaseUrl()}${imagePath.startsWith("/") ? "" : "/"}${imagePath}`;
+  const raw = String(imagePath || "").trim();
+  if (!raw || raw === "null" || raw === "undefined") return "";
+  if (/^https?:\/\//i.test(raw) || raw.startsWith("data:")) return raw;
+  return `${getApiBaseUrl()}${raw.startsWith("/") ? "" : "/"}${raw}`;
 };
+
+function HotelBranchImage({ src, alt = "" }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return <Building2 size={22} aria-hidden="true" />;
+  }
+
+  return <img src={src} alt={alt} onError={() => setFailed(true)} />;
+}
 
 const hotelFormData = (fields, imageFile, clearImage = false) => {
   const formData = new FormData();
@@ -334,7 +348,7 @@ function InfraSelect({
   );
 }
 
-export default function InfraManagement({ initialTab = "hotels" }) {
+export default function InfraManagement({ initialTab = "hotels", initialRoleFilter = "all" }) {
   const [activeTab, setActiveTab] = useState(initialTab); // "hotels" | "staff"
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -351,7 +365,7 @@ export default function InfraManagement({ initialTab = "hotels" }) {
   // Staff state
   const [staffList, setStaffList] = useState([]);
   const [selectedStaffHotel, setSelectedStaffHotel] = useState("all");
-  const [staffRoleFilter, setStaffRoleFilter] = useState("all");
+  const [staffRoleFilter, setStaffRoleFilter] = useState(initialRoleFilter);
   const [staffSearch, setStaffSearch] = useState("");
 
   // Hotel Modals
@@ -392,12 +406,6 @@ export default function InfraManagement({ initialTab = "hotels" }) {
     block_id: "",
     position_name: "",
   });
-  const [staffFloors, setStaffFloors] = useState([]);
-  const [staffFloorsLoading, setStaffFloorsLoading] = useState(false);
-  const [staffFloorsError, setStaffFloorsError] = useState("");
-  const [staffBlocks, setStaffBlocks] = useState([]);
-  const [staffBlocksLoading, setStaffBlocksLoading] = useState(false);
-  const [staffBlocksError, setStaffBlocksError] = useState("");
 
   // Action loading flags
   const [actionLoading, setActionLoading] = useState(false);
@@ -440,144 +448,11 @@ export default function InfraManagement({ initialTab = "hotels" }) {
     setActiveTab(initialTab === "staff" ? "staff" : "hotels");
   }, [initialTab]);
 
-  const isFloorAssignedToOtherValet = useCallback(
-    (floor) => {
-      if (!floor || !staffForm.hotel_id) return false;
-
-      // 1. Check if backend flagged this floor as assigned to an active valet
-      if (floor.is_assigned) {
-        // If editing a valet, their currently assigned floor remains available to themselves
-        if (editingStaff) {
-          const valetInfo = floor.assigned_valet;
-          if (
-            valetInfo &&
-            (valetInfo.user_id === editingStaff.id ||
-              valetInfo.email === editingStaff.email ||
-              valetInfo.id === editingStaff.employee_id)
-          ) {
-            return false;
-          }
-        }
-        return true;
-      }
-
-      // 2. Cross-reference with in-memory staffList
-      const activeValet = staffList.find((s) => {
-        if (s.role !== "valet" || s.is_active === false) return false;
-        if (s.hotel_id !== staffForm.hotel_id) return false;
-        if (editingStaff && (s.id === editingStaff.id || s.email === editingStaff.email)) {
-          return false;
-        }
-        return (
-          (s.floor_id && s.floor_id === floor.id) ||
-          (s.floor_name && s.floor_name.toLowerCase() === (floor.floor_name || "").toLowerCase())
-        );
-      });
-
-      return Boolean(activeValet);
-    },
-    [staffForm.hotel_id, staffList, editingStaff]
-  );
-
   useEffect(() => {
-    let active = true;
-    const isModalOpen = showAddStaffModal || showEditStaffModal;
-    if (!isModalOpen || staffForm.role !== "valet" || !staffForm.hotel_id) {
-      setStaffFloors([]);
-      setStaffFloorsLoading(false);
-      setStaffFloorsError("");
-      return () => {
-        active = false;
-      };
-    }
-
-    setStaffFloors([]);
-    setStaffFloorsLoading(true);
-    setStaffFloorsError("");
-    getFloors(staffForm.hotel_id)
-      .then((res) => {
-        if (!active) return;
-        if (res?.success === false || !Array.isArray(res?.floors)) {
-          throw new Error(res?.message || "Failed to load floors for the selected branch.");
-        }
-        const floors = res.floors;
-        setStaffFloors(floors);
-        setStaffForm((current) => {
-          const currentFloor = floors.find((f) => f.id === current.floor_id);
-          const currentFloorAvailable = currentFloor && !isFloorAssignedToOtherValet(currentFloor);
-          if (currentFloorAvailable) {
-            return current;
-          }
-          const firstAvailable = floors.find((f) => !isFloorAssignedToOtherValet(f));
-          return {
-            ...current,
-            floor_id: firstAvailable ? firstAvailable.id : (floors[0]?.id || ""),
-          };
-        });
-      })
-      .catch((err) => {
-        if (!active) return;
-        console.error("Error loading floors for staff assignment:", err);
-        const message = err?.message || "Failed to load floors for the selected branch.";
-        setStaffFloorsError(message);
-        setError(message);
-      })
-      .finally(() => {
-        if (active) setStaffFloorsLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [showAddStaffModal, showEditStaffModal, staffForm.role, staffForm.hotel_id, isFloorAssignedToOtherValet]);
-
-  // Load the blocks for the selected floor and automatically choose the first
-  // configured block. Admin can still change the selection in the dropdown.
-  useEffect(() => {
-    let active = true;
-    const isModalOpen = showAddStaffModal || showEditStaffModal;
-    if (!isModalOpen || staffForm.role !== "valet" || !staffForm.floor_id) {
-      setStaffBlocks([]);
-      setStaffBlocksLoading(false);
-      setStaffBlocksError("");
-      return () => { active = false; };
-    }
-
-    const floorId = staffForm.floor_id;
-    setStaffBlocks([]);
-    setStaffBlocksLoading(true);
-    setStaffBlocksError("");
-    getBlocksByFloor(floorId)
-      .then((res) => {
-        if (!active) return;
-        if (res?.success === false || !Array.isArray(res?.blocks)) {
-          throw new Error(res?.message || "Failed to load blocks for the selected floor.");
-        }
-        const blocks = res.blocks;
-        setStaffBlocks(blocks);
-        setStaffForm((current) => {
-          if (current.floor_id !== floorId) return current;
-          const selectedBlock = blocks.find((block) => block.id === current.block_id);
-          const currentPost = String(editingStaff?.post_name || "");
-          const previouslyAssignedBlock = blocks.find((block) =>
-            currentPost === `Block ${block.block_code}` || currentPost.startsWith(`Block ${block.block_code} ·`)
-          );
-          return {
-            ...current,
-            block_id: selectedBlock?.id || previouslyAssignedBlock?.id || blocks[0]?.id || "",
-          };
-        });
-      })
-      .catch((err) => {
-        if (!active) return;
-        setStaffBlocksError(err?.message || "Failed to load blocks for the selected floor.");
-      })
-      .finally(() => {
-        if (active) setStaffBlocksLoading(false);
-      });
-
-    return () => { active = false; };
-  }, [showAddStaffModal, showEditStaffModal, staffForm.role, staffForm.floor_id, editingStaff?.post_name]);
+    setStaffRoleFilter(["manager", "valet"].includes(initialRoleFilter) ? initialRoleFilter : "all");
+    setStaffSearch("");
+    setSelectedStaffHotel("all");
+  }, [initialRoleFilter]);
 
   const showNotification = (msg, isErr = false) => {
     if (isErr) {
@@ -781,36 +656,17 @@ export default function InfraManagement({ initialTab = "hotels" }) {
       showNotification("Select a hotel branch for this staff member.", true);
       return;
     }
-    if (staffForm.role === "valet" && staffFloorsError) {
-      showNotification(staffFloorsError, true);
-      return;
-    }
-    if (staffForm.role === "valet" && staffFloorsLoading) {
-      showNotification("Wait for the selected branch floors to finish loading.", true);
-      return;
-    }
-    if (staffForm.role === "valet" && staffFloors.length > 0) {
-      if (!staffForm.floor_id) {
-        showNotification("Select a floor for this valet.", true);
-        return;
-      }
-      const selectedFloor = staffFloors.find((f) => f.id === staffForm.floor_id);
-      if (selectedFloor && isFloorAssignedToOtherValet(selectedFloor)) {
-        showNotification(`The floor "${selectedFloor.floor_name || "selected"}" is already assigned to another active Valet. Please choose an available floor.`, true);
-        return;
-      }
-    }
-    if (staffForm.role === "valet" && (staffBlocksLoading || staffBlocksError)) {
-      showNotification(staffBlocksError || "Wait for the selected floor blocks to finish loading.", true);
-      return;
-    }
-    if (staffForm.role === "valet" && staffBlocks.length > 0 && !staffForm.block_id) {
-      showNotification("Select a block for this valet.", true);
-      return;
-    }
     try {
       setActionLoading(true);
-      const res = await createStaff(staffForm);
+      const res = await createStaff({
+        name: staffForm.name,
+        email: staffForm.email,
+        phone: staffForm.phone,
+        password: staffForm.password,
+        role: staffForm.role,
+        hotel_id: staffForm.hotel_id,
+        position_name: staffForm.position_name,
+      });
       if (res?.success) {
         showNotification("Staff member created and assigned successfully.");
         setShowAddStaffModal(false);
@@ -844,27 +700,6 @@ export default function InfraManagement({ initialTab = "hotels" }) {
         showNotification("Select the hotel branch for this Valet.", true);
         return;
       }
-      if (staffFloorsLoading || staffFloorsError) {
-        showNotification(staffFloorsError || "Wait for the selected branch floors to finish loading.", true);
-        return;
-      }
-      const selectedFloor = staffFloors.find((floor) => floor.id === staffForm.floor_id);
-      if (!selectedFloor) {
-        showNotification("Select a floor from the selected hotel branch.", true);
-        return;
-      }
-      if (isFloorAssignedToOtherValet(selectedFloor)) {
-        showNotification(`The floor "${selectedFloor.floor_name || "selected"}" is assigned to another active Valet. Choose an available floor.`, true);
-        return;
-      }
-      if (staffBlocksLoading || staffBlocksError) {
-        showNotification(staffBlocksError || "Wait for the selected floor blocks to finish loading.", true);
-        return;
-      }
-      if (staffBlocks.length > 0 && !staffForm.block_id) {
-        showNotification("Select a block for this Valet.", true);
-        return;
-      }
     }
     try {
       setActionLoading(true);
@@ -874,9 +709,7 @@ export default function InfraManagement({ initialTab = "hotels" }) {
         phone: staffForm.phone,
         role: staffForm.role,
         hotel_id: staffForm.hotel_id,
-        floor_id: staffForm.floor_id,
-        block_id: staffForm.block_id,
-        position_name: staffForm.position_name,
+        ...(staffForm.role === "valet" ? { position_name: staffForm.position_name } : {}),
       });
       if (res?.success) {
         showNotification("Staff details and assignment updated.");
@@ -986,6 +819,9 @@ export default function InfraManagement({ initialTab = "hotels" }) {
     );
     return { locationsCount, parkingSlots };
   }, [hotels]);
+
+  const totalValetManagers = staffList.filter((staff) => staff.role === "manager").length;
+  const totalValetStaff = staffList.filter((staff) => staff.role === "valet").length;
 
   useEffect(() => {
     setHotelPage(1);
@@ -1125,8 +961,16 @@ export default function InfraManagement({ initialTab = "hotels" }) {
             <div className="infra-summary-card">
               <div className="infra-summary-icon"><Users size={26} strokeWidth={2} /></div>
               <div className="infra-summary-copy">
-                <strong>{staffList.filter(isInfraStaffRecord).length}</strong>
-                <span>Total Staff</span>
+                <strong>{totalValetManagers}</strong>
+                <span>Total Valet Manager</span>
+              </div>
+              <Users className="infra-summary-decoration" size={72} strokeWidth={2} aria-hidden="true" />
+            </div>
+            <div className="infra-summary-card">
+              <div className="infra-summary-icon"><Users size={26} strokeWidth={2} /></div>
+              <div className="infra-summary-copy">
+                <strong>{totalValetStaff}</strong>
+                <span>Total Valet Staff</span>
               </div>
               <Users className="infra-summary-decoration" size={72} strokeWidth={2} aria-hidden="true" />
             </div>
@@ -1202,11 +1046,7 @@ export default function InfraManagement({ initialTab = "hotels" }) {
                       <td>
                         <div className="infra-branch-cell">
                           <div className="infra-branch-image">
-                            {imageUrl ? (
-                              <img src={imageUrl} alt="" />
-                            ) : (
-                              <Building2 size={22} />
-                            )}
+                            <HotelBranchImage src={imageUrl} alt={hotel.building_name || ""} />
                           </div>
                           <div className="infra-branch-copy">
                             <strong>{hotel.building_name}</strong>
@@ -1376,8 +1216,8 @@ export default function InfraManagement({ initialTab = "hotels" }) {
                 onChange={setStaffRoleFilter}
                 options={[
                   { value: "all", label: "All Roles" },
-                  { value: "manager", label: "Managers Only" },
-                  { value: "valet", label: "Valets Only" },
+                  { value: "manager", label: "Manager" },
+                  { value: "valet", label: "Valet" },
                 ]}
               />
 
@@ -1426,14 +1266,14 @@ export default function InfraManagement({ initialTab = "hotels" }) {
             <table className="infra-staff-table" style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
               <thead>
                 <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
-                  <th style={{ padding: "14px 18px", fontSize: "12px", fontWeight: "700", color: "#475569", textTransform: "uppercase" }}>Staff Member</th>
-                  <th style={{ padding: "14px 18px", fontSize: "12px", fontWeight: "700", color: "#475569", textTransform: "uppercase" }}>Requested Role</th>
-                  <th style={{ padding: "14px 18px", fontSize: "12px", fontWeight: "700", color: "#475569", textTransform: "uppercase" }}>Contact</th>
-                  <th style={{ padding: "14px 18px", fontSize: "12px", fontWeight: "700", color: "#475569", textTransform: "uppercase" }}>Hotel Branch</th>
-                  <th style={{ padding: "14px 18px", fontSize: "12px", fontWeight: "700", color: "#475569", textTransform: "uppercase" }}>Assigned Level</th>
-                  <th style={{ padding: "14px 18px", fontSize: "12px", fontWeight: "700", color: "#475569", textTransform: "uppercase" }}>Request Date</th>
-                  <th style={{ padding: "14px 18px", fontSize: "12px", fontWeight: "700", color: "#475569", textTransform: "uppercase" }}>Approval Status</th>
-                  <th style={{ padding: "14px 18px", fontSize: "12px", fontWeight: "700", color: "#475569", textTransform: "uppercase", textAlign: "right" }}>Actions</th>
+                  <th>Staff Member</th>
+                  <th>Requested Role</th>
+                  <th>Contact</th>
+                  <th>Hotel Branch</th>
+                  <th>Assigned Level</th>
+                  <th>Request Date</th>
+                  <th>Approval Status</th>
+                  <th style={{ textAlign: "right" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -1453,11 +1293,12 @@ export default function InfraManagement({ initialTab = "hotels" }) {
                 ) : (
                   filteredStaff.map((staff) => (
                     <tr key={staff.id} style={{ borderBottom: "1px solid #f1f5f9", transition: "background 0.15s" }}>
-                      <td style={{ padding: "14px 18px" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
                           <div style={{
                             width: "36px",
                             height: "36px",
+                            flexShrink: 0,
                             borderRadius: "50%",
                             background: staff.role === "manager" ? "#fef3c7" : "#e0f2fe",
                             color: staff.role === "manager" ? "#92400e" : "#0369a1",
@@ -1469,13 +1310,13 @@ export default function InfraManagement({ initialTab = "hotels" }) {
                           }}>
                             {staff.name ? staff.name.charAt(0).toUpperCase() : "U"}
                           </div>
-                          <div>
-                            <div style={{ fontWeight: "600", fontSize: "13.5px", color: "#111827" }}>{staff.name}</div>
-                            <div style={{ fontSize: "12px", color: "#6b7280" }}>{staff.email}</div>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: "600", fontSize: "13.5px", color: "#111827", overflowWrap: "anywhere" }}>{staff.name}</div>
+                            <div style={{ fontSize: "12px", color: "#6b7280", overflowWrap: "anywhere" }}>{staff.email}</div>
                           </div>
                         </div>
                       </td>
-                      <td style={{ padding: "14px 18px" }}>
+                      <td>
                         <span style={{
                           padding: "4px 10px",
                           borderRadius: "20px",
@@ -1487,22 +1328,22 @@ export default function InfraManagement({ initialTab = "hotels" }) {
                           {staff.role === "manager" ? "Manager" : "Valet"}
                         </span>
                       </td>
-                      <td style={{ padding: "14px 18px", fontSize: "13px", color: "#4b5563" }}>
+                      <td style={{ fontSize: "13px", color: "#4b5563" }}>
                         {staff.phone || "Not provided"}
                       </td>
-                      <td style={{ padding: "14px 18px" }}>
+                      <td>
                         <div style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: "600", color: "#374151", fontSize: "13px" }}>
-                          <Building2 size={15} color="#42235e" />
+                          <Building2 size={15} color="#42235e" style={{ flexShrink: 0 }} />
                           <span>{staff.hotel_name || "Unassigned"}</span>
                         </div>
                       </td>
-                      <td style={{ padding: "14px 18px", fontSize: "13px", color: "#4b5563" }}>
+                      <td style={{ fontSize: "13px", color: "#4b5563" }}>
                         {staff.floor_name || "All Levels / Main"}
                       </td>
-                      <td style={{ padding: "14px 18px", fontSize: "12px", color: "#4b5563" }}>
+                      <td style={{ fontSize: "12px", color: "#4b5563" }}>
                         {formatStaffRequestDate(staff.created_at)}
                       </td>
-                      <td style={{ padding: "14px 18px" }}>
+                      <td>
                         {(() => {
                           const pending = isPendingStaffRequest(staff);
                           const rejected = staff.approval_status === "rejected";
@@ -1527,7 +1368,7 @@ export default function InfraManagement({ initialTab = "hotels" }) {
                           );
                         })()}
                       </td>
-                      <td style={{ padding: "14px 18px", textAlign: "right" }}>
+                      <td style={{ textAlign: "right" }}>
                         <div className="infra-staff-row-actions">
                           {isAdminDecisionPending(staff) && (
                             <button
@@ -1685,7 +1526,12 @@ export default function InfraManagement({ initialTab = "hotels" }) {
                   </label>
                   {hotelImagePreview && (
                     <div className="infra-img-preview-wrap">
-                      <img src={hotelImagePreview} alt="Hotel preview" className="infra-img-preview" />
+                      <img
+                        src={hotelImagePreview}
+                        alt="Hotel preview"
+                        className="infra-img-preview"
+                        onError={() => setHotelImagePreview(null)}
+                      />
                       <button
                         type="button"
                         className="infra-img-remove-btn"
@@ -1831,7 +1677,12 @@ export default function InfraManagement({ initialTab = "hotels" }) {
                   </label>
                   {hotelImagePreview && (
                     <div className="infra-img-preview-wrap">
-                      <img src={hotelImagePreview} alt="Hotel preview" className="infra-img-preview" />
+                      <img
+                        src={hotelImagePreview}
+                        alt="Hotel preview"
+                        className="infra-img-preview"
+                        onError={() => setHotelImagePreview(null)}
+                      />
                       <button
                         type="button"
                         className="infra-img-remove-btn"
@@ -2240,81 +2091,6 @@ export default function InfraManagement({ initialTab = "hotels" }) {
               {staffForm.role === "valet" && (
                 <>
                   <div className="infra-form-group">
-                    <label>Assign to Floor <span className="infra-req">*</span></label>
-                    <InfraSelect
-                      className="infra-form-select"
-                      ariaLabel="Assign valet to floor"
-                      value={staffForm.floor_id}
-                      required={staffFloors.length > 0}
-                      onChange={(floorId) => setStaffForm({ ...staffForm, floor_id: floorId, block_id: "" })}
-                      disabled={staffFloorsLoading || Boolean(staffFloorsError) || !staffForm.hotel_id || staffFloors.length === 0}
-                      options={
-                        staffFloorsLoading
-                          ? [{ value: "", label: "Loading floors..." }]
-                          : staffFloorsError
-                            ? [{ value: "", label: "Unable to load floors" }]
-                            : staffFloors.length > 0
-                              ? staffFloors.map((floor) => {
-                                  const isAssigned = isFloorAssignedToOtherValet(floor);
-                                  return {
-                                    value: floor.id,
-                                    label: floor.floor_name || `Floor ${floor.floor_number}`,
-                                    disabled: isAssigned,
-                                    badge: isAssigned ? "assigned" : "available",
-                                    badgeText: isAssigned ? "Assigned" : "Available",
-                                  };
-                                })
-                              : [{ value: "", label: "No floors configured" }]
-                      }
-                    />
-                    {(staffFloorsLoading || staffFloorsError || (staffFloors.length > 0 && staffFloors.every((f) => isFloorAssignedToOtherValet(f))) || (!staffFloors.length && staffForm.hotel_id)) && (
-                      <small style={{ color: "#6b7280", fontSize: "11.5px" }}>
-                        {staffFloorsLoading
-                          ? "Loading available floors..."
-                          : staffFloorsError
-                          ? staffFloorsError
-                          : staffFloors.length > 0
-                            ? staffFloors.every((f) => isFloorAssignedToOtherValet(f))
-                              ? "⚠️ All floors in this branch are currently assigned to other active valets."
-                              : ""
-                            : staffForm.hotel_id
-                              ? "No floors are configured yet. Configure this branch before assigning a Valet."
-                              : ""}
-                      </small>
-                    )}
-                  </div>
-                  <div className="infra-form-group">
-                    <label>Assign Block</label>
-                    <InfraSelect
-                      className="infra-form-select"
-                      ariaLabel="Assign valet to block"
-                      value={staffForm.block_id}
-                      onChange={(blockId) => setStaffForm({ ...staffForm, block_id: blockId })}
-                      disabled={staffBlocksLoading || Boolean(staffBlocksError) || !staffForm.floor_id || staffBlocks.length === 0}
-                      options={
-                        staffBlocksLoading
-                          ? [{ value: "", label: "Loading blocks..." }]
-                          : staffBlocksError
-                            ? [{ value: "", label: "Unable to load blocks" }]
-                            : staffBlocks.length > 0
-                              ? staffBlocks.map((block) => ({
-                                  value: block.id,
-                                  label: `Block ${block.block_code} (${block.start_number}–${block.end_number})`,
-                                }))
-                              : [{ value: "", label: staffForm.floor_id ? "No blocks configured" : "Select a floor first" }]
-                      }
-                    />
-                    {(staffBlocksLoading || staffBlocksError || (!staffBlocks.length && staffForm.floor_id)) && (
-                      <small style={{ color: "#6b7280", fontSize: "11.5px" }}>
-                        {staffBlocksLoading
-                          ? "Loading blocks for the selected floor..."
-                          : staffBlocksError
-                            ? staffBlocksError
-                            : "No blocks are configured for this floor. Configure a block before assigning one."}
-                      </small>
-                    )}
-                  </div>
-                  <div className="infra-form-group">
                     <label>Position / Standing Post</label>
                     <input
                       type="text"
@@ -2430,81 +2206,10 @@ export default function InfraManagement({ initialTab = "hotels" }) {
 
               {staffForm.role === "valet" && (
                 <>
-                <div className="infra-form-group">
-                  <label>Assign to Floor <span className="infra-req">*</span></label>
-                  <InfraSelect
-                    className="infra-form-select"
-                    ariaLabel="Assign valet to floor"
-                    value={staffForm.floor_id}
-                    required={staffFloors.length > 0}
-                    onChange={(floorId) => setStaffForm({ ...staffForm, floor_id: floorId, block_id: "" })}
-                    disabled={staffFloorsLoading || Boolean(staffFloorsError) || !staffForm.hotel_id || staffFloors.length === 0}
-                    options={
-                      staffFloorsLoading
-                        ? [{ value: "", label: "Loading floors..." }]
-                        : staffFloorsError
-                          ? [{ value: "", label: "Unable to load floors" }]
-                          : staffFloors.length > 0
-                            ? staffFloors.map((floor) => {
-                                const isAssigned = isFloorAssignedToOtherValet(floor);
-                                return {
-                                  value: floor.id,
-                                  label: floor.floor_name || `Floor ${floor.floor_number}`,
-                                  disabled: isAssigned,
-                                  badge: isAssigned ? "assigned" : "available",
-                                  badgeText: isAssigned ? "Assigned" : "Available",
-                                };
-                              })
-                            : [{ value: "", label: "No floors configured" }]
-                    }
-                  />
-                  {(staffFloorsLoading || staffFloorsError || (staffFloors.length > 0 && staffFloors.every((f) => isFloorAssignedToOtherValet(f))) || (!staffFloors.length && staffForm.hotel_id)) && (
-                    <small style={{ color: "#6b7280", fontSize: "11.5px" }}>
-                      {staffFloorsLoading
-                        ? "Loading available floors..."
-                        : staffFloorsError
-                        ? staffFloorsError
-                        : staffFloors.length > 0
-                          ? staffFloors.every((f) => isFloorAssignedToOtherValet(f))
-                            ? "⚠️ All other floors in this branch are currently assigned to active valets."
-                            : ""
-                          : staffForm.hotel_id
-                            ? "No floors are configured yet. Configure this branch before assigning a Valet."
-                            : ""}
-                    </small>
-                  )}
-                </div>
-                <div className="infra-form-group">
-                  <label>Assign Block</label>
-                  <InfraSelect
-                    className="infra-form-select"
-                    ariaLabel="Assign valet to block"
-                    value={staffForm.block_id}
-                    onChange={(blockId) => setStaffForm({ ...staffForm, block_id: blockId })}
-                    disabled={staffBlocksLoading || Boolean(staffBlocksError) || !staffForm.floor_id || staffBlocks.length === 0}
-                    options={
-                      staffBlocksLoading
-                        ? [{ value: "", label: "Loading blocks..." }]
-                        : staffBlocksError
-                          ? [{ value: "", label: "Unable to load blocks" }]
-                          : staffBlocks.length > 0
-                            ? staffBlocks.map((block) => ({
-                                value: block.id,
-                                label: `Block ${block.block_code} (${block.start_number}–${block.end_number})`,
-                              }))
-                            : [{ value: "", label: staffForm.floor_id ? "No blocks configured" : "Select a floor first" }]
-                    }
-                  />
-                  {(staffBlocksLoading || staffBlocksError || (!staffBlocks.length && staffForm.floor_id)) && (
-                    <small style={{ color: "#6b7280", fontSize: "11.5px" }}>
-                      {staffBlocksLoading
-                        ? "Loading blocks for the selected floor..."
-                        : staffBlocksError
-                          ? staffBlocksError
-                          : "No blocks are configured for this floor. Configure a block before assigning one."}
-                    </small>
-                  )}
-                </div>
+                  <div className="infra-role-info">
+                    <Info size={16} aria-hidden="true" />
+                    <p>This Valet will be assigned to <strong>all configured levels</strong> in the selected hotel branch.</p>
+                  </div>
                 </>
               )}
 

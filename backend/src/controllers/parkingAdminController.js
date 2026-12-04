@@ -194,7 +194,7 @@ const getParkingStaff = async (req, res) => {
 
         const { data: employee, error: employeeError } = await supabase
           .from("employees")
-          .select("id, name, phone, role, email, is_active")
+          .select("id, name, phone, role, email, is_active, staff_code")
           .eq("email", member.email)
           .eq("role", "valet")
           .maybeSingle();
@@ -213,6 +213,7 @@ const getParkingStaff = async (req, res) => {
           approved_by_name,
           id: employee.id,
           user_id: member.id,
+          staff_code: employee.staff_code || null,
           phone: employee.phone || null
         };
       })
@@ -246,17 +247,25 @@ const getParkingStaff = async (req, res) => {
 
       const assignmentByValet = new Map();
       (posted || [])
-        .sort((a, b) => Number(b.is_active) - Number(a.is_active))
+        .sort((a, b) =>
+          Number(b.is_active) - Number(a.is_active) ||
+          Number(a.floor?.floor_number ?? 0) - Number(b.floor?.floor_number ?? 0)
+        )
         .forEach((row) => {
-          if (!assignmentByValet.has(row.valet_id)) {
-            assignmentByValet.set(row.valet_id, {
-              post_name: row.post?.post_name || null,
-              floor_id: row.floor_id || null,
-              floor_name: row.floor?.floor_name || (row.floor?.floor_number !== undefined ? `Floor ${row.floor.floor_number}` : null),
-              hotel_id: row.floor?.building?.id || row.floor?.building_id || scope.buildingId || null,
-              hotel_name: row.floor?.building?.building_name || "Assigned Branch"
-            });
+          const assignment = assignmentByValet.get(row.valet_id) || {
+            post_name: row.post?.post_name || null,
+            floor_id: row.floor_id || null,
+            floor_names: [],
+            floor_ids: [],
+            hotel_id: row.floor?.building?.id || row.floor?.building_id || scope.buildingId || null,
+            hotel_name: row.floor?.building?.building_name || "Assigned Branch"
+          };
+          const floorName = row.floor?.floor_name || (row.floor?.floor_number !== undefined ? `Floor ${row.floor.floor_number}` : null);
+          if (row.floor_id && !assignment.floor_ids.includes(row.floor_id)) {
+            assignment.floor_ids.push(row.floor_id);
+            if (floorName) assignment.floor_names.push(floorName);
           }
+          assignmentByValet.set(row.valet_id, assignment);
         });
 
       filteredStaff = filteredStaff
@@ -267,7 +276,9 @@ const getParkingStaff = async (req, res) => {
             ...member,
             post_name: assign.post_name || null,
             floor_id: assign.floor_id || null,
-            floor_name: assign.floor_name || null,
+            floor_name: assign.floor_names?.join(", ") || null,
+            floor_ids: assign.floor_ids || [],
+            floor_names: assign.floor_names || [],
             hotel_id: assign.hotel_id || scope.buildingId || null,
             hotel_name: assign.hotel_name || null
           };

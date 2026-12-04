@@ -22,9 +22,10 @@ import { getApiBaseUrl } from "../../api/apiConfig";
 import "./BranchDetails.css";
 
 const getHotelImageUrl = (imagePath) => {
-  if (!imagePath) return "";
-  if (/^https?:\/\//i.test(imagePath) || imagePath.startsWith("data:")) return imagePath;
-  return `${getApiBaseUrl()}${imagePath.startsWith("/") ? "" : "/"}${imagePath}`;
+  const raw = String(imagePath || "").trim();
+  if (!raw || raw === "null" || raw === "undefined") return "";
+  if (/^https?:\/\//i.test(raw) || raw.startsWith("data:")) return raw;
+  return `${getApiBaseUrl()}${raw.startsWith("/") ? "" : "/"}${raw}`;
 };
 
 const ROLE_DISPLAY_NAMES = {

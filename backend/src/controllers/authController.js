@@ -2,6 +2,7 @@ const supabase = require("../config/supabase");
 const { createAuthClient } = supabase;
 const { normalizeRole } = require("../middleware/roleMiddleware");
 const { notifyJoiningRequest } = require("../services/inAppNotificationService");
+const { syncValetBranchAssignments } = require("../utils/valetAssignments");
 
 /*
 |--------------------------------------------------------------------------
@@ -726,48 +727,15 @@ const registerStaff = async (req, res) => {
         });
       }
 
-      const targetPost = position_name ? String(position_name).trim() : "Main Post";
-      let { data: post, error: postError } = await supabase
-        .from("valet_posts")
-        .select("id")
-        .eq("floor_id", selectedFloor.id)
-        .ilike("post_name", targetPost)
-        .limit(1)
-        .maybeSingle();
-
-      if (postError) {
-        await supabase.from("employees").delete().eq("id", emp.id);
-        await supabase.from("users").delete().eq("id", newUser.id);
-        await supabase.auth.admin.deleteUser(authData.user.id);
-        return res.status(400).json({ success: false, message: postError.message });
-      }
-
-      if (!post) {
-        const { data: newPost, error: newPostError } = await supabase
-          .from("valet_posts")
-          .insert([{ floor_id: selectedFloor.id, post_name: targetPost }])
-          .select("id")
-          .single();
-        if (newPostError || !newPost) {
-          await supabase.from("employees").delete().eq("id", emp.id);
-          await supabase.from("users").delete().eq("id", newUser.id);
-          await supabase.auth.admin.deleteUser(authData.user.id);
-          return res.status(400).json({
-            success: false,
-            message: newPostError?.message || "Failed to create the valet post."
-          });
-        }
-        post = newPost;
-      }
-
-      const { error: assignmentError } = await supabase.from("valet_assignments").insert([{
-        valet_id: emp.id,
-        floor_id: selectedFloor.id,
-        post_id: post.id,
-        is_active: false
-      }]);
-
-      if (assignmentError) {
+      try {
+        await syncValetBranchAssignments({
+          employeeId: emp.id,
+          buildingId: hotel_id,
+          assignedBy: null,
+          positionName: position_name,
+          isActive: false
+        });
+      } catch (assignmentError) {
         await supabase.from("employees").delete().eq("id", emp.id);
         await supabase.from("users").delete().eq("id", newUser.id);
         await supabase.auth.admin.deleteUser(authData.user.id);

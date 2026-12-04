@@ -160,19 +160,24 @@ const getMyNotifications = async (req, res) => {
       return res.status(401).json({ success: false, message: "Authenticated user is unavailable." });
     }
 
-    let query = supabase
-      .from("notifications")
-      .select(`
+    const notificationColumns = isCustomer
+      ? "id, parking_session_id, recipient_type, recipient_id, message, title, notification_type, channel, status, is_read, sent_at, created_at"
+      : `
         id, parking_session_id, recipient_type, recipient_id, recipient_auth_id, message, title, notification_type, related_entity_id, branch_id, channel, status, is_read, sent_at, created_at,
         session:parking_sessions (
           id, ticket_code, parking_slot, parking_position_id, valet_id, status,
           vehicle:vehicles ( license_plate )
         )
-      `)
+      `;
+    let query = supabase
+      .from("notifications")
+      .select(notificationColumns)
       .order("created_at", { ascending: false });
 
     if (isCustomer) {
-      query = query.eq("recipient_id", req.customer?.id || req.user.id).eq("recipient_type", "customer");
+      query = query.eq("recipient_id", req.customer?.id || req.user.id)
+        .eq("recipient_type", "customer")
+        .eq("channel", "in_app");
     } else {
       query = query.eq("recipient_auth_id", userId).eq("channel", "in_app");
       if (["manager", "parking_admin", "valet", "valet_attendant"].includes(req.user?.role)) {
@@ -206,7 +211,13 @@ const getUnreadCount = async (req, res) => {
   try {
     if (!req.authUser?.id) return res.status(401).json({ success: false, message: "Authenticated user is unavailable." });
     let query = supabase.from("notifications").select("id", { count: "exact", head: true })
-      .eq("recipient_auth_id", req.authUser.id).eq("channel", "in_app").eq("is_read", false);
+      .eq("channel", "in_app").eq("is_read", false);
+    if (req.user?.role === "customer") {
+      query = query.eq("recipient_id", req.customer?.id || req.user.id)
+        .eq("recipient_type", "customer");
+    } else {
+      query = query.eq("recipient_auth_id", req.authUser.id);
+    }
     if (["manager", "parking_admin", "valet", "valet_attendant"].includes(req.user?.role)) {
       const scope = ["valet", "valet_attendant"].includes(req.user.role)
         ? await getValetAssignmentScope(req.user)
@@ -227,9 +238,15 @@ const getUnreadCount = async (req, res) => {
 const markOneRead = async (req, res) => {
   try {
     if (!req.authUser?.id) return res.status(401).json({ success: false, message: "Authenticated user is unavailable." });
-    const { data, error } = await supabase.from("notifications").update({ is_read: true })
-      .eq("id", req.params.id).eq("recipient_auth_id", req.authUser.id).eq("channel", "in_app")
-      .select("id, is_read").maybeSingle();
+    let query = supabase.from("notifications").update({ is_read: true })
+      .eq("id", req.params.id).eq("channel", "in_app");
+    if (req.user?.role === "customer") {
+      query = query.eq("recipient_id", req.customer?.id || req.user.id)
+        .eq("recipient_type", "customer");
+    } else {
+      query = query.eq("recipient_auth_id", req.authUser.id);
+    }
+    const { data, error } = await query.select("id, is_read").maybeSingle();
     if (error) throw error;
     if (!data) return res.status(404).json({ success: false, message: "Notification not found." });
     return res.json({ success: true, notification: data });
@@ -243,7 +260,13 @@ const markAllRead = async (req, res) => {
   try {
     if (!req.authUser?.id) return res.status(401).json({ success: false, message: "Authenticated user is unavailable." });
     let query = supabase.from("notifications").update({ is_read: true })
-      .eq("recipient_auth_id", req.authUser.id).eq("channel", "in_app").eq("is_read", false);
+      .eq("channel", "in_app").eq("is_read", false);
+    if (req.user?.role === "customer") {
+      query = query.eq("recipient_id", req.customer?.id || req.user.id)
+        .eq("recipient_type", "customer");
+    } else {
+      query = query.eq("recipient_auth_id", req.authUser.id);
+    }
     if (["manager", "parking_admin", "valet", "valet_attendant"].includes(req.user?.role)) {
       const scope = ["valet", "valet_attendant"].includes(req.user.role)
         ? await getValetAssignmentScope(req.user)

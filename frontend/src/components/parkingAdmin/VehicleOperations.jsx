@@ -136,6 +136,7 @@ function VehiclesOperations({
   hotels: controlledHotels,
   selectedHotel: controlledHotel,
   onHotelChange: controlledOnHotelChange,
+  initialStatusFilter = "all",
 }) {
   // ==========================================================
   // STATE
@@ -151,11 +152,10 @@ function VehiclesOperations({
 
   const [searchTerm, setSearchTerm] = useState("");
 
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
 
   const [selectedVehicle, setSelectedVehicle] = useState(null);
-  const [operationMenuOpen, setOperationMenuOpen] = useState(false);
 
   const [assigningVehicle, setAssigningVehicle] = useState(null);
 
@@ -174,6 +174,12 @@ function VehiclesOperations({
   const [error, setError] = useState("");
   const vehiclesAbortRef = useRef(null);
   const vehiclesRequestId = useRef(0);
+
+  useEffect(() => {
+    const allowedStatuses = VEHICLE_STATUS_OPTIONS.map((option) => option.value);
+    setStatusFilter(allowedStatuses.includes(initialStatusFilter) ? initialStatusFilter : "all");
+    setSearchTerm("");
+  }, [initialStatusFilter]);
 
   useEffect(() => {
     if (Array.isArray(controlledHotels) && controlledHotels.length > 0) {
@@ -298,11 +304,6 @@ function VehiclesOperations({
   // COUNTS
   // ==========================================================
 
-  const totalVehicles = vehicles.filter(
-    (vehicle) =>
-      vehicle.status !== "returned_completed"
-  ).length;
-
   const checkedInVehicles = vehicles.filter(
     (vehicle) =>
       vehicle.status === "checked_in"
@@ -381,7 +382,6 @@ function VehiclesOperations({
 
   const handleViewVehicle = (vehicle) => {
     setError("");
-    setOperationMenuOpen(false);
     setSelectedVehicle(vehicle);
   };
 
@@ -455,104 +455,10 @@ function VehiclesOperations({
 };
 
   // ==========================================================
-  // STATUS API ACTION
-  // ==========================================================
-
-  const updateVehicleStatus = async (
-    vehicleId,
-    action
-  ) => {
-    let endpoint;
-    let successFallback;
-
-    switch (action) {
-      case "request-retrieval":
-        endpoint =
-          `/api/parking-admin/sessions/${vehicleId}/request-retrieval`;
-
-        successFallback =
-          "Vehicle retrieval requested successfully.";
-        break;
-
-      case "start-retrieval":
-        endpoint =
-          `/api/parking-admin/sessions/${vehicleId}/start-retrieval`;
-
-        successFallback =
-          "Vehicle retrieval started.";
-        break;
-
-      case "ready":
-        endpoint =
-          `/api/parking-admin/sessions/${vehicleId}/ready`;
-
-        successFallback =
-          "Vehicle is ready for pickup.";
-        break;
-
-      case "complete":
-        endpoint =
-          `/api/parking-admin/sessions/${vehicleId}/complete`;
-
-        successFallback =
-          "Vehicle return completed successfully.";
-        break;
-
-      default:
-        return;
-    }
-
-    try {
-      setOperationLoading(true);
-      setError("");
-
-      const data = await apiClient(
-        endpoint,
-        {
-          method: "PATCH",
-        }
-      );
-
-      setSuccessMessage(
-        data.message || successFallback
-      );
-
-      await fetchVehicles();
-
-      // Update selected vehicle if modal is open.
-      if (selectedVehicle?.id === vehicleId) {
-        const updatedVehicle = data.session;
-
-        if (updatedVehicle) {
-          setSelectedVehicle((previous) => ({
-            ...previous,
-            ...updatedVehicle,
-          }));
-        } else {
-          setSelectedVehicle(null);
-        }
-      }
-    } catch (err) {
-      console.error(
-        "Update vehicle status error:",
-        err
-      );
-
-      setError(
-        err.message ||
-          "Failed to update vehicle status."
-      );
-    } finally {
-      setOperationLoading(false);
-    }
-  };
-
-  // ==========================================================
   // CLOSE VIEW MODAL
   // ==========================================================
 
   const closeViewModal = () => {
-    setOperationMenuOpen(false);
     setSelectedVehicle(null);
   };
 
@@ -662,25 +568,6 @@ function VehiclesOperations({
       ====================================================== */}
 
       <div className="parking-summary-grid">
-
-        <div className="parking-summary-card">
-
-          <div className="parking-summary-icon">
-            <Car />
-          </div>
-
-          <div className="parking-summary-copy">
-            <span>
-              Vehicles Inside
-            </span>
-
-            <strong>
-              {totalVehicles}
-            </strong>
-          </div>
-
-        </div>
-
         <div className="parking-summary-card available">
 
           <div className="parking-summary-icon">
@@ -1474,116 +1361,34 @@ function VehiclesOperations({
 
             </div>
 
-            {/* OPERATIONS */}
+            {/* FOOTER */}
 
-            {(() => {
-              const operationOptions = [
-                { value: "request-retrieval", label: "Request Retrieval", visible: selectedVehicle.status === "parked" },
-                { value: "start-retrieval", label: "Start Retrieval", visible: selectedVehicle.status === "retrieval_requested" },
-                { value: "ready", label: "Mark Ready for Pickup", visible: selectedVehicle.status === "retrieving" },
-                { value: "complete", label: "Complete Return", visible: selectedVehicle.status === "ready_for_pickup" },
-              ].filter((option) => option.visible);
-              const hasOperations = operationOptions.length > 0;
+            <div className="modal-actions">
 
-              return (
-                <>
-                  <div
-                    className="form-group"
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") setOperationMenuOpen(false);
-                    }}
-                    onBlur={(event) => {
-                      if (!event.currentTarget.contains(event.relatedTarget)) {
-                        setOperationMenuOpen(false);
-                      }
-                    }}
-                  >
-                    <label id="parking-operation-label">Parking Operation</label>
-                    <div className="parking-operation-dropdown">
-                      <button
-                        type="button"
-                        className={`parking-operation-trigger${operationLoading ? " is-loading" : ""}`}
-                        aria-haspopup="listbox"
-                        aria-expanded={hasOperations && operationMenuOpen}
-                        aria-labelledby="parking-operation-label parking-operation-value"
-                        onClick={() => {
-                          if (!hasOperations) return;
-                          setOperationMenuOpen((open) => !open);
-                        }}
-                        disabled={operationLoading || !hasOperations}
-                      >
-                        <span id="parking-operation-value">
-                          {operationLoading
-                            ? "Updating operation..."
-                            : !hasOperations
-                              ? "No operations available"
-                              : "Select an operation"}
-                        </span>
-                        <ChevronDown
-                          size={17}
-                          aria-hidden="true"
-                          className={hasOperations && operationMenuOpen ? "is-open" : ""}
-                        />
-                      </button>
+              <button
+                className="cancel-btn"
+                onClick={closeViewModal}
+                disabled={
+                  operationLoading
+                }
+              >
+                Close
+              </button>
 
-                      {hasOperations && operationMenuOpen && (
-                        <div
-                          className="parking-operation-menu"
-                          role="listbox"
-                          aria-labelledby="parking-operation-label"
-                        >
-                          {operationOptions.map((option) => (
-                            <button
-                              key={option.value}
-                              type="button"
-                              role="option"
-                              aria-selected="false"
-                              className="parking-operation-option"
-                              onClick={() => {
-                                setOperationMenuOpen(false);
-                                updateVehicleStatus(selectedVehicle.id, option.value);
-                              }}
-                            >
-                              <span>{option.label}</span>
-                              <MoveUpRight size={16} aria-hidden="true" />
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
+              {!selectedVehicle.valet && (
+                <button
+                  className="create-staff-btn"
+                  onClick={() => {
+                    closeViewModal();
+                    handleOpenAssign(selectedVehicle);
+                  }}
+                  disabled={operationLoading || selectedVehicle.status === "returned_completed"}
+                >
+                  Assign Valet
+                </button>
+              )}
 
-                  {/* FOOTER */}
-
-                  <div className="modal-actions">
-
-                    <button
-                      className="cancel-btn"
-                      onClick={closeViewModal}
-                      disabled={
-                        operationLoading
-                      }
-                    >
-                      Close
-                    </button>
-
-                    {!selectedVehicle.valet && (
-                      <button
-                        className="create-staff-btn"
-                        onClick={() => {
-                          closeViewModal();
-                          handleOpenAssign(selectedVehicle);
-                        }}
-                        disabled={operationLoading || selectedVehicle.status === "returned_completed"}
-                      >
-                        Assign Valet
-                      </button>
-                    )}
-
-                  </div>
-                </>
-              );
-            })()}
+            </div>
 
           </div>
 

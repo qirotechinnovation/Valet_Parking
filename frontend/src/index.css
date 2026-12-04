@@ -1,4 +1,4 @@
-﻿*,
+*,
 *::before,
 *::after {
   box-sizing: border-box;
@@ -296,8 +296,9 @@ html body #root .dash-layout .dash-page-content .staff-refresh-action:hover:not(
 }
 
 html body #root .dash-layout .dash-page-content .revenue-refresh:hover:not(:disabled) {
-  background: #fffaf2 !important;
-  border-color: rgba(91, 10, 30, 0.14) !important;
+  border-color: #b08d58 !important;
+  background: #b08d58 !important;
+  color: #fff !important;
 }
 
 html body #root .dash-layout .dash-page-content .slot-refresh-button:hover:not(:disabled) {

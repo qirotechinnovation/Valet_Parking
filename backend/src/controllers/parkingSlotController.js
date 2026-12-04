@@ -3,7 +3,8 @@ const {
   getAreaScope,
   floorInScope,
   applyFloorScope,
-  getValetPost
+  getValetPost,
+  getValetAssignmentScope
 } = require("../utils/areaScope");
 
 /** Managers may only touch slots on their assigned floors. */
@@ -30,6 +31,44 @@ const assertSlotAccess = async (req, res, slotId) => {
   }
 
   return true;
+};
+
+const attachMaintenanceDetails = async (slots = []) => {
+  const maintenanceSlotIds = (slots || [])
+    .filter((slot) => String(slot.status || "").toLowerCase() === "maintenance")
+    .map((slot) => slot.id)
+    .filter(Boolean);
+
+  if (!maintenanceSlotIds.length) return slots;
+
+  const { data: records, error } = await supabase
+    .from("parking_slot_maintenance")
+    .select(`
+      id,
+      slot_id,
+      reason,
+      notes,
+      reported_at,
+      reported_by_user:users!parking_slot_maintenance_reported_by_fkey ( name, role )
+    `)
+    .in("slot_id", maintenanceSlotIds)
+    .eq("status", "active");
+
+  if (error) throw error;
+
+  const detailsBySlot = new Map((records || []).map((record) => [record.slot_id, {
+    id: record.id,
+    reason: record.reason,
+    notes: record.notes || "",
+    reported_at: record.reported_at,
+    reported_by: record.reported_by_user?.name || "Unavailable",
+    reported_by_role: record.reported_by_user?.role || null,
+  }]));
+
+  return slots.map((slot) => ({
+    ...slot,
+    maintenance_details: detailsBySlot.get(slot.id) || null,
+  }));
 };
 
 const getParkingSlots = async (req, res) => {
@@ -188,6 +227,8 @@ const getParkingSlots = async (req, res) => {
       );
     }
 
+    result = await attachMaintenanceDetails(result);
+
     // Entry / exit gates of the floors in scope, shown beside the slot grid.
     const { data: gates, error: gatesError } = await applyFloorScope(
       supabase.from("parking_gates").select("*").order("gate_name"),
@@ -254,23 +295,21 @@ const getParkingSlotById = async (req, res) => {
 const getValetParkingSlots = async (req, res) => {
   try {
     const post = await getValetPost(req.user);
-    const floorId = post?.floor_id || null;
+    const scope = await getValetAssignmentScope(req.user);
+    const floorIds = scope.floorIds || [];
 
-    if (!floorId) {
+    if (!floorIds.length) {
       return res.status(200).json({
         success: true,
         count: 0,
         slots: [],
+        blocks: [],
         assignment: null,
         areaMap: null
       });
     }
 
-    // Valets are limited to their active assigned floor, not every floor in
-    // the same building/branch.
-    const floorIds = [floorId];
-
-    const [slotsResult, gatesResult] = await Promise.all([
+    const [slotsResult, gatesResult, blocksResult] = await Promise.all([
       supabase
         .from("parking_slots")
         .select("*")
@@ -280,10 +319,15 @@ const getValetParkingSlots = async (req, res) => {
         .from("parking_gates")
         .select("*")
         .in("floor_id", floorIds)
-        .order("gate_name")
+        .order("gate_name"),
+      supabase
+        .from("parking_areas")
+        .select("id, floor_id, block_code")
+        .in("floor_id", floorIds)
+        .order("block_code", { ascending: true })
     ]);
 
-    for (const result of [slotsResult, gatesResult]) {
+    for (const result of [slotsResult, gatesResult, blocksResult]) {
       if (result.error) {
         console.error("Get valet parking slots error:", result.error);
 
@@ -295,67 +339,90 @@ const getValetParkingSlots = async (req, res) => {
     }
 
     const slots = slotsResult.data || [];
-    let sessions = [];
+    let occupancySessions = [];
+    let ownedSessions = [];
 
     if (slots.length > 0) {
-      const { data, error } = await supabase
-        .from("parking_sessions")
-        .select(`
-          id,
-          ticket_code,
-          parking_slot,
-          parking_type,
-          status,
-          checked_in_at,
-          parked_at,
-          vehicle:vehicles (
+      const activeStatuses = [
+        "checked_in",
+        "parked",
+        "retrieval_requested",
+        "retrieving",
+        "ready_for_pickup"
+      ];
+      const slotNumbers = slots.map((slot) => slot.slot_number);
+      const [occupancyResult, ownedResult] = await Promise.all([
+        // Minimal records for cross-valet occupancy: no vehicle/customer join
+        // or identifying session data is fetched for another valet's slots.
+        supabase
+          .from("parking_sessions")
+          .select("parking_slot, status")
+          .in("parking_slot", slotNumbers)
+          .in("status", activeStatuses),
+        supabase
+          .from("parking_sessions")
+          .select(`
             id,
-            license_plate,
-            make,
-            model,
-            color,
-            customer:customers (
+            ticket_code,
+            parking_slot,
+            parking_type,
+            status,
+            checked_in_at,
+            parked_at,
+            vehicle:vehicles (
+              id,
+              license_plate,
+              make,
+              model,
+              color,
+              customer:customers (
+                id,
+                name,
+                phone,
+                email
+              )
+            ),
+            valet:employees (
               id,
               name,
               phone,
-              email
+              role
             )
-          ),
-          valet:employees (
-            id,
-            name,
-            phone,
-            role
-          )
-        `)
-        .in("parking_slot", slots.map((slot) => slot.slot_number))
-        .in("status", [
-          "checked_in",
-          "parked",
-          "retrieval_requested",
-          "retrieving",
-          "ready_for_pickup"
-        ]);
+          `)
+          .eq("valet_id", scope.employeeId)
+          .in("parking_slot", slotNumbers)
+          .in("status", activeStatuses)
+      ]);
 
-      if (error) {
-        console.error("Get valet parking sessions error:", error);
+      for (const result of [occupancyResult, ownedResult]) {
+        if (result.error) {
+          console.error("Get valet parking sessions error:", result.error);
 
-        return res.status(500).json({
-          success: false,
-          message: error.message
-        });
+          return res.status(500).json({
+            success: false,
+            message: result.error.message
+          });
+        }
       }
 
-      sessions = data || [];
+      occupancySessions = occupancyResult.data || [];
+      ownedSessions = ownedResult.data || [];
     }
 
     const detailedSlots = slots.map((slot) => {
-      const session = sessions.find(
+      const occupancySession = occupancySessions.find(
         (item) => item.parking_slot === slot.slot_number
       );
+      const session = ownedSessions.find(
+        (item) => item.parking_slot === slot.slot_number
+      );
+      const assignmentStatus = occupancySession
+        ? occupancySession.status === "checked_in" ? "assigned" : "occupied"
+        : slot.status;
 
       return {
         ...slot,
+        status: assignmentStatus,
         assigned_vehicle: session?.vehicle?.license_plate || null,
         vehicle_make: session?.vehicle?.make || null,
         vehicle_model: session?.vehicle?.model || null,
@@ -374,11 +441,23 @@ const getValetParkingSlots = async (req, res) => {
         valet: session?.valet?.name || null
       };
     });
+    const slotsWithMaintenance = await attachMaintenanceDetails(detailedSlots);
+    const blocks = (blocksResult.data || []).map((block) => {
+      const blockSlots = slotsWithMaintenance.filter((slot) => slot.area_id === block.id);
+      return {
+        ...block,
+        total_slots: blockSlots.length,
+        available_slots: blockSlots.filter((slot) =>
+          String(slot.status || "").toLowerCase() === "available" && !slot.session_id
+        ).length
+      };
+    });
 
     return res.status(200).json({
       success: true,
-      count: detailedSlots.length,
-      slots: detailedSlots,
+      count: slotsWithMaintenance.length,
+      slots: slotsWithMaintenance,
+      blocks,
       assignment: { floor: post.floor, post: post.post },
       gates: gatesResult.data || []
     });
@@ -463,6 +542,26 @@ const updateParkingSlotStatus = async (req, res) => {
       });
     }
 
+    const { data: currentSlot, error: currentSlotError } = await supabase
+      .from("parking_slots")
+      .select("status")
+      .eq("id", id)
+      .single();
+    if (currentSlotError) throw currentSlotError;
+
+    if (status === "maintenance") {
+      return res.status(400).json({
+        success: false,
+        message: "Use the maintenance details form to mark a bay as maintenance."
+      });
+    }
+    if (status === "available" && currentSlot.status === "maintenance") {
+      return res.status(409).json({
+        success: false,
+        message: "Resolve the maintenance record before making this bay available."
+      });
+    }
+
     const { data, error } = await supabase
       .from("parking_slots")
       .update({ status })
@@ -494,10 +593,60 @@ const updateParkingSlotStatus = async (req, res) => {
   }
 };
 
+const updateParkingSlotMaintenance = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!(await assertSlotAccess(req, res, id))) return;
+
+    const { action, reason, notes } = req.body || {};
+    let rpcName;
+    let rpcArgs;
+
+    if (action === "start") {
+      const normalizedReason = String(reason || "").trim();
+      if (!normalizedReason) {
+        return res.status(400).json({ success: false, message: "Enter a maintenance reason." });
+      }
+      if (notes !== undefined && notes !== null && String(notes).length > 2000) {
+        return res.status(400).json({ success: false, message: "Notes must be 2,000 characters or fewer." });
+      }
+      rpcName = "start_parking_slot_maintenance";
+      rpcArgs = {
+        p_slot_id: id,
+        p_reported_by: req.user.id,
+        p_reason: normalizedReason,
+        p_notes: notes ? String(notes).trim() : null,
+      };
+    } else if (action === "resolve") {
+      rpcName = "resolve_parking_slot_maintenance";
+      rpcArgs = { p_slot_id: id, p_resolved_by: req.user.id };
+    } else {
+      return res.status(400).json({ success: false, message: "Use action 'start' or 'resolve'." });
+    }
+
+    const { data, error } = await supabase.rpc(rpcName, rpcArgs);
+    if (error) {
+      const message = error.message || "Failed to update bay maintenance.";
+      const isConflict = /occupied|active parking session|already has active|not under maintenance/i.test(message);
+      return res.status(isConflict ? 409 : 400).json({ success: false, message });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: action === "start" ? "Bay marked for maintenance." : "Bay marked as available.",
+      maintenance: data,
+    });
+  } catch (error) {
+    console.error("Update parking slot maintenance error:", error);
+    return res.status(500).json({ success: false, message: "Failed to update bay maintenance." });
+  }
+};
+
 module.exports = {
   getParkingSlots,
   getValetParkingSlots,
   getParkingSlotById,
   updateParkingSlot,
-  updateParkingSlotStatus
+  updateParkingSlotStatus,
+  updateParkingSlotMaintenance
 };

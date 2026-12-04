@@ -10,7 +10,7 @@ import { supabase } from "../api/supabaseClient";
  * @param {Object} options
  * @param {string[]} [options.tables] - Database tables to watch (e.g. ['parking_sessions', 'parking_slots'])
  * @param {Function} options.onUpdate - Callback function to refresh dashboard state
- * @param {number} [options.interval=4000] - Polling interval in ms (default: 4000ms)
+ * @param {number} [options.interval=4000] - Base interval for the polling fallback
  * @param {boolean} [options.enabled=true] - Whether synchronization is active
  */
 export function useRealtimeSync({
@@ -20,6 +20,7 @@ export function useRealtimeSync({
   enabled = true,
 }) {
   const callbackRef = useRef(onUpdate);
+  const tablesKey = tables.filter(Boolean).join(",");
 
   useEffect(() => {
     callbackRef.current = onUpdate;
@@ -27,60 +28,83 @@ export function useRealtimeSync({
 
   // 1. Direct Supabase Realtime WebSocket Channel
   useEffect(() => {
-    if (!enabled || !supabase || !tables.length) return;
+    if (!enabled) return;
 
-    const channelName = `rt-${tables.join("-")}-${Math.random()
+    const watchedTables = tablesKey.split(",");
+    const channelName = `rt-${watchedTables.join("-")}-${Math.random()
       .toString(36)
       .substring(2, 7)}`;
-    const channel = supabase.channel(channelName);
+    const channel = supabase && tablesKey ? supabase.channel(channelName) : null;
+    let disposed = false;
+    let realtimeReady = false;
+    let updateInFlight = false;
+    let updateQueued = false;
+    let debounceTimer = null;
+    let pollTimer = null;
 
-    tables.forEach((table) => {
-      channel.on(
-        "postgres_changes",
-        { event: "*", schema: "public", table },
-        () => {
-          callbackRef.current?.();
+    const scheduleUpdate = () => {
+      if (disposed) return;
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(async () => {
+        debounceTimer = null;
+        if (updateInFlight) {
+          updateQueued = true;
+          return;
         }
-      );
-    });
 
-    channel.subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [enabled, tables]);
-
-  // 2. Continuous Smart Background Sync
-  useEffect(() => {
-    if (!enabled || !interval) return;
-
-    let timerId = null;
-
-    const tick = () => {
-      const effectiveInterval = document.hidden
-        ? Math.max(interval * 2.5, 10000)
-        : interval;
-
-      timerId = setTimeout(() => {
-        callbackRef.current?.();
-        tick();
-      }, effectiveInterval);
+        updateInFlight = true;
+        try {
+          await callbackRef.current?.();
+        } finally {
+          updateInFlight = false;
+          if (updateQueued && !disposed) {
+            updateQueued = false;
+            scheduleUpdate();
+          }
+        }
+      }, 180);
     };
 
-    tick();
+    if (channel) {
+      watchedTables.forEach((table) => {
+        channel.on(
+          "postgres_changes",
+          { event: "*", schema: "public", table },
+          scheduleUpdate
+        );
+      });
+
+      channel.subscribe((status) => {
+        realtimeReady = status === "SUBSCRIBED";
+      });
+    }
+
+    const schedulePoll = () => {
+      if (!interval) return;
+      const delay = document.hidden
+        ? 30000
+        : realtimeReady
+          ? Math.max(interval * 4, 15000)
+          : Math.max(interval, 10000);
+
+      pollTimer = window.setTimeout(() => {
+        if (!document.hidden) scheduleUpdate();
+        schedulePoll();
+      }, delay);
+    };
+    schedulePoll();
 
     const handleVisibilityChange = () => {
-      if (!document.hidden) {
-        callbackRef.current?.();
-      }
+      if (!document.hidden) scheduleUpdate();
     };
-
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
-      if (timerId) clearTimeout(timerId);
+      disposed = true;
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      if (pollTimer) window.clearTimeout(pollTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (channel) supabase.removeChannel(channel);
     };
-  }, [enabled, interval]);
+  }, [enabled, interval, tablesKey]);
 }

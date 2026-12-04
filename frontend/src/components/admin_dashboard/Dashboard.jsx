@@ -14,8 +14,7 @@ import LuxuryDashboardView from "./LuxuryDashboardView";
 
 import {
   getDashboardStats,
-  getDashboardAnalytics,
-  getSystemReports,
+  getDashboardAnalytics
 } from "../../api/adminApi";
 import { getBuildings } from "../../api/areaApi";
 import { getIncidents } from "../../api/parkingApi";
@@ -38,6 +37,9 @@ const EMPTY_STATS = {
 function Dashboard() {
   const [activePage, setActivePage] = useState("dashboard");
   const [infraSection, setInfraSection] = useState("hotels");
+  const [infraRoleFilter, setInfraRoleFilter] = useState("all");
+  const [operationsStatusFilter, setOperationsStatusFilter] = useState("all");
+  const [slotsStatusFilter, setSlotsStatusFilter] = useState("all");
 
   // Centralized branch selection state shared across all Admin Dashboard views
   const [hotels, setHotels] = useState([]);
@@ -46,15 +48,18 @@ function Dashboard() {
   const handlePageNavigation = useCallback((page, options) => {
     setSelectedHotel("all");
     if (page === "infra") {
-      setInfraSection(options?.section === "staff" ? "staff" : "hotels");
+      const section = options?.section === "staff" ? "staff" : "hotels";
+      setInfraSection(section);
+      setInfraRoleFilter(section === "staff" ? options?.roleFilter || "all" : "all");
     }
+    setOperationsStatusFilter(page === "parking-operations" ? options?.statusFilter || "all" : "all");
+    setSlotsStatusFilter(page === "parking-slots" ? options?.statusFilter || "all" : "all");
     setActivePage(page);
   }, []);
 
   const [dashboardStats, setDashboardStats] = useState(EMPTY_STATS);
   const [analyticsData, setAnalyticsData] = useState(null);
   const [incidentRecords, setIncidentRecords] = useState(null);
-  const [hotelReports, setHotelReports] = useState([]);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState("");
 
@@ -122,11 +127,10 @@ function Dashboard() {
       const branchId = selectedHotel || "all";
       const reqOptions = { signal: controller.signal };
 
-      const [statsRes, analyticsRes, incidentsRes, reportsRes] = await Promise.allSettled([
+      const [statsRes, analyticsRes, incidentsRes] = await Promise.allSettled([
         getDashboardStats(branchId, reqOptions),
         getDashboardAnalytics(branchId, reqOptions),
         getIncidents(branchId !== "all" ? { hotelId: branchId } : {}, reqOptions),
-        getSystemReports({ hotelId: branchId, period: "monthly" }, reqOptions),
       ]);
 
       if (controller.signal.aborted || requestId !== requestIdRef.current) {
@@ -170,17 +174,6 @@ function Dashboard() {
         setIncidentRecords([]);
       }
 
-      if (reportsRes.status === "fulfilled" && reportsRes.value?.success) {
-        setHotelReports(
-          Array.isArray(reportsRes.value?.reports?.hotelReports)
-            ? reportsRes.value.reports.hotelReports
-            : Array.isArray(reportsRes.value?.hotelReports)
-            ? reportsRes.value.hotelReports
-            : []
-        );
-      } else {
-        setHotelReports([]);
-      }
     } catch (error) {
       if (error?.name === "AbortError" || requestId !== requestIdRef.current) {
         return;
@@ -246,16 +239,16 @@ function Dashboard() {
             stats={dashboardStats}
             analytics={analyticsData}
             incidentRecords={incidentRecords}
-            hotelReports={hotelReports}
             loading={dashboardLoading}
             hotels={hotels}
             selectedHotel={selectedHotel}
             onHotelChange={handleHotelChange}
+            onNavigate={handlePageNavigation}
           />
         )}
 
         {/* 2. INFRA MANAGEMENT (A. Add Hotels & Config, B. Staff Members) */}
-        {activePage === "infra" && <InfraManagement initialTab={infraSection} />}
+        {activePage === "infra" && <InfraManagement initialTab={infraSection} initialRoleFilter={infraRoleFilter} />}
 
         {/* 3. PARKING OPERATIONS */}
         {activePage === "parking-operations" && (
@@ -264,6 +257,7 @@ function Dashboard() {
             hotels={hotels}
             selectedHotel={selectedHotel}
             onHotelChange={handleHotelChange}
+            initialStatusFilter={operationsStatusFilter}
           />
         )}
 
@@ -274,6 +268,7 @@ function Dashboard() {
             hotels={hotels}
             selectedHotel={selectedHotel}
             onHotelChange={handleHotelChange}
+            initialStatusFilter={slotsStatusFilter}
           />
         )}
 

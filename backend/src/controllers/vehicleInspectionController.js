@@ -683,7 +683,8 @@ const getVehicleInspectionHistory = async (req, res) => {
       const { data: sessions, error: sessionError } = await supabase
         .from("parking_sessions")
         .select("id, status, parking_slot, parking_position_id, valet_id")
-        .eq("vehicle_id", vehicle_id);
+        .eq("vehicle_id", vehicle_id)
+        .eq("valet_id", scope.employeeId);
       if (sessionError) throw sessionError;
       allowedSessionIds = [];
       for (const session of sessions || []) {
@@ -692,10 +693,7 @@ const getVehicleInspectionHistory = async (req, res) => {
       if (!allowedSessionIds.length) return res.status(404).json({ success: false, message: "Vehicle not found in your assigned floor." });
     }
 
-    const {
-      data: inspections,
-      error
-    } = await supabase
+    let inspectionsQuery = supabase
       .from("vehicle_inspections")
       .select(`
         *,
@@ -711,6 +709,8 @@ const getVehicleInspectionHistory = async (req, res) => {
       .order("inspected_at", {
         ascending: true
       });
+    if (allowedSessionIds) inspectionsQuery = inspectionsQuery.in("session_id", allowedSessionIds);
+    const { data: inspections, error } = await inspectionsQuery;
 
     if (error) {
       console.error(

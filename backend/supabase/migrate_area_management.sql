@@ -111,9 +111,10 @@ create table if not exists public.valet_assignments (
   assigned_at timestamptz not null default now(),
   is_active boolean not null default true
 );
--- a valet stands at one post at a time
-create unique index if not exists uq_active_post_per_valet
-  on public.valet_assignments (valet_id) where is_active;
+-- A valet receives access assignments for every floor in their branch.
+-- Several active rows per valet are expected, one per floor.
+create index if not exists idx_valet_assignments_valet_active
+  on public.valet_assignments (valet_id, is_active);
 create index if not exists idx_valet_assignments_post
   on public.valet_assignments (post_id) where is_active;
 

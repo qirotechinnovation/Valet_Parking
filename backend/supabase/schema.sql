@@ -42,6 +42,7 @@ create table if not exists public.employees (
   role text not null,
   phone text unique,
   email text unique,
+  staff_code text,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -97,6 +98,22 @@ create table if not exists public.parking_slots (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+create table if not exists public.parking_slot_maintenance (
+  id uuid primary key default gen_random_uuid(),
+  slot_id uuid not null references public.parking_slots(id) on delete cascade,
+  reason text not null,
+  reported_by uuid references public.users(id) on delete set null,
+  reported_at timestamptz not null default now(),
+  notes text,
+  status text not null default 'active' check (status in ('active', 'resolved')),
+  resolved_by uuid references public.users(id) on delete set null,
+  resolved_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create unique index if not exists uq_active_parking_slot_maintenance
+  on public.parking_slot_maintenance (slot_id) where status = 'active';
 
 create table if not exists public.parking_bookings (
   id uuid primary key default gen_random_uuid(),

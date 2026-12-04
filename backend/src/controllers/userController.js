@@ -1,6 +1,7 @@
 
 const supabase = require("../config/supabase");
 const { getAreaScope } = require("../utils/areaScope");
+const { syncValetBranchAssignments } = require("../utils/valetAssignments");
 const { notifyManagerAssigned, notifyValetAssigned } = require("../services/inAppNotificationService");
 
 const allowedRoles = [
@@ -162,8 +163,6 @@ const createStaff = async (req, res) => {
       role,
       phone,
       hotel_id,
-      floor_id,
-      block_id,
       position_name,
     } = req.body;
 
@@ -188,7 +187,6 @@ const createStaff = async (req, res) => {
     }
 
     let targetHotelId = hotel_id;
-    let selectedValetBlock = null;
     if (req.user?.role === "manager") {
       if (role !== "valet") {
         return res.status(403).json({
@@ -221,6 +219,13 @@ const createStaff = async (req, res) => {
       targetHotelId = buildingIds[0];
     }
 
+    if (role === "valet" && !targetHotelId) {
+      return res.status(400).json({
+        success: false,
+        message: "A hotel branch is required to assign valet staff."
+      });
+    }
+
     if (role === "valet" && !phone) {
       return res.status(400).json({
         success: false,
@@ -251,79 +256,6 @@ const createStaff = async (req, res) => {
             "An employee with this email already exists."
         });
       }
-    }
-
-    if (role === "valet" && floor_id) {
-      if (!targetHotelId) {
-        return res.status(400).json({
-          success: false,
-          message: "A hotel branch is required to assign a valet floor."
-        });
-      }
-
-      if (block_id) {
-        const { data: block, error: blockError } = await supabase
-          .from("parking_areas")
-          .select("id, floor_id, block_code")
-          .eq("id", block_id)
-          .eq("floor_id", floor_id)
-          .maybeSingle();
-        if (blockError) throw blockError;
-        if (!block) {
-          return res.status(400).json({
-            success: false,
-            message: "The selected block does not belong to the selected floor."
-          });
-        }
-        selectedValetBlock = block;
-      }
-
-      const { data: selectedFloor, error: selectedFloorError } = await supabase
-        .from("parking_floors")
-        .select("id, floor_name")
-        .eq("id", floor_id)
-        .eq("building_id", targetHotelId)
-        .maybeSingle();
-
-      if (selectedFloorError) throw selectedFloorError;
-      if (!selectedFloor) {
-        return res.status(400).json({
-          success: false,
-          message: "The selected floor does not belong to the selected hotel branch."
-        });
-      }
-
-      // Check if this floor is already assigned to an active valet
-      const { data: existingFloorAssignments, error: existingAssignError } = await supabase
-        .from("valet_assignments")
-        .select("id, valet_id, is_active")
-        .eq("floor_id", floor_id)
-        .eq("is_active", true);
-
-      if (existingAssignError) throw existingAssignError;
-
-      if (existingFloorAssignments && existingFloorAssignments.length > 0) {
-        let valetName = "";
-        try {
-          const { data: emp } = await supabase
-            .from("employees")
-            .select("name")
-            .eq("id", existingFloorAssignments[0].valet_id)
-            .maybeSingle();
-          if (emp?.name) valetName = ` (${emp.name})`;
-        } catch (_) {}
-
-        return res.status(409).json({
-          success: false,
-          message: `Floor "${selectedFloor.floor_name || "selected floor"}" is already assigned to active valet${valetName}. Duplicate valet assignments to the same floor are not allowed.`
-        });
-      }
-    }
-    if (role === "valet" && block_id && !floor_id) {
-      return res.status(400).json({
-        success: false,
-        message: "Select a floor before assigning a block."
-      });
     }
 
     const {
@@ -415,9 +347,9 @@ const createStaff = async (req, res) => {
 
     if (targetHotelId) {
       try {
-        let { data: floors, error: floorsError } = await supabase
+        const { data: floors, error: floorsError } = await supabase
           .from("parking_floors")
-          .select("id, floor_number")
+          .select("id, floor_name, floor_number")
           .eq("building_id", targetHotelId)
           .order("floor_number", { ascending: true });
 
@@ -425,14 +357,10 @@ const createStaff = async (req, res) => {
 
         // Staff creation must not provision infrastructure. Floors and slots
         // are created only by the explicit Configure save action.
+        if (role === "valet" && (!floors || floors.length === 0)) {
+          throw new Error("Configure at least one level for this hotel branch before creating a Valet.");
+        }
         if (floors && floors.length > 0) {
-          const assignedFloor = floor_id
-            ? floors.find((floor) => floor.id === floor_id)
-            : floors.find((floor) => Number(floor.floor_number) >= 0) || floors[0];
-          const assignedFloorId = assignedFloor?.id;
-          if (role === "valet" && !assignedFloorId) {
-            throw new Error("The selected floor is no longer available for this hotel branch.");
-          }
           if (role === "manager" || role === "parking_admin") {
             // Deactivate any existing manager assignments for this hotel branch
             await supabase
@@ -450,65 +378,14 @@ const createStaff = async (req, res) => {
             const { error: managerAssignmentError } = await supabase.from("manager_assignments").insert(managerRecords);
             if (managerAssignmentError) throw managerAssignmentError;
           } else if (role === "valet" && employee?.id) {
-            const positionName = String(position_name || "").trim();
-            let targetPostName = [
-              selectedValetBlock ? `Block ${selectedValetBlock.block_code}` : "",
-              positionName
-            ].filter(Boolean).join(" · ") || "Main Post";
-            const slotId = req.body.slot_id;
-            if (slotId) {
-              try {
-                const { data: slot } = await supabase
-                  .from("parking_slots")
-                  .select("id, slot_number, status")
-                  .eq("id", slotId)
-                  .maybeSingle();
-                if (slot) {
-                  targetPostName = `Slot ${slot.slot_number}`;
-                  await supabase
-                    .from("parking_slots")
-                    .update({ status: "assigned" })
-                    .eq("id", slot.id);
-                }
-              } catch (slotErr) {
-                console.warn("Slot assignment warning:", slotErr.message);
-              }
-            }
-
-            let { data: post, error: postError } = await supabase
-              .from("valet_posts")
-              .select("id")
-              .eq("floor_id", assignedFloorId)
-              .ilike("post_name", targetPostName)
-              .limit(1)
-              .maybeSingle();
-
-            if (postError) throw postError;
-
-            if (!post) {
-              const { data: newPost, error: newPostError } = await supabase
-                .from("valet_posts")
-                .insert([{ floor_id: assignedFloorId, post_name: targetPostName }])
-                .select()
-                .single();
-              if (newPostError) throw newPostError;
-              post = newPost;
-            }
-
-            if (!post) {
-              throw new Error("Unable to find or create a valet post for this branch.");
-            }
-
-            const { error: valetAssignmentError } = await supabase
-              .from("valet_assignments")
-              .insert([{
-                valet_id: employee.id,
-                floor_id: assignedFloorId,
-                post_id: post.id,
-                assigned_by: req.user?.id || null,
-                is_active: true
-              }]);
-            if (valetAssignmentError) throw valetAssignmentError;
+            await syncValetBranchAssignments({
+              employeeId: employee.id,
+              buildingId: targetHotelId,
+              assignedBy: req.user?.id || null,
+              positionName: position_name,
+              slotId: req.body.slot_id || null,
+              isActive: true
+            });
           }
         }
       } catch (assignErr) {
@@ -520,6 +397,12 @@ const createStaff = async (req, res) => {
     if (["manager", "parking_admin"].includes(role) && targetHotelId) {
       await notifyManagerAssigned({ managerId: user.id, branchId: targetHotelId });
     } else if (role === "valet" && targetHotelId) {
+      const { data: staffCode, error: staffCodeError } = await supabase.rpc(
+        "generate_valet_staff_code",
+        { p_employee_id: employee.id, p_building_id: targetHotelId }
+      );
+      if (staffCodeError) throw staffCodeError;
+      employee = { ...employee, staff_code: staffCode };
       await notifyValetAssigned({ valetUser: user, branchId: targetHotelId });
     }
 
@@ -667,10 +550,12 @@ const getAllStaff = async (req, res) => {
         .select(`
           valet_id,
           is_active,
+          assigned_at,
           post:valet_posts ( id, post_name ),
           floor:parking_floors (
             id,
             floor_name,
+            floor_number,
             building:parking_buildings ( id, building_name )
           )
         `)
@@ -678,6 +563,21 @@ const getAllStaff = async (req, res) => {
 
     const managerAssignments = managerAssignRes.data || [];
     const valetAssignments = valetAssignRes.data || [];
+    const valetBranchIds = [...new Set(
+      valetAssignments.map((assignment) => assignment.floor?.building?.id).filter(Boolean)
+    )];
+    let valetBranchFloors = [];
+    if (valetBranchIds.length > 0) {
+      const { data: branchFloors, error: branchFloorsError } = await supabase
+        .from("parking_floors")
+        .select("id, building_id, floor_name, floor_number")
+        .in("building_id", valetBranchIds)
+        .order("floor_number", { ascending: true });
+      if (branchFloorsError) {
+        return res.status(400).json({ success: false, message: branchFloorsError.message });
+      }
+      valetBranchFloors = branchFloors || [];
+    }
 
     let staff = await Promise.all(
       (users || []).map(async (user) => {
@@ -727,13 +627,31 @@ const getAllStaff = async (req, res) => {
         } else if (user.role === "valet" && employee_id) {
           const userValetAssignments = valetAssignments
             .filter((a) => a.valet_id === employee_id)
-            .sort((a, b) => Number(b.is_active) - Number(a.is_active));
+            .sort((a, b) =>
+              Number(b.is_active) - Number(a.is_active) ||
+              new Date(b.assigned_at || 0) - new Date(a.assigned_at || 0) ||
+              Number(a.floor?.floor_number ?? 0) - Number(b.floor?.floor_number ?? 0)
+            );
           const va = userValetAssignments[0];
           if (va?.floor?.building) {
             hotel_id = va.floor.building.id;
             hotel_name = va.floor.building.building_name;
             floor_id = va.floor.id;
-            floor_name = va.floor.floor_name;
+            const floorsByName = new Map();
+            userValetAssignments
+              .filter((assignment) => assignment.floor?.building?.id === hotel_id)
+              .forEach((assignment) => {
+                const name = String(assignment.floor?.floor_name || "").trim();
+                const floorKey = assignment.floor?.id || name.toLocaleLowerCase();
+                if (name && !floorsByName.has(floorKey)) {
+                  floorsByName.set(floorKey, name);
+                }
+              });
+            const allBranchFloorNames = valetBranchFloors
+              .filter((floor) => floor.building_id === hotel_id)
+              .map((floor) => String(floor.floor_name || "").trim())
+              .filter(Boolean);
+            floor_name = allBranchFloorNames.join(", ") || [...floorsByName.values()].join(", ") || va.floor.floor_name;
           }
           post_name = va?.post?.post_name || null;
         }
@@ -908,29 +826,29 @@ const updateStaff = async (req, res) => {
     let validatedValetFloor = null;
     let validatedValetBlock = null;
     if (role === "valet" && hotel_id) {
-      let floorQuery = supabase
+      const { data: branchFloors, error: floorError } = await supabase
         .from("parking_floors")
         .select("id, building_id")
-        .eq("building_id", hotel_id);
-      if (requestedFloorId) {
-        floorQuery = floorQuery.eq("id", requestedFloorId);
-      } else {
-        floorQuery = floorQuery.order("floor_number", { ascending: true }).limit(1);
-      }
-
-      const { data: targetFloor, error: floorError } = await floorQuery.maybeSingle();
+        .eq("building_id", hotel_id)
+        .order("floor_number", { ascending: true });
       if (floorError) {
         return res.status(400).json({ success: false, message: floorError.message });
       }
-      if (!targetFloor) {
+      if (!branchFloors?.length) {
         return res.status(400).json({
           success: false,
-          message: requestedFloorId
-            ? "The selected floor does not belong to the selected hotel branch. Refresh the branch and floor choices, then try again."
-            : "No parking floor is configured for the selected hotel branch. Configure a floor before assigning this Valet."
+          message: "No parking levels are configured for the selected hotel branch. Configure a level before assigning this Valet."
         });
       }
-      validatedValetFloor = targetFloor;
+      validatedValetFloor = requestedFloorId
+        ? branchFloors.find((floor) => floor.id === requestedFloorId) || null
+        : branchFloors[0];
+      if (requestedFloorId && !validatedValetFloor) {
+        return res.status(400).json({
+          success: false,
+          message: "The selected floor does not belong to the selected hotel branch. Refresh the branch and floor choices, then try again."
+        });
+      }
     }
 
     if (role === "valet" && requestedBlockId) {
@@ -1132,95 +1050,14 @@ const updateStaff = async (req, res) => {
         } else if (floorId && role === "valet") {
             const employee = await getEmployeeByEmail(user.email);
             if (!employee?.id) throw new Error("Valet employee record not found for this account.");
-
-            const { data: activeOnFloor, error: activeOnFloorError } = await supabase
-              .from("valet_assignments")
-              .select("id, valet_id")
-              .eq("floor_id", floorId)
-              .eq("is_active", true);
-            if (activeOnFloorError) throw activeOnFloorError;
-
-            if ((activeOnFloor || []).some((assignment) => assignment.valet_id !== employee.id)) {
-              return res.status(409).json({
-                success: false,
-                message: "This floor is already assigned to another active Valet. Choose an available floor."
-              });
-            }
-
-            const positionName = String(req.body.position_name || "").trim();
-            let targetPostName = [
-              validatedValetBlock ? `Block ${validatedValetBlock.block_code}` : "",
-              positionName
-            ].filter(Boolean).join(" · ") || "Main Post";
-            const slotId = req.body.slot_id;
-            if (slotId) {
-              const { data: slot, error: slotError } = await supabase
-                .from("parking_slots")
-                .select("id, slot_number, floor_id")
-                .eq("id", slotId)
-                .maybeSingle();
-              if (slotError) throw slotError;
-              if (slot && slot.floor_id !== floorId) {
-                return res.status(400).json({
-                  success: false,
-                  message: "The selected parking slot does not belong to the selected branch floor."
-                });
-              }
-              if (slot) targetPostName = `Slot ${slot.slot_number}`;
-            }
-
-            let { data: post, error: postError } = await supabase
-              .from("valet_posts")
-              .select("id")
-              .eq("floor_id", floorId)
-              .ilike("post_name", targetPostName)
-              .limit(1)
-              .maybeSingle();
-            if (postError) throw postError;
-
-            if (!post) {
-              const { data: newPost, error: newPostError } = await supabase
-                .from("valet_posts")
-                .insert([{ floor_id: floorId, post_name: targetPostName }])
-                .select("id")
-                .single();
-              if (newPostError) throw newPostError;
-              post = newPost;
-            }
-
-            const { data: previousAssignments, error: previousError } = await supabase
-              .from("valet_assignments")
-              .select("id")
-              .eq("valet_id", employee.id)
-              .eq("is_active", true);
-            if (previousError) throw previousError;
-
-            if (previousAssignments?.length) {
-              const { error: deactivateError } = await supabase
-                .from("valet_assignments")
-                .update({ is_active: false })
-                .in("id", previousAssignments.map((assignment) => assignment.id));
-              if (deactivateError) throw deactivateError;
-            }
-
-            const { error: assignmentError } = await supabase
-              .from("valet_assignments")
-              .insert([{
-                valet_id: employee.id,
-                floor_id: floorId,
-                post_id: post.id,
-                assigned_by: req.user?.id || null,
-                is_active: true
-              }]);
-            if (assignmentError) {
-              if (previousAssignments?.length) {
-                await supabase
-                  .from("valet_assignments")
-                  .update({ is_active: true })
-                  .in("id", previousAssignments.map((assignment) => assignment.id));
-              }
-              throw assignmentError;
-            }
+            await syncValetBranchAssignments({
+              employeeId: employee.id,
+              buildingId: hotel_id,
+              assignedBy: req.user?.id || null,
+              positionName: req.body.position_name,
+              slotId: req.body.slot_id || null,
+              isActive: user.is_active !== false
+            });
           }
       } catch (uAssignErr) {
         console.error("Update hotel assignment error:", uAssignErr);
@@ -1357,6 +1194,37 @@ const updateStaffStatus = async (req, res) => {
           message: "A pending Valet request must be approved or rejected, not deactivated."
         });
       }
+
+      const pendingEmployee = await getEmployeeByEmail(existingUser.email);
+      if (!pendingEmployee?.id) {
+        return res.status(409).json({
+          success: false,
+          message: "The pending Valet employee record could not be found."
+        });
+      }
+      const { data: pendingAssignments, error: pendingAssignmentsError } = await supabase
+        .from("valet_assignments")
+        .select("assigned_at, floor:parking_floors ( building_id )")
+        .eq("valet_id", pendingEmployee.id)
+        .order("assigned_at", { ascending: false });
+      if (pendingAssignmentsError) throw pendingAssignmentsError;
+
+      const assignedBranchId = approvalBranchId || pendingAssignments?.[0]?.floor?.building_id;
+      if (!assignedBranchId) {
+        return res.status(409).json({
+          success: false,
+          message: "The pending Valet has no assigned hotel branch."
+        });
+      }
+
+      // Repair older requests that saved only their selected level before the
+      // approval RPC activates the Valet's complete branch assignment.
+      await syncValetBranchAssignments({
+        employeeId: pendingEmployee.id,
+        buildingId: assignedBranchId,
+        assignedBy: req.user?.id || null,
+        isActive: false
+      });
 
       const approver = isManagerApprover ? "manager" : "admin";
       const { data: approvalResult, error: approvalError } = await supabase.rpc(

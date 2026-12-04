@@ -137,7 +137,7 @@ const getAreaScope = async (user) => {
   };
 };
 
-/** Resolve a valet's current area only from active valet_assignments. */
+/** Resolve a valet's assigned branch from the active post, then include every floor in that branch. */
 const getValetAssignmentScope = async (user) => {
   if (!user?.email) {
     return { employeeId: null, floorIds: [], buildingIds: [], slotNumbers: [] };
@@ -166,8 +166,21 @@ const getValetAssignmentScope = async (user) => {
   const validAssignments = (assignments || []).filter(
     (assignment) => assignment.floor?.id && assignment.floor?.building_id
   );
-  const floorIds = [...new Set(validAssignments.map((assignment) => assignment.floor.id))];
   const buildingIds = [...new Set(validAssignments.map((assignment) => assignment.floor.building_id))];
+
+  // A valet is assigned to one branch. Fail closed if legacy/inconsistent data
+  // points at more than one branch instead of exposing floors across hotels.
+  if (buildingIds.length !== 1) {
+    return { employeeId: employee.id, floorIds: [], buildingIds: [], slotNumbers: [] };
+  }
+
+  const { data: branchFloors, error: floorsError } = await supabase
+    .from("parking_floors")
+    .select("id")
+    .eq("building_id", buildingIds[0]);
+
+  if (floorsError) throw floorsError;
+  const floorIds = [...new Set((branchFloors || []).map((floor) => floor.id).filter(Boolean))];
 
   let slotNumbers = [];
   if (floorIds.length) {
@@ -186,9 +199,10 @@ const getValetAssignmentScope = async (user) => {
   return { employeeId: employee.id, floorIds, buildingIds, slotNumbers };
 };
 
-/** Confirm a session belongs to a valet's active floor before returning or changing it. */
+/** Confirm a session is owned by this valet and belongs to their active branch. */
 const sessionInValetScope = async (session, scope) => {
   if (!session || !scope?.employeeId || !scope.floorIds?.length) return false;
+  if (session.valet_id !== scope.employeeId) return false;
 
   let slotIsScoped = null;
   if (session.parking_slot) {
@@ -208,14 +222,9 @@ const sessionInValetScope = async (session, scope) => {
     if (!positionIsScoped) return false;
   }
 
-  if (slotIsScoped !== null || positionIsScoped !== null) return true;
-
-  // Newly checked-in vehicles may not have a slot yet. They are in scope only
-  // while assigned to this valet and only during the active check-in state.
-  return !session.parking_slot &&
-    !session.parking_position_id &&
-    session.valet_id === scope.employeeId &&
-    session.status === "checked_in";
+  // Unslotted and completed sessions remain private to their owner. The
+  // employee's active assignment supplies the branch scope in those states.
+  return true;
 };
 
 const floorInScope = (scope, floorId) =>
@@ -252,11 +261,18 @@ const getValetPost = async (user) => {
     `)
     .eq("valet_id", employee.id)
     .eq("is_active", true)
-    .maybeSingle();
+    .order("assigned_at", { ascending: false });
 
   if (assignmentError) throw assignmentError;
 
-  return data ? { ...data, employee_id: employee.id } : { employee_id: employee.id };
+  const assignments = data || [];
+  const buildingIds = [...new Set(assignments.map((assignment) => assignment.floor?.building_id).filter(Boolean))];
+  if (buildingIds.length !== 1 || !assignments.length) return { employee_id: employee.id };
+
+  const assignment = assignments
+    .filter((item) => item.floor?.building_id === buildingIds[0])
+    .sort((a, b) => Number(a.floor?.floor_number ?? 0) - Number(b.floor?.floor_number ?? 0))[0];
+  return assignment ? { ...assignment, employee_id: employee.id } : { employee_id: employee.id };
 };
 
 module.exports = {

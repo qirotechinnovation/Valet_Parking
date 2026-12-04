@@ -9,7 +9,12 @@ const ROLE_ALIASES = {
   customer: "customer"
 };
 
-const normalizeRole = (role) => ROLE_ALIASES[role] || role;
+const normalizeRole = (role) => {
+  if (typeof role !== "string") return role;
+  const trimmedRole = role.trim();
+  if (trimmedRole.toLowerCase() === "customer") return "customer";
+  return ROLE_ALIASES[trimmedRole] || trimmedRole;
+};
 
 const authorizeRoles = (...allowedRoles) => {
   const normalizedAllowedRoles = allowedRoles.map(normalizeRole);

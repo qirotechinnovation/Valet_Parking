@@ -32,7 +32,7 @@ router.get(
 router.patch(
   "/read-all",
   authenticate,
-  authorizeRoles("cashier", "reception_security", "parking_admin", "manager", "super_admin", "valet", "valet_attendant"),
+  authorizeRoles("customer", "cashier", "reception_security", "parking_admin", "manager", "super_admin", "valet", "valet_attendant"),
   markAllRead
 );
 
@@ -61,7 +61,7 @@ router.get(
 router.patch(
   "/:id/read",
   authenticate,
-  authorizeRoles("cashier", "reception_security", "parking_admin", "manager", "super_admin", "valet", "valet_attendant"),
+  authorizeRoles("customer", "cashier", "reception_security", "parking_admin", "manager", "super_admin", "valet", "valet_attendant"),
   markOneRead
 );
 

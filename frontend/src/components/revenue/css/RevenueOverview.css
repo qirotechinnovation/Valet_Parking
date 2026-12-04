@@ -1,4 +1,4 @@
-﻿/* Revenue page (super admin + manager). Uses the unified maroon / gold theme. */
+/* Revenue page (super admin + manager). Uses the unified maroon / gold theme. */
 
 .revenue-page {
   width: 100%;
@@ -661,26 +661,29 @@
 .revenue-refresh {
   display: inline-flex;
   width: auto;
-  min-height: 44px;
+  height: auto;
+  min-height: 42px;
   align-items: center;
   justify-content: center;
   gap: 8px;
   padding: 0 18px;
-  border: 1px solid #bc9b6a;
-  border-radius: 12px;
-  background: #bc9b6a;
+  border: 1px solid #b08d58;
+  border-radius: 24px;
+  background: #b08d58;
   color: #ffffff;
-  box-shadow: 0 7px 16px rgba(66, 35, 94, 0.12);
+  box-shadow: 0 5px 14px rgba(176, 141, 88, 0.22);
   font: inherit;
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .revenue-refresh:hover:not(:disabled) {
-  border-color: #42235e;
-  background: #42235e;
-  box-shadow: 0 8px 18px rgba(66, 35, 94, 0.18);
+  border-color: #b08d58;
+  background: #b08d58;
+  color: #ffffff;
+  box-shadow: 0 5px 14px rgba(176, 141, 88, 0.22);
 }
 
 .revenue-date-filters {
