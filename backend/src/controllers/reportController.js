@@ -6,7 +6,7 @@ const supabase = require("../config/supabase");
 const { getAreaScope, floorInScope, applyFloorScope } = require("../utils/areaScope");
 
 const CONRAD_LOGO = fs.readFileSync(
-  path.resolve(__dirname, "../../../frontend/public/conrad-pune-logo-transparent.png")
+  path.resolve(__dirname, "../../assets/conrad-pune-logo-transparent.png")
 );
 
 const PAGE_SIZE = 1000;

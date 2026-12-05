@@ -135,10 +135,10 @@ directory; the server listens on Render's injected `PORT` and exposes
 1. Deploy the repository to Render using the root `render.yaml`. Add the
    backend-only secrets `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the
    Render service environment. Set `FRONTEND_URL` and `CORS_ORIGINS` to
-   `https://frontend-2-sand-ten.vercel.app`. Add any other Vercel production
+   `https://frontend-4-swart.vercel.app`. Add any other Vercel production
    domains to the comma-separated `CORS_ORIGINS` value.
 2. In this deployment, set Render `FRONTEND_URL` and `CORS_ORIGINS` to
-   `https://frontend-2-sand-ten.vercel.app`. In Vercel project settings, set
+   `https://frontend-4-swart.vercel.app`. In Vercel project settings, set
    `VITE_API_URL=https://valet-parking-1.onrender.com` for Production (and
    Preview if required). Do not append `/api`. Redeploy the frontend so Vite
    embeds the new value. `frontend/.env.production` also supplies this public

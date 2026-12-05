@@ -1,5 +1,8 @@
 node_modules/
 .env
-.env.local
+.env.*
+!.env.example
 migration-reports/
 seed-reports/
+uploads/
+*.log

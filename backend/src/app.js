@@ -34,7 +34,7 @@ const allowedOrigins = new Set([
   "http://localhost:5173",
   "http://127.0.0.1:5173",
   "http://localhost:4173",
-  "https://frontend-2-sand-ten.vercel.app",
+  "https://frontend-4-swart.vercel.app",
   process.env.FRONTEND_URL,
   ...(process.env.CORS_ORIGINS || "").split(",").map((origin) => origin.trim())
 ].filter(Boolean).map((origin) => {

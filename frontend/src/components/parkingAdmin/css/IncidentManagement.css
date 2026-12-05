@@ -1728,6 +1728,72 @@
     flex: 0 0 auto;
 }
 
+.incident-table th:nth-child(1),
+.incident-table td:nth-child(1) {
+    width: 16%;
+    padding-right: 12px;
+    padding-left: 12px;
+}
+
+.incident-table th:nth-child(2),
+.incident-table td:nth-child(2) {
+    width: 14%;
+    padding-right: 12px;
+    padding-left: 12px;
+}
+
+.incident-table {
+    table-layout: fixed;
+}
+
+.incident-table th:nth-child(3),
+.incident-table td:nth-child(3) {
+    width: 13%;
+}
+
+.incident-table th:nth-child(4),
+.incident-table td:nth-child(4) {
+    width: 11%;
+}
+
+.incident-table th:nth-child(5),
+.incident-table td:nth-child(5) {
+    width: 9%;
+}
+
+.incident-table th:nth-child(6),
+.incident-table td:nth-child(6) {
+    width: 14%;
+}
+
+.incident-table th:nth-child(7),
+.incident-table td:nth-child(7) {
+    width: 11%;
+}
+
+.incident-table th:nth-child(8),
+.incident-table td:nth-child(8) {
+    width: 12%;
+}
+
+.incident-table td {
+    padding-top: 12px;
+    padding-bottom: 12px;
+}
+
+.incident-type-cell {
+    min-width: 0;
+    align-items: flex-start;
+}
+
+.incident-type-cell > div {
+    min-width: 0;
+}
+
+.incident-type-cell p {
+    max-width: 230px;
+}
+
 
 
 

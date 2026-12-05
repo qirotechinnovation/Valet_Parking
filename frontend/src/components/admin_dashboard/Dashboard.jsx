@@ -204,7 +204,6 @@ function Dashboard() {
       activeTab={activePage}
       setActiveTab={handlePageNavigation}
       onNavigate={handlePageNavigation}
-      persistPage={false}
     >
       <div
         className={`dashboard-content ${
